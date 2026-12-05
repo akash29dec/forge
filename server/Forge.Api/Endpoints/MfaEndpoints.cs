@@ -42,8 +42,10 @@ public static class MfaEndpoints
             ForgeDbContext db,
             IAppClock clock,
             ICurrentSessionContext session,
+            HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ApplyNoStoreHeaders(httpContext);
             var user = await db.Users.FirstAsync(u => u.Id == session.UserId, ct);
             if (user.MfaEnabled)
             {
@@ -91,6 +93,7 @@ public static class MfaEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ApplyNoStoreHeaders(httpContext);
             var user = await db.Users.FirstAsync(u => u.Id == session.UserId, ct);
             var cred = await db.MfaCredentials.FirstOrDefaultAsync(c => c.UserId == user.Id, ct)
                 ?? throw new DomainException("https://forge.invalid/problems/conflict", "Run MFA setup before verification.", 409);
@@ -147,14 +150,18 @@ public static class MfaEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ApplyNoStoreHeaders(httpContext);
             if (string.IsNullOrWhiteSpace(req.ChallengeToken))
             {
                 throw new DomainException("https://forge.invalid/problems/invalid-credentials", "MFA challenge token is required.", 401);
             }
 
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             var now = clock.UtcNow;
             var tokenHash = SessionTokenHelper.HashToken(req.ChallengeToken.Trim());
-            var challenge = await db.MfaChallenges.FirstOrDefaultAsync(c => c.TokenHash == tokenHash, ct);
+            var challenge = await db.MfaChallenges
+                .FromSqlInterpolated($"SELECT * FROM mfa_challenges WHERE token_hash = {tokenHash} FOR UPDATE")
+                .FirstOrDefaultAsync(ct);
             if (challenge is null || challenge.ConsumedAt.HasValue || challenge.ExpiresAt <= now)
             {
                 throw new DomainException("https://forge.invalid/problems/invalid-credentials", "MFA challenge expired or invalid.", 401);
@@ -174,7 +181,9 @@ public static class MfaEndpoints
             else if (!string.IsNullOrWhiteSpace(req.RecoveryCode))
             {
                 var rcHash = SessionTokenHelper.HashToken(req.RecoveryCode.Trim().ToUpperInvariant());
-                var rc = await db.MfaRecoveryCodes.FirstOrDefaultAsync(r => r.UserId == user.Id && r.CodeHash == rcHash && r.UsedAt == null, ct);
+                var rc = await db.MfaRecoveryCodes
+                    .FromSqlInterpolated($"SELECT * FROM mfa_recovery_codes WHERE user_id = {user.Id} AND code_hash = {rcHash} AND used_at IS NULL FOR UPDATE")
+                    .FirstOrDefaultAsync(ct);
                 if (rc is null)
                 {
                     throw new DomainException("https://forge.invalid/problems/invalid-credentials", "Invalid MFA or recovery code.", 401);
@@ -202,9 +211,10 @@ public static class MfaEndpoints
                 httpContext.TraceIdentifier,
                 httpContext.Connection.RemoteIpAddress?.ToString());
 
-            // AC-132: Mint fresh authenticated session on MFA challenge completion
+            // AC-132: Mint fresh authenticated session atomically on MFA challenge completion
             var issued = await SetupAndAuthEndpoints.IssueSessionAndCsrfAsync(
-                user, db, clock, config, antiforgery, env, httpContext, false, string.Empty, ct);
+                user, db, clock, config, antiforgery, env, httpContext, true, string.Empty, ct);
+            await tx.CommitAsync(ct);
 
             return Results.Ok(new
             {

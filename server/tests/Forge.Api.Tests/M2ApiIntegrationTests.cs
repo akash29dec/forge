@@ -155,6 +155,23 @@ public sealed class M2ApiIntegrationTests : IAsyncLifetime
         return await client.SendAsync(req);
     }
 
+    private static async Task<HttpResponseMessage> PutJsonAsync(HttpClient client, string url, object body, string csrf)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Put, url)
+        {
+            Content = JsonContent.Create(body)
+        };
+        req.Headers.Add("X-CSRF-TOKEN", csrf);
+        return await client.SendAsync(req);
+    }
+
+    private static async Task<HttpResponseMessage> DeleteWithCsrfAsync(HttpClient client, string url, string csrf)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Delete, url);
+        req.Headers.Add("X-CSRF-TOKEN", csrf);
+        return await client.SendAsync(req);
+    }
+
     [Fact]
     public async Task FullM2Workflows_SetupAuthRbacBillingLifecycleCheckinClassesBranchIsolationAndContracts()
     {
@@ -228,6 +245,32 @@ public sealed class M2ApiIntegrationTests : IAsyncLifetime
         // AC-057: cannot change own role
         var mgrSelfPatch = await PatchJsonAsync(ownerClient, $"/api/v1/users/{setupJson.GetProperty("owner").GetProperty("id").GetString()}", new { displayName = (string?)null, role = "manager" }, csrf, "\"1\"");
         Assert.Equal(HttpStatusCode.Forbidden, mgrSelfPatch.StatusCode);
+
+        // 4b. Workspace branch defaults (OwnerOnly) + Per-user cross-device preferences override & reset
+        var ownerBranchPref = await PutJsonAsync(ownerClient, "/api/v1/preferences", new { preferencesJson = """{"accentPreset":"emerald"}""" }, csrf);
+        Assert.Equal(HttpStatusCode.OK, ownerBranchPref.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await PutJsonAsync(mgrClient, "/api/v1/preferences", new { preferencesJson = """{"accentPreset":"rose"}""" }, mgrCsrf)).StatusCode);
+
+        var mgrPrefsInitial = await mgrClient.GetFromJsonAsync<JsonElement>("/api/v1/me/preferences");
+        Assert.False(mgrPrefsInitial.GetProperty("hasPersonalOverride").GetBoolean());
+        Assert.Contains("emerald", mgrPrefsInitial.GetProperty("preferencesJson").GetString());
+
+        var mgrPrefsSave = await PutJsonAsync(mgrClient, "/api/v1/me/preferences", new { preferencesJson = """{"accentPreset":"sky"}""" }, mgrCsrf);
+        Assert.Equal(HttpStatusCode.OK, mgrPrefsSave.StatusCode);
+        var mgrPrefsSaved = await mgrClient.GetFromJsonAsync<JsonElement>("/api/v1/me/preferences");
+        Assert.True(mgrPrefsSaved.GetProperty("hasPersonalOverride").GetBoolean());
+        Assert.Contains("sky", mgrPrefsSaved.GetProperty("preferencesJson").GetString());
+
+        // Owner retains branch default independently from Manager's override
+        var ownerMyPrefs = await ownerClient.GetFromJsonAsync<JsonElement>("/api/v1/me/preferences");
+        Assert.False(ownerMyPrefs.GetProperty("hasPersonalOverride").GetBoolean());
+        Assert.Contains("emerald", ownerMyPrefs.GetProperty("preferencesJson").GetString());
+
+        var mgrPrefsReset = await DeleteWithCsrfAsync(mgrClient, "/api/v1/me/preferences", mgrCsrf);
+        Assert.Equal(HttpStatusCode.OK, mgrPrefsReset.StatusCode);
+        var mgrResetBody = await mgrPrefsReset.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(mgrResetBody.GetProperty("hasPersonalOverride").GetBoolean());
+        Assert.Contains("emerald", mgrResetBody.GetProperty("preferencesJson").GetString());
 
         // 5. Create Plan + new Version (AC-020) + Archive Plan (AC-066) + Trainer (AC-094, AC-095)
         var planResp = await PostJsonAsync(ownerClient, "/api/v1/plans", new { name = "Monthly", description = "30d", durationDays = 30, priceMinor = 250000L, currency = "INR", freezeAllowed = true, maxFreezeDays = 10, effectiveFrom = "2026-11-01" }, csrf);

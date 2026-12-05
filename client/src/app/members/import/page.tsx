@@ -128,13 +128,13 @@ export default function MemberCsvImportPage() {
       />
 
       {error ? (
-        <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
           {error}
         </p>
       ) : null}
 
       {applied ? (
-        <div role="status" className="rounded-lg border border-[#047857]/30 bg-[#ECFDF5] p-4 text-sm text-[#047857]">
+        <div role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-4 text-sm text-[var(--color-success-text)]">
           <p className="font-semibold">
             Import completed: {applied.createdCount} created, {applied.skippedCount} skipped.
           </p>
@@ -195,7 +195,7 @@ export default function MemberCsvImportPage() {
           </div>
 
           {preview.errors.length > 0 ? (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="CSV validation errors table" className="overflow-x-auto">
               <table className="w-full text-left text-xs sm:text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
@@ -207,14 +207,14 @@ export default function MemberCsvImportPage() {
                   {preview.errors.map((err, idx) => (
                     <tr key={`${err.rowNumber}-${idx}`} className="border-b border-[var(--color-border)]">
                       <td className="py-2 pr-3 font-mono">{err.rowNumber}</td>
-                      <td className="py-2 text-[#B91C1C]">{err.message}</td>
+                      <td className="py-2 text-[var(--color-danger-text)]">{err.message}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <p className="text-sm text-[#047857]">All rows validated cleanly with zero errors.</p>
+            <p className="text-sm text-[var(--color-success-text)]">All rows validated cleanly with zero errors.</p>
           )}
         </Card>
       ) : null}

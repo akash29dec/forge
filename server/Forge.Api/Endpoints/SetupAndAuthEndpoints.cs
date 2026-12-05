@@ -410,6 +410,7 @@ public static class SetupAndAuthEndpoints
             AuditService.AddAuditEvent(db, now, user.Id, user.Role, "user.password_changed", "user", user.Id, sessionContext.BranchId!, httpContext.TraceIdentifier, httpContext.Connection.RemoteIpAddress?.ToString());
             await db.SaveChangesAsync(ct);
 
+            ApplyNoStoreHeaders(httpContext);
             httpContext.Response.Cookies.Delete(ForgeSessionAuthHandler.CookieName, new CookieOptions
             {
                 HttpOnly = true,

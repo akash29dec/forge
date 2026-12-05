@@ -6,6 +6,7 @@ using Forge.Application.Security;
 using Forge.Domain.Entities;
 using Forge.Domain.Exceptions;
 using Forge.Domain.Primitives;
+using Forge.Domain.Security;
 using Forge.Domain.StateMachines;
 using Forge.Infrastructure.Persistence;
 using Forge.Infrastructure.Phone;
@@ -101,6 +102,17 @@ public static class EnrollmentsAndLifecycleEndpoints
                 if (string.IsNullOrWhiteSpace(mReq.FirstName) || string.IsNullOrWhiteSpace(mReq.LastName))
                 {
                     throw new DomainException(ProblemTypes.ValidationError, "Member firstName and lastName are required.", 422);
+                }
+                if (mReq.AllowDuplicatePhone)
+                {
+                    if (session.Role != RoleNames.Owner)
+                    {
+                        throw new DomainException("https://forge.invalid/problems/forbidden", "Only Owner can override duplicate phone restriction.", 403);
+                    }
+                    if (string.IsNullOrWhiteSpace(mReq.DuplicatePhoneReason))
+                    {
+                        throw new DomainException(ProblemTypes.ValidationError, "duplicatePhoneReason is required when overriding duplicate phone.", 422);
+                    }
                 }
                 var phone = PhoneNormalizer.NormalizeNullable(mReq.Phone, branch.DefaultCountryCode);
                 if (phone is not null && !mReq.AllowDuplicatePhone)

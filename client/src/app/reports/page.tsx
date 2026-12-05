@@ -4,7 +4,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
 
@@ -30,7 +32,12 @@ const REPORT_OPTIONS = [
 export default function ReportsPage() {
   const demo = isDemoMode();
   const { authenticated, apiFetch } = useSession();
-  const [reportName, setReportName] = useState<string>("cash_summary");
+  const { prefs } = useCustomization();
+  const rptView = prefs.views.reports;
+  const [reportOverride, setReportOverride] = useState<string | null>(null);
+  const reportName =
+    reportOverride ??
+    (REPORT_OPTIONS.some((o) => o.id === rptView.defaultFilter) ? rptView.defaultFilter : "cash_summary");
   const [fromDay, setFromDay] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 29);
@@ -96,9 +103,23 @@ export default function ReportsPage() {
   const columns = rows && rows.length > 0 ? Object.keys(rows[0]!) : [];
   const reportCurrency = typeof result?.currency === "string" ? result.currency : "INR";
 
+  const cellPad = rptView.density === "compact" ? "py-1.5" : "py-2";
+  const displayedRows = rows ? rows.slice(0, rptView.pageSize) : null;
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Reports & Exports" subtitle="Filterable branch-scoped reports with audited CSV exports" />
+      <PageHeader
+        title="Reports & Exports"
+        subtitle="Filterable branch-scoped reports with audited CSV exports"
+        actions={
+          <ViewCustomizer
+            sectionKey="reports"
+            title="Reports"
+            filterOptions={REPORT_OPTIONS.map((o) => ({ value: o.id, label: o.label }))}
+            onApplyFilter={setReportOverride}
+          />
+        }
+      />
 
       {error ? (
         <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
@@ -115,7 +136,7 @@ export default function ReportsPage() {
             <select
               id="rpt-name"
               value={reportName}
-              onChange={(e) => setReportName(e.target.value)}
+              onChange={(e) => setReportOverride(e.target.value)}
               className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
             >
               {REPORT_OPTIONS.map((opt) => (
@@ -169,8 +190,8 @@ export default function ReportsPage() {
       ) : result ? (
         <Card className="space-y-3">
           <CardTitle>{REPORT_OPTIONS.find((x) => x.id === reportName)?.label ?? reportName}</CardTitle>
-          {rows ? (
-            rows.length === 0 ? (
+          {displayedRows ? (
+            displayedRows.length === 0 ? (
               <p className="text-sm text-[var(--color-text-secondary)]">No rows matched the selected period.</p>
             ) : (
               <div tabIndex={0} role="region" aria-label="Report data table" className="overflow-x-auto">
@@ -185,7 +206,7 @@ export default function ReportsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row, i) => (
+                    {displayedRows.map((row, i) => (
                       <tr key={i} className="border-b border-[var(--color-border)]">
                         {columns.map((c) => {
                           const rawVal = row[c];
@@ -195,7 +216,7 @@ export default function ReportsPage() {
                               ? formatMoneyMinor(rawVal, rowCurrency)
                               : String(rawVal ?? "—");
                           return (
-                            <td key={c} className="tabular-nums py-2 pr-3 text-xs">
+                            <td key={c} className={`tabular-nums ${cellPad} pr-3 text-xs`}>
                               {formatted}
                             </td>
                           );

@@ -164,7 +164,7 @@ function ServerEnrollContent() {
               </div>
             </div>
           ) : null}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               type="button"
               aria-pressed={mode === "new"}
@@ -447,7 +447,7 @@ function DemoEnrollContent() {
               </div>
             </div>
           ) : null}
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               type="button"
               aria-pressed={mode === "new"}

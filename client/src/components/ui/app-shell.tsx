@@ -12,26 +12,29 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  ChevronRight,
   CreditCard,
   Download,
   Dumbbell,
   FileText,
   Home,
+  LayoutGrid,
   LogOut,
+  MapPin,
   Megaphone,
   Menu,
   Minus,
   Monitor,
   Moon,
   Package,
-  Pin,
+  Palette,
+  Plug,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Settings,
   Shield,
-  SlidersHorizontal,
   Sun,
   TrendingUp,
   User,
@@ -45,7 +48,7 @@ import { useSession } from "@/lib/auth/session-context";
 import { useDemoStore } from "@/demo/demo-store";
 import { useServiceWorkerUpdate } from "@/lib/pwa/register-sw";
 import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
-import { createDefaultPreferences, useCustomization } from "@/lib/customization/preferences";
+import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/demo/types";
 
@@ -122,12 +125,19 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Gym Desk (Overview)", category: "Operations", href: "/overview", roles: ["owner", "manager", "reception"] },
   { label: "My Portal", category: "Portal", href: "/portal", roles: ["trainer", "member"] },
   { label: "Members Directory", category: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Add Member (Quick Form)", category: "Members", href: "/members/new", roles: ["owner", "manager", "reception"] },
   { label: "Enroll New Member", category: "Members", href: "/enroll", roles: ["owner", "manager", "reception"] },
+  { label: "Import Members CSV", category: "Members", href: "/members/import", roles: ["owner", "manager"] },
   { label: "Attendance & Check-in", category: "Operations", href: "/attendance", roles: ["owner", "manager", "reception"] },
   { label: "Classes Schedule", category: "Classes", href: "/classes" },
+  { label: "Create Class Session", category: "Classes", href: "/classes/new", roles: ["owner", "manager"] },
   { label: "Payments & Invoices", category: "Billing", href: "/billing", roles: ["owner", "manager", "reception"] },
   { label: "Membership Plans", category: "Plans", href: "/plans", roles: ["owner", "manager", "reception"] },
   { label: "Renewals Queue", category: "Revenue", href: "/renewals", roles: ["owner", "manager", "reception"] },
+  { label: "Expenses Ledger", category: "Revenue", href: "/expenses", roles: ["owner", "manager"] },
+  { label: "POS & Inventory", category: "Operations", href: "/inventory", roles: ["owner", "manager", "reception"] },
+  { label: "Equipment & Maintenance", category: "Operations", href: "/assets", roles: ["owner", "manager", "trainer"] },
+  { label: "Announcements", category: "Operations", href: "/announcements" },
   { label: "Trainers Roster", category: "Trainers", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Workouts", category: "Training", href: "/workouts", roles: ["owner", "manager", "trainer", "member"] },
   { label: "Assessments", category: "Health", href: "/assessments", roles: ["owner", "manager", "trainer", "member"] },
@@ -135,8 +145,16 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Reports & Exports", category: "Insights", href: "/reports", roles: ["owner", "manager"] },
   { label: "Leads Pipeline", category: "Growth", href: "/leads", roles: ["owner", "manager", "reception"] },
   { label: "Staff Accounts", category: "Team", href: "/accounts", roles: ["owner", "manager"] },
-  { label: "Workspace Settings", category: "Settings", href: "/settings", roles: ["owner", "manager"] },
+  { label: "All Settings", category: "Settings", href: "/settings" },
+  { label: "Branch & Policies Settings", category: "Settings", href: "/settings?section=branch", roles: ["owner", "manager"] },
+  { label: "Locations & Branches Settings", category: "Settings", href: "/settings?section=locations", roles: ["owner", "manager"] },
+  { label: "Gym Desk Layout Settings", category: "Settings", href: "/settings?section=desk", roles: ["owner", "manager", "reception"] },
+  { label: "Appearance & Menu Settings", category: "Settings", href: "/settings?section=appearance" },
+  { label: "Integrations Settings", category: "Settings", href: "/settings?section=integrations", roles: ["owner", "manager"] },
+  { label: "Account & Security", category: "Settings", href: "/settings?section=account" },
   { label: "Audit Log", category: "Security", href: "/audit", roles: ["owner"] },
+  { label: "Privacy & Retention", category: "Security", href: "/retention", roles: ["owner"] },
+  { label: "Ledger Reconciliation", category: "Security", href: "/admin/reconciliation", roles: ["owner"] },
 ];
 
 const PUBLIC_PATHS = new Set(["/", "/login", "/setup", "/offline", "/403", "/404"]);
@@ -216,6 +234,7 @@ function NavLinks({
                   <Link
                     href={item.href}
                     onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
                       "relative flex min-h-11 items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-1.5 text-sm font-medium transition-colors lg:min-h-9",
                       active
@@ -331,7 +350,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [newBranchName, setNewBranchName] = useState("");
   const [branchSubmitting, setBranchSubmitting] = useState(false);
   const [branchError, setBranchError] = useState<string | null>(null);
-  const [navCustomizeOpen, setNavCustomizeOpen] = useState(false);
 
   const headerMenusRef = useRef<HTMLDivElement>(null);
 
@@ -351,7 +369,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const demoStore = useDemoStore();
   const { hasUpdate, applyUpdate } = useServiceWorkerUpdate();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
-  const { prefs, branchDefaults, updatePrefs } = useCustomization();
+  const { prefs } = useCustomization();
   const demo = isDemoMode();
 
   const isPublicPath = PUBLIC_PATHS.has(pathname);
@@ -484,18 +502,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }, [quickQuery, roleDestinations]);
 
+  const runMemberSearch = () => {
+    const q = quickQuery.trim();
+    setSearchOpen(false);
+    setQuickQuery("");
+    if (!q) return;
+    router.push(`/members?q=${encodeURIComponent(q)}`);
+  };
+
   const handleQuickMemberSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = quickQuery.trim();
     setSearchOpen(false);
     setQuickQuery("");
     if (!q) return;
-    if (isStaff || role === "trainer") {
-      router.push(`/members?q=${encodeURIComponent(q)}`);
-      return;
-    }
     if (quickRoutes[0]) {
       router.push(quickRoutes[0].href);
+      return;
+    }
+    if (isStaff || role === "trainer") {
+      router.push(`/members?q=${encodeURIComponent(q)}`);
     }
   };
 
@@ -542,7 +568,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)]/95 px-4 py-3 backdrop-blur sm:px-6">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
             <Link href={authenticated ? homeHref : "/login"} className="flex items-center gap-2.5">
-              <span className="font-display flex h-8 w-8 items-center justify-center rounded-lg border border-[#8B7FE8]/40 bg-[#6D62C4]/25 text-base font-extrabold text-[var(--color-text-primary)]">
+              <span className="font-display flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-base font-extrabold text-[var(--color-text-primary)]">
                 f<span className="text-[var(--color-accent-text)]">.</span>
               </span>
               <div>
@@ -636,22 +662,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <NavLinks pathname={pathname} role={user?.role ?? null} demo={demo} />
           </div>
 
-          <div className="mt-3 space-y-2 border-t border-[var(--color-border)] px-2.5 pt-3 pb-4">
-            {isStaff ? (
-              <button
-                type="button"
-                onClick={() => setNavCustomizeOpen(true)}
-                className="flex w-full items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
-                  <span>Customize menu</span>
-                </span>
-                <span className="text-[10px] text-[var(--color-text-secondary)]">
-                  {prefs.nav.pinnedHrefs.length > 0 ? `${prefs.nav.pinnedHrefs.length} pinned` : "Edit"}
-                </span>
-              </button>
-            ) : null}
+          <div className="mt-3 border-t border-[var(--color-border)] px-2.5 pt-3 pb-4">
             <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -716,7 +727,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {workspaceOpen ? (
                 <div
-                  role="menu"
                   className="absolute top-full left-0 mt-2 max-h-[calc(100vh-5rem)] w-80 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between px-2 py-1.5">
@@ -829,36 +839,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       ))}
                     </div>
                   ) : null}
-
-                  <div className="my-1 border-t border-[var(--color-border)]" />
-                  <Link
-                    href={homeHref}
-                    onClick={() => setWorkspaceOpen(false)}
-                    className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                  >
-                    <span>{isStaff ? "Gym Desk" : "My Portal"}</span>
-                    <span className="text-xs text-[var(--color-text-secondary)]">Overview</span>
-                  </Link>
-                  {isOwnerOrManager ? (
-                    <>
-                      <Link
-                        href="/accounts"
-                        onClick={() => setWorkspaceOpen(false)}
-                        className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                      >
-                        <span>Staff &amp; Branch Access</span>
-                        <Users className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                      </Link>
-                      <Link
-                        href="/settings"
-                        onClick={() => setWorkspaceOpen(false)}
-                        className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                      >
-                        <span>Branch Settings</span>
-                        <Settings className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                      </Link>
-                    </>
-                  ) : null}
                 </div>
               ) : null}
             </div>
@@ -885,7 +865,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => void handleInstallApp()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#8B7FE8]/40 bg-[var(--color-accent-soft)] px-3 text-sm font-semibold text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)]"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] px-3 text-sm font-semibold text-[var(--color-accent-text)] hover:bg-[var(--color-bg-hover)]"
                 >
                   <Download className="h-4 w-4" aria-hidden="true" />
                   <span>Install app</span>
@@ -907,7 +887,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {attentionCount > 0 ? (
-                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-warning)] px-1 text-[10px] font-bold text-[#09090B]">
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-solid)] px-1 text-[10px] font-bold text-white">
                       {attentionCount}
                     </span>
                   ) : null}
@@ -981,6 +961,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 ) : null}
               </div>
 
+              <Link
+                href="/settings"
+                aria-label="Settings"
+                title="Settings"
+                className={cn(
+                  "inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors",
+                  pathname === "/settings" || pathname === "/my-account"
+                    ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]"
+                    : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]",
+                )}
+              >
+                <Settings className="h-4 w-4" aria-hidden="true" />
+              </Link>
+
               {isStaff ? (
                 <Link
                   href={prefs.primaryAddRoute}
@@ -1004,7 +998,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }}
                   className="flex h-9 items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 hover:border-[var(--color-border-strong)]"
                 >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#6D62C4] text-[10px] font-bold text-white">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-bold text-[var(--color-accent-ink)]">
                     {accountInitials}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
@@ -1012,90 +1006,187 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                 {avatarOpen ? (
                   <div
-                    role="menu"
-                    className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-60 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-2xl"
+                    className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
                   >
-                    <div className="px-2.5 py-2">
-                      <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">{accountName}</p>
-                      <p className="truncate text-[11px] text-[var(--color-text-secondary)] capitalize">{accountSub}</p>
-                    </div>
-                    <div className="my-1 border-t border-[var(--color-border)]" />
-                    {!demo ? (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-xs font-bold text-[var(--color-accent-ink)]">
+                          {accountInitials}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">{accountName}</p>
+                          <p className="truncate text-[11px] text-[var(--color-text-secondary)] capitalize">{accountSub}</p>
+                        </div>
+                      </div>
                       <Link
-                        href="/my-account"
+                        href="/settings"
                         onClick={() => setAvatarOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
+                        className="shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-1 text-[11px] font-semibold text-[var(--color-accent-text)] transition-colors hover:border-[var(--color-accent)]"
                       >
-                        <User className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                        <span>Profile</span>
+                        All Settings
                       </Link>
-                    ) : null}
+                    </div>
+
+                    <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1" role="group" aria-label="Color theme">
+                      {(
+                        [
+                          { id: "dark" as const, label: "Dark", Icon: Moon },
+                          { id: "light" as const, label: "Light", Icon: Sun },
+                          { id: "system" as const, label: "System", Icon: Monitor },
+                        ] as const
+                      ).map(({ id, label, Icon }) => {
+                        const active = themeMode === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setThemeMode(id)}
+                            className={cn(
+                              "inline-flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-medium transition-colors",
+                              active
+                                ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
+                                : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
+                            )}
+                          >
+                            <Icon className="h-3 w-3" aria-hidden="true" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
                     {isOwnerOrManager ? (
                       <>
-                        <Link
-                          href="/settings"
-                          onClick={() => setAvatarOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                        >
-                          <Settings className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                          <span>Workspace Settings</span>
-                        </Link>
-                        <Link
-                          href="/accounts"
-                          onClick={() => setAvatarOpen(false)}
-                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                        >
-                          <Users className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                          <span>Staff</span>
-                        </Link>
+                        <p className="mt-2.5 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                          Workspace Settings
+                        </p>
+                        <div className="space-y-0.5">
+                          <Link
+                            href="/settings?section=branch"
+                            onClick={() => setAvatarOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-[var(--color-text-primary)]">Branch &amp; Policies</span>
+                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Timezone, currency &amp; rules</span>
+                              </span>
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                          </Link>
+                          <Link
+                            href="/settings?section=locations"
+                            onClick={() => setAvatarOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-[var(--color-text-primary)]">Locations &amp; Branches</span>
+                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Switch or add gym branches</span>
+                              </span>
+                            </span>
+                            {!demo && branches.length > 1 ? (
+                              <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent-text)] tabular-nums">
+                                {branches.length}
+                              </span>
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                            )}
+                          </Link>
+                          <Link
+                            href="/settings?section=integrations"
+                            onClick={() => setAvatarOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <Plug className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-[var(--color-text-primary)]">Integrations</span>
+                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Payments, SMS &amp; hardware</span>
+                              </span>
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                          </Link>
+                          <Link
+                            href="/settings?section=team"
+                            onClick={() => setAvatarOpen(false)}
+                            className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <Shield className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                              <span className="min-w-0">
+                                <span className="block font-medium text-[var(--color-text-primary)]">Team &amp; Compliance</span>
+                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Staff, audit &amp; privacy tools</span>
+                              </span>
+                            </span>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                          </Link>
+                        </div>
                       </>
                     ) : null}
-                    {isStaff ? (
-                      <Link
-                        href="/billing"
-                        onClick={() => setAvatarOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                      >
-                        <CreditCard className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                        <span>Billing</span>
-                      </Link>
-                    ) : null}
-                    {!demo && role === "owner" ? (
-                      <Link
-                        href="/audit"
-                        onClick={() => setAvatarOpen(false)}
-                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                      >
-                        <Shield className="h-3.5 w-3.5 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                        <span>Audit Log</span>
-                      </Link>
-                    ) : null}
 
-                    <div className="my-1 border-t border-[var(--color-border)]" />
-                    <div className="flex items-center justify-between px-2.5 py-1.5 text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-[var(--color-text-secondary)]">
-                        <ThemeIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Theme</span>
-                      </span>
-                      <select
-                        aria-label="Theme preference"
-                        value={themeMode}
-                        onChange={(e) => setThemeMode(e.target.value as ForgeThemeMode)}
-                        className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--color-text-primary)]"
+                    <p className="mt-2.5 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                      Personal &amp; Preferences
+                    </p>
+                    <div className="space-y-0.5">
+                      {isStaff ? (
+                        <Link
+                          href="/settings?section=desk"
+                          onClick={() => setAvatarOpen(false)}
+                          className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-[var(--color-text-primary)]">Gym Desk Layout</span>
+                              <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">KPIs, widgets &amp; shortcuts</span>
+                            </span>
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                        </Link>
+                      ) : null}
+                      <Link
+                        href="/settings?section=appearance"
+                        onClick={() => setAvatarOpen(false)}
+                        className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
                       >
-                        <option value="dark">Dark</option>
-                        <option value="light">Light</option>
-                        <option value="system">System</option>
-                      </select>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Palette className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block font-medium text-[var(--color-text-primary)]">Appearance &amp; Menu</span>
+                            <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Presets, palette &amp; sidebar pins</span>
+                          </span>
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                      </Link>
+                      {!demo ? (
+                        <Link
+                          href="/settings?section=account"
+                          onClick={() => setAvatarOpen(false)}
+                          className="flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs hover:bg-[var(--color-bg-subtle)]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <User className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                            <span className="min-w-0">
+                              <span className="block font-medium text-[var(--color-text-primary)]">Account &amp; Security</span>
+                              <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Password, session &amp; TOTP MFA</span>
+                            </span>
+                          </span>
+                          <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                        </Link>
+                      ) : null}
                     </div>
 
                     {!demo && authenticated ? (
                       <>
-                        <div className="my-1 border-t border-[var(--color-border)]" />
+                        <div className="my-2 border-t border-[var(--color-border)]" />
                         <button
                           type="button"
                           onClick={handleSignOut}
-                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-bg-subtle)]"
+                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-danger-bg)]/60"
                         >
                           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Logout</span>
@@ -1157,8 +1248,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </button>
               <button
                 type="button"
-                aria-label="Toggle theme"
-                onClick={() => setThemeMode(themeMode === "dark" ? "light" : "dark")}
+                aria-label={`Theme: ${themeMode} (switch)`}
+                onClick={() =>
+                  setThemeMode(themeMode === "dark" ? "light" : themeMode === "light" ? "system" : "dark")
+                }
                 className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
               >
                 <ThemeIcon className="h-4 w-4" aria-hidden="true" />
@@ -1179,6 +1272,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Navigation menu"
                     className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] p-4 shadow-xl"
                   >
+                    <Dialog.Description className="sr-only">
+                      Primary navigation links and branch switcher.
+                    </Dialog.Description>
                     <div className="mb-3 flex items-start justify-between">
                       <div>
                         <Dialog.Title className="font-display text-lg font-extrabold tracking-tight">
@@ -1238,38 +1334,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </div>
                     <div className="border-t border-[var(--color-border)] pt-3">
                       {isStaff ? (
-                        <>
-                          <Link
-                            href={prefs.primaryAddRoute}
-                            onClick={() => setDrawerOpen(false)}
-                            className="mb-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3 text-sm font-semibold text-[var(--color-accent-ink)]"
-                          >
-                            <Plus className="h-4 w-4" aria-hidden="true" />
-                            <span>Add Member</span>
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDrawerOpen(false);
-                              setNavCustomizeOpen(true);
-                            }}
-                            className="mb-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
-                          >
-                            <SlidersHorizontal className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
-                            <span>Customize menu</span>
-                          </button>
-                        </>
-                      ) : null}
-                      {isOwnerOrManager ? (
                         <Link
-                          href="/settings"
+                          href={prefs.primaryAddRoute}
                           onClick={() => setDrawerOpen(false)}
-                          className="mb-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
+                          className="mb-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3 text-sm font-semibold text-[var(--color-accent-ink)]"
                         >
-                          <Settings className="h-4 w-4" aria-hidden="true" />
-                          <span>Workspace Settings</span>
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                          <span>Add Member</span>
                         </Link>
                       ) : null}
+                      <Link
+                        href="/settings"
+                        onClick={() => setDrawerOpen(false)}
+                        className="mb-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
+                      >
+                        <Settings className="h-4 w-4" aria-hidden="true" />
+                        <span>Settings</span>
+                      </Link>
                       {!demo && authenticated ? (
                         <>
                           <Link
@@ -1278,7 +1359,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             className="mb-1 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
                           >
                             <Shield className="h-4 w-4" aria-hidden="true" />
-                            <span>Profile</span>
+                            <span>Account &amp; Security</span>
                           </Link>
                           <button
                             type="button"
@@ -1317,6 +1398,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
           <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-2xl sm:top-20">
+            <Dialog.Description className="sr-only">
+              Search destinations across Forge or find members by name, phone, or code.
+            </Dialog.Description>
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
                 Command Palette
@@ -1342,7 +1426,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               {quickQuery.trim() && (isStaff || role === "trainer") ? (
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={runMemberSearch}
                   className="min-h-11 shrink-0 rounded-xl bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
                 >
                   Find member
@@ -1383,148 +1468,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Dialog.Portal>
       </Dialog.Root>
 
-      {/* Navigation & Menu Customizer Dialog */}
-      <Dialog.Root open={navCustomizeOpen} onOpenChange={setNavCustomizeOpen}>
-        <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-2xl">
-            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
-              <div>
-                <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
-                  Customize Sidebar Navigation
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                  Show/hide sidebar modules or pin high-frequency pages to the top.
-                </Dialog.Description>
-              </div>
-              <Dialog.Close asChild>
-                <button
-                  type="button"
-                  aria-label="Close navigation customizer"
-                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </Dialog.Close>
-            </div>
-
-            <div className="mt-4 max-h-80 space-y-3 overflow-y-auto pr-1">
-              {STAFF_NAV_GROUPS.map((group) => {
-                const items = demo
-                  ? group.items.filter(
-                      (i) => !["/portal", "/members/import", "/retention", "/admin/reconciliation"].includes(i.href),
-                    )
-                  : group.items.filter((i) => !i.roles || (role ? i.roles.includes(role) : false));
-                if (items.length === 0) return null;
-                return (
-                  <div key={group.group} className="space-y-1.5">
-                    <p className="text-[11px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
-                      {group.group}
-                    </p>
-                    <div className="space-y-1">
-                      {items.map((item) => {
-                        const locked = item.href === "/overview";
-                        const visible = !prefs.nav.hiddenHrefs.includes(item.href);
-                        const pinned = prefs.nav.pinnedHrefs.includes(item.href);
-                        return (
-                          <div
-                            key={item.href}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-xs"
-                          >
-                            <label className="flex flex-1 cursor-pointer items-center gap-2 font-medium text-[var(--color-text-primary)]">
-                              <input
-                                type="checkbox"
-                                checked={visible}
-                                disabled={locked}
-                                onChange={(e) => {
-                                  if (locked) return;
-                                  updatePrefs((prev) => ({
-                                    ...prev,
-                                    nav: {
-                                      ...prev.nav,
-                                      hiddenHrefs: e.target.checked
-                                        ? prev.nav.hiddenHrefs.filter((h) => h !== item.href)
-                                        : Array.from(new Set([...prev.nav.hiddenHrefs, item.href])),
-                                    },
-                                  }));
-                                }}
-                              />
-                              <span>{item.label}</span>
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                updatePrefs((prev) => ({
-                                  ...prev,
-                                  nav: {
-                                    ...prev.nav,
-                                    pinnedHrefs: pinned
-                                      ? prev.nav.pinnedHrefs.filter((h) => h !== item.href)
-                                      : Array.from(new Set([...prev.nav.pinnedHrefs, item.href])),
-                                  },
-                                }));
-                              }}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
-                                pinned
-                                  ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]"
-                                  : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
-                              )}
-                            >
-                              <Pin className="h-3 w-3" aria-hidden="true" />
-                              <span>{pinned ? "Pinned" : "Pin"}</span>
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-              <button
-                type="button"
-                onClick={() => {
-                  const baseNav = (branchDefaults ?? createDefaultPreferences()).nav;
-                  updatePrefs((prev) => ({
-                    ...prev,
-                    nav: {
-                      hiddenHrefs: [...baseNav.hiddenHrefs],
-                      pinnedHrefs: [...baseNav.pinnedHrefs],
-                      collapsedGroups: { ...baseNav.collapsedGroups },
-                    },
-                  }));
-                }}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Reset menu</span>
-              </button>
-              <div className="flex items-center gap-2">
-                {isOwnerOrManager ? (
-                  <Link
-                    href="/settings"
-                    onClick={() => setNavCustomizeOpen(false)}
-                    className="inline-flex min-h-10 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
-                  >
-                    More in Settings →
-                  </Link>
-                ) : null}
-                <button
-                  type="button"
-                  onClick={() => setNavCustomizeOpen(false)}
-                  className="inline-flex min-h-10 items-center rounded-lg bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </Dialog.Content>
-        </Dialog.Portal>
-      </Dialog.Root>
-
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile shortcuts"
@@ -1551,6 +1494,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={active ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium",
                 active ? "text-[var(--color-accent-text)]" : "text-[var(--color-text-secondary)]",
@@ -1563,6 +1507,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
         <button
           type="button"
+          aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen(true)}
           className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
         >

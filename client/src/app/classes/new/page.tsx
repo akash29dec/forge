@@ -204,7 +204,7 @@ export default function NewClassPage() {
               id="cls-delivery"
               value={deliveryMode}
               onChange={(e) => setDeliveryMode(e.target.value as ClassDeliveryMode)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
             >
               {CLASS_DELIVERY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -278,7 +278,7 @@ export default function NewClassPage() {
           ) : null}
 
           {error ? (
-            <p role="alert" className="rounded bg-[#FEF2F2] p-2.5 text-xs text-[#B91C1C]">
+            <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-2.5 text-xs text-[var(--color-danger-text)]">
               {error}
             </p>
           ) : null}

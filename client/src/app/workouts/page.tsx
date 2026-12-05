@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 
 interface MemberChoice {
@@ -55,6 +57,10 @@ function renderWorkoutSummary(raw: string) {
 export default function WorkoutsPage() {
   const demo = isDemoMode();
   const { user, authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const wrkView = prefs.views.workouts;
+  const [planFilterOverride, setPlanFilterOverride] = useState<string | null>(null);
+  const planFilter = planFilterOverride ?? wrkView.defaultFilter;
   const [members, setMembers] = useState<MemberChoice[]>([]);
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const [plans, setPlans] = useState<WorkoutPlanItem[]>([]);
@@ -177,6 +183,15 @@ export default function WorkoutsPage() {
     }
   };
 
+  const filteredPlans = useMemo(() => {
+    const filtered = plans.filter((p) => {
+      if (planFilter === "published") return p.versions.some((v) => v.published);
+      if (planFilter === "draft") return p.versions.every((v) => !v.published);
+      return true;
+    });
+    return filtered.slice(0, wrkView.pageSize);
+  }, [planFilter, plans, wrkView.pageSize]);
+
   if (demo) {
     return (
       <Card>
@@ -188,14 +203,37 @@ export default function WorkoutsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Workout Plans" subtitle="Versioned fitness plans with immutable published snapshots" />
+      <PageHeader
+        title="Workout Plans"
+        subtitle="Versioned fitness plans with immutable published snapshots"
+        actions={
+          <ViewCustomizer
+            sectionKey="workouts"
+            title="Workout Plans"
+            filterOptions={[
+              { value: "all", label: "All plans" },
+              { value: "published", label: "Has published version" },
+              { value: "draft", label: "Drafts only" },
+            ]}
+            onApplyFilter={setPlanFilterOverride}
+          />
+        }
+      />
 
-      <div role="note" className="rounded-lg border border-[#1D4ED8]/30 bg-[#EFF6FF] p-3 text-xs font-medium text-[var(--color-text-primary)]">
+      <div role="note" className="rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-info-bg)] p-3 text-xs font-medium text-[var(--color-text-primary)]">
         {disclaimer}
       </div>
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {user?.role !== "trainer" && user?.role !== "member" ? (
         <Card>
@@ -259,9 +297,14 @@ export default function WorkoutsPage() {
             </Card>
           ) : null}
 
-          <div className="space-y-4">
-            {plans.map((p) => (
-              <Card key={p.id} className="space-y-3">
+          <div className={wrkView.density === "compact" ? "space-y-2.5" : "space-y-4"}>
+            {filteredPlans.length === 0 ? (
+              <Card>
+                <p className="text-sm text-[var(--color-text-secondary)]">No workout plans match the selected view.</p>
+              </Card>
+            ) : null}
+            {filteredPlans.map((p) => (
+              <Card key={p.id} className={wrkView.density === "compact" ? "space-y-2 p-3.5" : "space-y-3"}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <CardTitle>{p.title}</CardTitle>
                   {user.role === "trainer" ? (

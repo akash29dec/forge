@@ -92,7 +92,7 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await page.keyboard.type(OWNER_EMAIL);
     await page.keyboard.press("Tab");
     await page.keyboard.type(OWNER_PASSWORD);
-    await page.keyboard.press("Tab");
+    await tabToAndFocus(page, 'button[type="submit"]');
     await page.keyboard.press("Enter");
 
     await expect(page).toHaveURL(/\/overview$/);

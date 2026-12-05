@@ -525,13 +525,13 @@ function ServerMemberDetailView({ id }: { id: string }) {
           description={`Cancel ${profile.firstName} ${profile.lastName}'s membership immediately?`}
           consequence="Status becomes cancelled immediately. No automatic refund is issued."
           confirmLabel="Cancel membership"
-          onConfirm={() => {
-            setCancelConfirmOpen(false);
-            void runAction(async () => {
+          onConfirm={async () => {
+            await runAction(async () => {
               await apiFetch(`/api/v1/memberships/${currentMs.id}/cancel`, {
                 method: "POST",
                 body: { effectiveDate: null, reason: "Staff cancelled immediately" },
               });
+              setCancelConfirmOpen(false);
               return "Membership cancelled (no automatic refund).";
             });
           }}

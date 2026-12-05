@@ -87,6 +87,10 @@ public static class HealthTrainingEndpoints
             {
                 throw new DomainException(ProblemTypes.ValidationError, "Workout plan title is required.", 422);
             }
+            ApiHelpers.ValidateMaxLength(req.Title, 200, "title");
+
+            var contentJson = string.IsNullOrWhiteSpace(req.ContentJson) ? "{}" : req.ContentJson;
+            ApiHelpers.ValidateJsonObjectOrThrow(contentJson, "contentJson");
 
             var now = clock.UtcNow;
             var plan = new WorkoutPlan
@@ -103,7 +107,7 @@ public static class HealthTrainingEndpoints
                 Id = $"wpv_{Guid.NewGuid():N}",
                 PlanId = plan.Id,
                 VersionNo = 1,
-                ContentJson = string.IsNullOrWhiteSpace(req.ContentJson) ? "{}" : req.ContentJson,
+                ContentJson = contentJson,
                 CreatedBy = current.UserId!,
                 CreatedAt = now,
                 PublishedAt = null,
@@ -141,6 +145,9 @@ public static class HealthTrainingEndpoints
             await EnsureAssignedTrainerAsync(db, branchId, plan.MemberId, current.TrainerId, ct);
 
             // AC-096: published versions are immutable; new edit always creates next versionNo
+            var contentJson = string.IsNullOrWhiteSpace(req.ContentJson) ? "{}" : req.ContentJson;
+            ApiHelpers.ValidateJsonObjectOrThrow(contentJson, "contentJson");
+
             var maxVer = await db.WorkoutPlanVersions.Where(v => v.PlanId == plan.Id).MaxAsync(v => (int?)v.VersionNo, ct) ?? 0;
             var now = clock.UtcNow;
             var next = new WorkoutPlanVersion
@@ -148,7 +155,7 @@ public static class HealthTrainingEndpoints
                 Id = $"wpv_{Guid.NewGuid():N}",
                 PlanId = plan.Id,
                 VersionNo = maxVer + 1,
-                ContentJson = string.IsNullOrWhiteSpace(req.ContentJson) ? "{}" : req.ContentJson,
+                ContentJson = contentJson,
                 CreatedBy = current.UserId!,
                 CreatedAt = now,
                 PublishedAt = null,
@@ -237,7 +244,10 @@ public static class HealthTrainingEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
-            var branchId = session.BranchId!;
+            var current = (CurrentSessionContext)session;
+            var branchId = current.BranchId!;
+            await EnsureHealthReadAccessAsync(db, branchId, id, current, ct);
+
             var mem = await db.Members.FirstOrDefaultAsync(m => m.Id == id && m.BranchId == branchId, ct)
                 ?? throw new DomainException("https://forge.invalid/problems/not-found", "Member not found.", 404);
             if (mem.Status == "anonymized") throw new DomainException("https://forge.invalid/problems/conflict", "Anonymized members cannot grant consent.", 409);
@@ -246,6 +256,8 @@ public static class HealthTrainingEndpoints
             {
                 throw new DomainException(ProblemTypes.ValidationError, "evidenceNote is required.", 422);
             }
+            ApiHelpers.ValidateMaxLength(req.Purpose, 64, "purpose");
+            ApiHelpers.ValidateMaxLength(req.EvidenceNote, 500, "evidenceNote");
 
             var now = clock.UtcNow;
             var consent = new Consent
@@ -281,10 +293,7 @@ public static class HealthTrainingEndpoints
             var consent = await db.Consents.FirstOrDefaultAsync(c => c.Id == id && c.BranchId == branchId, ct)
                 ?? throw new DomainException("https://forge.invalid/problems/not-found", "Consent not found.", 404);
 
-            if (current.Role == RoleNames.Member && current.MemberId != consent.MemberId)
-            {
-                throw new DomainException("https://forge.invalid/problems/not-found", "Consent not found.", 404);
-            }
+            await EnsureHealthReadAccessAsync(db, branchId, consent.MemberId, current, ct);
 
             var now = clock.UtcNow;
             consent.WithdrawnAt = now;
@@ -356,9 +365,20 @@ public static class HealthTrainingEndpoints
 
             var branch = await db.Branches.FirstAsync(b => b.Id == branchId, ct);
             var now = clock.UtcNow;
-            var assessedOn = !string.IsNullOrWhiteSpace(req.AssessedOn) && LocalDatePattern.Iso.Parse(req.AssessedOn) is { Success: true } p
-                ? p.Value
-                : GymDay.FromUtcInstant(now, branch.TimeZone);
+            var assessedOn = GymDay.FromUtcInstant(now, branch.TimeZone);
+            if (!string.IsNullOrWhiteSpace(req.AssessedOn))
+            {
+                var parsedDate = LocalDatePattern.Iso.Parse(req.AssessedOn.Trim());
+                if (!parsedDate.Success)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "assessedOn must be YYYY-MM-DD.", 422);
+                }
+                assessedOn = parsedDate.Value;
+            }
+
+            var measuresJson = string.IsNullOrWhiteSpace(req.MeasuresJson) ? "{}" : req.MeasuresJson;
+            ApiHelpers.ValidateJsonObjectOrThrow(measuresJson, "measuresJson");
+            ApiHelpers.ValidateMaxLength(req.Notes, 2000, "notes");
 
             var asm = new Assessment
             {
@@ -367,7 +387,7 @@ public static class HealthTrainingEndpoints
                 MemberId = id,
                 AssessedOn = assessedOn,
                 AssessorUserId = current.UserId!,
-                MeasuresJson = string.IsNullOrWhiteSpace(req.MeasuresJson) ? "{}" : req.MeasuresJson,
+                MeasuresJson = measuresJson,
                 Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim(),
                 ConsentId = activeConsent.Id,
                 CreatedAt = now,

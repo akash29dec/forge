@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { useTheme } from "@/lib/theme/theme-context";
@@ -16,6 +16,10 @@ export type DashboardSectionId =
   | "activity"
   | "forecastAndInsights";
 
+export type DashboardKpiId = "activeMembers" | "attendance" | "revenue" | "outstanding";
+
+export type RolePresetId = "default" | "front_desk" | "owner_executive" | "trainer_floor";
+
 export type SectionViewKey =
   | "members"
   | "attendance"
@@ -25,7 +29,16 @@ export type SectionViewKey =
   | "renewals"
   | "leads"
   | "trainers"
-  | "audit";
+  | "audit"
+  | "expenses"
+  | "accounts"
+  | "insights"
+  | "reports"
+  | "inventory"
+  | "assets"
+  | "announcements"
+  | "workouts"
+  | "assessments";
 
 export interface SectionViewPreference {
   hiddenColumns: string[];
@@ -47,10 +60,18 @@ export interface WorkspacePreferences {
   dashboard: {
     sectionOrder: DashboardSectionId[];
     hiddenSections: DashboardSectionId[];
+    hiddenKpis: DashboardKpiId[];
     quickActionHrefs: string[];
   };
   views: Record<SectionViewKey, SectionViewPreference>;
 }
+
+export const ALL_DASHBOARD_KPIS: { id: DashboardKpiId; label: string }[] = [
+  { id: "activeMembers", label: "Active Members" },
+  { id: "attendance", label: "Attendance Today" },
+  { id: "revenue", label: "Revenue (Month)" },
+  { id: "outstanding", label: "Pending Dues" },
+];
 
 export const ALL_DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string; description: string }[] = [
   { id: "kpis", label: "Key Business Metrics (KPIs)", description: "Active members, attendance, revenue, and open dues cards" },
@@ -112,6 +133,7 @@ export function createDefaultPreferences(): WorkspacePreferences {
         "forecastAndInsights",
       ],
       hiddenSections: [],
+      hiddenKpis: [],
       quickActionHrefs: [...DEFAULT_QUICK_ACTION_HREFS],
     },
     views: {
@@ -124,9 +146,151 @@ export function createDefaultPreferences(): WorkspacePreferences {
       leads: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
       trainers: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
       audit: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
+      expenses: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
+      accounts: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "branch" },
+      insights: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "30d" },
+      reports: { hiddenColumns: [], density: "comfortable", pageSize: 50, defaultFilter: "cash_summary" },
+      inventory: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
+      assets: { hiddenColumns: [], density: "comfortable", pageSize: 30, defaultFilter: "all" },
+      announcements: { hiddenColumns: [], density: "comfortable", pageSize: 20, defaultFilter: "all" },
+      workouts: { hiddenColumns: [], density: "comfortable", pageSize: 20, defaultFilter: "all" },
+      assessments: { hiddenColumns: [], density: "comfortable", pageSize: 20, defaultFilter: "all" },
     },
   };
 }
+
+export const ROLE_PRESETS: Record<
+  RolePresetId,
+  {
+    label: string;
+    description: string;
+    apply: (current: WorkspacePreferences) => WorkspacePreferences;
+  }
+> = {
+  default: {
+    label: "Standard Gym Desk",
+    description: "Balanced layout for daily gym operations, KPIs, alerts, and full navigation.",
+    apply: (current) => ({
+      ...createDefaultPreferences(),
+      accentPreset: current.accentPreset,
+      brandTagline: current.brandTagline,
+    }),
+  },
+  front_desk: {
+    label: "Front Desk & Reception",
+    description: "Check-in bar, schedule, quick actions, and lead/renewal focus with admin links tucked away.",
+    apply: (current) => {
+      const base = createDefaultPreferences();
+      return {
+        ...base,
+        accentPreset: current.accentPreset,
+        brandTagline: current.brandTagline,
+        primaryAddRoute: "/enroll",
+        nav: {
+          ...base.nav,
+          hiddenHrefs: ["/accounts", "/audit", "/expenses"],
+          collapsedGroups: {
+            Operations: false,
+            Revenue: false,
+            Insights: true,
+            "Training & Floor": true,
+            Administration: true,
+          },
+        },
+        dashboard: {
+          sectionOrder: [
+            "frontDesk",
+            "quickActions",
+            "scheduleAndAttendance",
+            "kpis",
+            "activity",
+            "revenueAndAttention",
+            "forecastAndInsights",
+          ],
+          hiddenSections: ["forecastAndInsights"],
+          hiddenKpis: ["revenue"],
+          quickActionHrefs: ["/enroll", "/attendance", "/billing", "/leads", "/renewals"],
+        },
+      };
+    },
+  },
+  owner_executive: {
+    label: "Owner & Executive",
+    description: "Full KPI visibility, revenue metrics, attention center, growth forecast, and reports upfront.",
+    apply: (current) => {
+      const base = createDefaultPreferences();
+      return {
+        ...base,
+        accentPreset: current.accentPreset,
+        brandTagline: current.brandTagline,
+        primaryAddRoute: "/enroll",
+        nav: {
+          ...base.nav,
+          hiddenHrefs: [],
+          collapsedGroups: {
+            Operations: false,
+            Revenue: false,
+            Insights: false,
+            "Training & Floor": true,
+            Administration: false,
+          },
+        },
+        dashboard: {
+          sectionOrder: [
+            "kpis",
+            "revenueAndAttention",
+            "forecastAndInsights",
+            "scheduleAndAttendance",
+            "activity",
+            "frontDesk",
+            "quickActions",
+          ],
+          hiddenSections: [],
+          hiddenKpis: [],
+          quickActionHrefs: ["/billing", "/reports", "/plans", "/leads", "/accounts", "/enroll"],
+        },
+      };
+    },
+  },
+  trainer_floor: {
+    label: "Trainer & Floor Coach",
+    description: "Schedule, attendance trend, member check-in, workouts, and body assessments highlighted.",
+    apply: (current) => {
+      const base = createDefaultPreferences();
+      return {
+        ...base,
+        accentPreset: current.accentPreset,
+        brandTagline: current.brandTagline,
+        primaryAddRoute: "/members/new",
+        nav: {
+          ...base.nav,
+          hiddenHrefs: ["/billing", "/expenses", "/accounts", "/audit"],
+          collapsedGroups: {
+            Operations: false,
+            Revenue: true,
+            Insights: true,
+            "Training & Floor": false,
+            Administration: true,
+          },
+        },
+        dashboard: {
+          sectionOrder: [
+            "scheduleAndAttendance",
+            "frontDesk",
+            "activity",
+            "quickActions",
+            "kpis",
+            "revenueAndAttention",
+            "forecastAndInsights",
+          ],
+          hiddenSections: ["revenueAndAttention", "forecastAndInsights"],
+          hiddenKpis: ["revenue", "outstanding"],
+          quickActionHrefs: ["/attendance", "/classes/new", "/trainers", "/enroll"],
+        },
+      };
+    },
+  },
+};
 
 export const ACCENT_PRESET_TOKENS: Record<
   AccentPreset,
@@ -230,6 +394,7 @@ export const ACCENT_PRESET_TOKENS: Record<
 };
 
 const VALID_SECTION_IDS = new Set<DashboardSectionId>(ALL_DASHBOARD_SECTIONS.map((s) => s.id));
+const VALID_KPI_IDS = new Set<DashboardKpiId>(ALL_DASHBOARD_KPIS.map((k) => k.id));
 
 export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePreferences): WorkspacePreferences {
   const base = fallbackBase ?? createDefaultPreferences();
@@ -271,6 +436,9 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
   const dashHidden = Array.isArray(rawDash?.hiddenSections)
     ? rawDash.hiddenSections.filter((id): id is DashboardSectionId => VALID_SECTION_IDS.has(id as DashboardSectionId))
     : base.dashboard.hiddenSections;
+  const kpiHidden = Array.isArray(rawDash?.hiddenKpis)
+    ? rawDash.hiddenKpis.filter((id): id is DashboardKpiId => VALID_KPI_IDS.has(id as DashboardKpiId))
+    : base.dashboard.hiddenKpis;
   const quickActionHrefs = Array.isArray(rawDash?.quickActionHrefs)
     ? rawDash.quickActionHrefs.filter((h): h is string => typeof h === "string")
     : base.dashboard.quickActionHrefs;
@@ -308,15 +476,16 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
     dashboard: {
       sectionOrder: mergedOrder,
       hiddenSections: Array.from(new Set(dashHidden)),
+      hiddenKpis: Array.from(new Set(kpiHidden)),
       quickActionHrefs: Array.from(new Set(quickActionHrefs)),
     },
     views,
   };
 }
 
-function getStorageKey(branchId: string | null): string {
+function getStorageKey(branchId: string | null, userId?: string | null): string {
   const mode = isDemoMode() ? "demo" : "server";
-  return `forge.workspace.prefs.v1.${mode}.${branchId ?? "default"}`;
+  return `forge.workspace.prefs.v1.${mode}.${branchId ?? "default"}.${userId ?? "local"}`;
 }
 
 function readStoredPrefs(key: string, fallbackBase: WorkspacePreferences): WorkspacePreferences {
@@ -330,13 +499,23 @@ function readStoredPrefs(key: string, fallbackBase: WorkspacePreferences): Works
   }
 }
 
+interface MyPreferencesResponse {
+  branchId: string;
+  userId: string;
+  hasPersonalOverride: boolean;
+  branchPreferencesJson: string;
+  preferencesJson: string;
+}
+
 interface CustomizationContextValue {
   prefs: WorkspacePreferences;
   branchDefaults: WorkspacePreferences | null;
+  hasPersonalOverride: boolean;
   savingBranchDefaults: boolean;
   updatePrefs: (updater: (prev: WorkspacePreferences) => WorkspacePreferences) => void;
   updateSectionView: (key: SectionViewKey, patch: Partial<SectionViewPreference>) => void;
   resetSectionView: (key: SectionViewKey) => void;
+  applyRolePreset: (preset: RolePresetId) => void;
   resetPrefs: () => void;
   saveAsBranchDefaults: () => Promise<void>;
   getSectionView: (key: SectionViewKey) => SectionViewPreference;
@@ -349,40 +528,92 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
   const { resolved: resolvedTheme } = useTheme();
   const demo = isDemoMode();
 
-  const [branchDefaults, setBranchDefaults] = useState<WorkspacePreferences | null>(null);
+  const [branchDefaultsState, setBranchDefaultsState] = useState<{ key: string; prefs: WorkspacePreferences } | null>(null);
+  const [hasOverrideState, setHasOverrideState] = useState<{ key: string; val: boolean } | null>(null);
   const [localOverride, setLocalOverride] = useState<{ key: string; prefs: WorkspacePreferences } | null>(null);
   const [savingBranchDefaults, setSavingBranchDefaults] = useState(false);
+  const syncTimerRef = useRef<number | null>(null);
+  const latestStateRef = useRef<{ key: string; prefs: WorkspacePreferences } | null>(null);
 
-  const storageKey = getStorageKey(demo ? "demo" : branchId);
+  const storageKey = getStorageKey(demo ? "demo" : branchId, demo ? "demo" : user?.id);
+  const branchDefaults = branchDefaultsState && branchDefaultsState.key === storageKey ? branchDefaultsState.prefs : null;
+  const hasPersonalOverride = Boolean(
+    !demo && authenticated && hasOverrideState && hasOverrideState.key === storageKey && hasOverrideState.val,
+  );
 
   useEffect(() => {
     if (demo || !authenticated || !branchId) return;
     let active = true;
-    void apiFetch<{ branchId: string; preferencesJson: string }>("/api/v1/preferences")
+    void apiFetch<MyPreferencesResponse>("/api/v1/me/preferences")
       .then(({ data }) => {
         if (!active) return;
+        let nextBranchBase = createDefaultPreferences();
         try {
-          const parsed = JSON.parse(data.preferencesJson || "{}") as unknown;
-          setBranchDefaults(normalizePreferences(parsed));
+          const parsedBranch = JSON.parse(data.branchPreferencesJson || "{}") as unknown;
+          nextBranchBase = normalizePreferences(parsedBranch);
         } catch {
-          setBranchDefaults(createDefaultPreferences());
+          nextBranchBase = createDefaultPreferences();
+        }
+        setBranchDefaultsState({ key: storageKey, prefs: nextBranchBase });
+        setHasOverrideState({ key: storageKey, val: Boolean(data.hasPersonalOverride) });
+
+        if (data.hasPersonalOverride) {
+          try {
+            const parsedPersonal = JSON.parse(data.preferencesJson || "{}") as unknown;
+            const normalizedPersonal = normalizePreferences(parsedPersonal, nextBranchBase);
+            const entry = { key: storageKey, prefs: normalizedPersonal };
+            latestStateRef.current = entry;
+            setLocalOverride(entry);
+            if (typeof window !== "undefined") {
+              try {
+                window.localStorage.setItem(storageKey, JSON.stringify(normalizedPersonal));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          } catch {
+            // Ignore malformed JSON
+          }
+        } else {
+          const entry = { key: storageKey, prefs: nextBranchBase };
+          latestStateRef.current = entry;
+          setLocalOverride(entry);
+          if (typeof window !== "undefined") {
+            try {
+              window.localStorage.removeItem(storageKey);
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, demo]);
+  }, [apiFetch, authenticated, branchId, demo, storageKey]);
+
+  useEffect(() => {
+    return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+    };
+  }, [storageKey]);
 
   // Hydrate client localStorage after mount asynchronously to preserve SSR zero-mismatch
   useEffect(() => {
+    if (!demo && (!authenticated || !branchId)) return;
     const base = branchDefaults ?? createDefaultPreferences();
     const timer = window.setTimeout(() => {
       const stored = readStoredPrefs(storageKey, base);
-      setLocalOverride({ key: storageKey, prefs: stored });
+      const entry = { key: storageKey, prefs: stored };
+      latestStateRef.current = entry;
+      setLocalOverride(entry);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [branchDefaults, storageKey]);
+  }, [authenticated, branchDefaults, branchId, demo, storageKey]);
 
   const effectivePrefs = useMemo(() => {
     if (localOverride && localOverride.key === storageKey) {
@@ -402,9 +633,36 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
     }
   }, [effectivePrefs.accentPreset, resolvedTheme]);
 
+  const persistServer = useCallback(
+    (next: WorkspacePreferences, expectedKey: string) => {
+      if (demo || !authenticated || !branchId) return;
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
+      syncTimerRef.current = window.setTimeout(() => {
+        syncTimerRef.current = null;
+        if (latestStateRef.current && latestStateRef.current.key !== expectedKey) return;
+        void apiFetch("/api/v1/me/preferences", {
+          method: "PUT",
+          body: { preferencesJson: JSON.stringify(next) },
+        })
+          .then(() => {
+            setHasOverrideState({ key: expectedKey, val: true });
+          })
+          .catch(() => {
+            // Keep localStorage copy even if network save fails transiently
+          });
+      }, 150);
+    },
+    [apiFetch, authenticated, branchId, demo],
+  );
+
   const persistLocal = useCallback(
     (next: WorkspacePreferences) => {
-      setLocalOverride({ key: storageKey, prefs: next });
+      const entry = { key: storageKey, prefs: next };
+      latestStateRef.current = entry;
+      setLocalOverride(entry);
       if (typeof window !== "undefined") {
         try {
           window.localStorage.setItem(storageKey, JSON.stringify(next));
@@ -412,15 +670,22 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
           // Ignore storage quota errors
         }
       }
+      persistServer(next, storageKey);
     },
-    [storageKey],
+    [persistServer, storageKey],
   );
 
   const updatePrefs = useCallback(
     (updater: (prev: WorkspacePreferences) => WorkspacePreferences) => {
-      const current = localOverride && localOverride.key === storageKey
-        ? localOverride.prefs
-        : branchDefaults ?? createDefaultPreferences();
+      const refCurrent =
+        latestStateRef.current && latestStateRef.current.key === storageKey
+          ? latestStateRef.current.prefs
+          : null;
+      const current =
+        refCurrent ??
+        (localOverride && localOverride.key === storageKey
+          ? localOverride.prefs
+          : branchDefaults ?? createDefaultPreferences());
       const next = normalizePreferences(updater(current), current);
       persistLocal(next);
     },
@@ -457,9 +722,25 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
     [branchDefaults, updatePrefs],
   );
 
+  const applyRolePreset = useCallback(
+    (preset: RolePresetId) => {
+      const spec = ROLE_PRESETS[preset];
+      if (!spec) return;
+      updatePrefs((prev) => spec.apply(prev));
+    },
+    [updatePrefs],
+  );
+
   const resetPrefs = useCallback(() => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
     const baseline = branchDefaults ?? createDefaultPreferences();
-    setLocalOverride({ key: storageKey, prefs: baseline });
+    const entry = { key: storageKey, prefs: baseline };
+    latestStateRef.current = entry;
+    setLocalOverride(entry);
+    setHasOverrideState({ key: storageKey, val: false });
     if (typeof window !== "undefined") {
       try {
         window.localStorage.removeItem(storageKey);
@@ -467,13 +748,20 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
         // Ignore storage errors
       }
     }
-  }, [branchDefaults, storageKey]);
+    if (!demo && authenticated && branchId) {
+      void apiFetch("/api/v1/me/preferences", { method: "DELETE" }).catch(() => {});
+    }
+  }, [apiFetch, authenticated, branchDefaults, branchId, demo, storageKey]);
 
   const saveAsBranchDefaults = useCallback(async () => {
     if (demo || !authenticated || user?.role !== "owner") return;
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
     setSavingBranchDefaults(true);
     try {
-      const normalized = {
+      const normalized: WorkspacePreferences = {
         ...effectivePrefs,
         brandTagline: effectivePrefs.brandTagline.trim() || "BUSINESS, IN MOTION",
       };
@@ -482,11 +770,21 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
         method: "PUT",
         body: { preferencesJson: json },
       });
-      setBranchDefaults(normalized);
+      setBranchDefaultsState({ key: storageKey, prefs: normalized });
+      const entry = { key: storageKey, prefs: normalized };
+      latestStateRef.current = entry;
+      setLocalOverride(entry);
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.setItem(storageKey, json);
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
     } finally {
       setSavingBranchDefaults(false);
     }
-  }, [apiFetch, authenticated, demo, effectivePrefs, user?.role]);
+  }, [apiFetch, authenticated, demo, effectivePrefs, storageKey, user?.role]);
 
   const getSectionView = useCallback(
     (key: SectionViewKey) => effectivePrefs.views[key],
@@ -497,18 +795,22 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
     () => ({
       prefs: effectivePrefs,
       branchDefaults,
+      hasPersonalOverride,
       savingBranchDefaults,
       updatePrefs,
       updateSectionView,
       resetSectionView,
+      applyRolePreset,
       resetPrefs,
       saveAsBranchDefaults,
       getSectionView,
     }),
     [
+      applyRolePreset,
       branchDefaults,
       effectivePrefs,
       getSectionView,
+      hasPersonalOverride,
       resetPrefs,
       resetSectionView,
       saveAsBranchDefaults,

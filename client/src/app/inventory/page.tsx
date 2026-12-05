@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
 
@@ -25,6 +27,10 @@ interface InventoryRow {
 export default function InventoryPage() {
   const demo = isDemoMode();
   const { user, authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const invView = prefs.views.inventory;
+  const [filterOverride, setFilterOverride] = useState<string | null>(null);
+  const stockFilter = filterOverride ?? invView.defaultFilter;
   const [items, setItems] = useState<InventoryRow[]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Gear");
@@ -112,6 +118,15 @@ export default function InventoryPage() {
     }
   };
 
+  const filteredItems = useMemo(() => {
+    const matching = items.filter((i) => {
+      if (stockFilter === "low") return i.status === "low" || i.status === "out";
+      if (stockFilter === "out") return i.status === "out";
+      return true;
+    });
+    return matching.slice(0, invView.pageSize);
+  }, [invView.pageSize, items, stockFilter]);
+
   if (demo) {
     return (
       <Card>
@@ -122,13 +137,47 @@ export default function InventoryPage() {
   }
 
   const canManage = user?.role === "owner" || user?.role === "manager";
+  const showOnHand = !invView.hiddenColumns.includes("onHand");
+  const showReorderAt = !invView.hiddenColumns.includes("reorderAt");
+  const showUnitCost = !invView.hiddenColumns.includes("unitCost");
+  const showStatus = !invView.hiddenColumns.includes("status");
+  const cellPad = invView.density === "compact" ? "py-1.5" : "py-2.5";
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Inventory" subtitle="Append-only stock movements with row-locked non-negative balance" />
+      <PageHeader
+        title="Inventory"
+        subtitle="Append-only stock movements with row-locked non-negative balance"
+        actions={
+          <ViewCustomizer
+            sectionKey="inventory"
+            title="Inventory"
+            columns={[
+              { id: "onHand", label: "On Hand" },
+              { id: "reorderAt", label: "Reorder At" },
+              { id: "unitCost", label: "Unit Cost" },
+              { id: "status", label: "Status" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All stock" },
+              { value: "low", label: "Low & Out only" },
+              { value: "out", label: "Out of stock" },
+            ]}
+            onApplyFilter={setFilterOverride}
+          />
+        }
+      />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {canManage ? (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -285,38 +334,44 @@ export default function InventoryPage() {
 
       <Card>
         <CardTitle className="mb-3">Stock Items</CardTitle>
-        {items.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No inventory items created.</p>
+        {filteredItems.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-secondary)]">No inventory items match the selected view.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Inventory stock items table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="py-2 pr-3">Item</th>
-                  <th className="py-2 pr-3">On Hand</th>
-                  <th className="py-2 pr-3">Reorder At</th>
-                  <th className="py-2 pr-3">Unit Cost</th>
-                  <th className="py-2">Status</th>
+                  {showOnHand ? <th className="py-2 pr-3">On Hand</th> : null}
+                  {showReorderAt ? <th className="py-2 pr-3">Reorder At</th> : null}
+                  {showUnitCost ? <th className="py-2 pr-3">Unit Cost</th> : null}
+                  {showStatus ? <th className="py-2">Status</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {items.map((i) => (
+                {filteredItems.map((i) => (
                   <tr key={i.id} className="border-b border-[var(--color-border)]">
-                    <td className="py-2.5 pr-3">
+                    <td className={`${cellPad} pr-3`}>
                       <p className="font-medium">{i.name}</p>
                       <p className="text-xs text-[var(--color-text-secondary)]">{i.category}</p>
                     </td>
-                    <td className="tabular-nums py-2.5 pr-3 font-semibold">
-                      {i.onHand} {i.unit}
-                    </td>
-                    <td className="tabular-nums py-2.5 pr-3">{i.reorderThreshold}</td>
-                    <td className="tabular-nums py-2.5 pr-3">{formatMoneyMinor(i.unitCostMinor, i.currency)}</td>
-                    <td className="py-2.5">
-                      <StatusBadge
-                        tone={i.status === "ok" ? "active" : i.status === "low" ? "warning" : "danger"}
-                        label={i.status.toUpperCase()}
-                      />
-                    </td>
+                    {showOnHand ? (
+                      <td className={`tabular-nums ${cellPad} pr-3 font-semibold`}>
+                        {i.onHand} {i.unit}
+                      </td>
+                    ) : null}
+                    {showReorderAt ? <td className={`tabular-nums ${cellPad} pr-3`}>{i.reorderThreshold}</td> : null}
+                    {showUnitCost ? (
+                      <td className={`tabular-nums ${cellPad} pr-3`}>{formatMoneyMinor(i.unitCostMinor, i.currency)}</td>
+                    ) : null}
+                    {showStatus ? (
+                      <td className={cellPad}>
+                        <StatusBadge
+                          tone={i.status === "ok" ? "active" : i.status === "low" ? "warning" : "danger"}
+                          label={i.status.toUpperCase()}
+                        />
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>

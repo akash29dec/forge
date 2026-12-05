@@ -81,7 +81,7 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
@@ -121,20 +121,20 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
         description="Voiding is allowed only when net allocations equal zero."
         consequence={`Invoice total ${formatMoneyMinor(inv.totalMinor, inv.currency)} will be voided.`}
         confirmLabel={`Void ${inv.number}`}
-        onConfirm={() => {
-          void apiFetch(`/api/v1/invoices/${inv.id}/void`, {
-            method: "POST",
-            body: { reason: voidReason.trim() },
-          })
-            .then(async () => {
-              setVoidOpen(false);
-              setFeedback("Invoice voided.");
-              await refresh();
-            })
-            .catch((err) => {
-              setVoidOpen(false);
-              setFeedback(err instanceof ApiProblemError ? err.message : "Void rejected.");
+        onConfirm={async () => {
+          try {
+            await apiFetch(`/api/v1/invoices/${inv.id}/void`, {
+              method: "POST",
+              body: { reason: voidReason.trim() },
             });
+            setVoidOpen(false);
+            setVoidReason("");
+            setFeedback("Invoice voided.");
+            await refresh();
+          } catch (err) {
+            setVoidOpen(false);
+            setFeedback(err instanceof ApiProblemError ? err.message : "Void rejected.");
+          }
         }}
       >
         <label htmlFor="void-reason" className="mb-1 block text-xs font-medium">
@@ -186,7 +186,7 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}

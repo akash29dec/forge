@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 
 interface AnnouncementRow {
@@ -21,6 +23,10 @@ interface AnnouncementRow {
 export default function AnnouncementsPage() {
   const demo = isDemoMode();
   const { user, authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const annView = prefs.views.announcements;
+  const [audienceFilterOverride, setAudienceFilterOverride] = useState<string | null>(null);
+  const audienceFilter = audienceFilterOverride ?? annView.defaultFilter;
   const [items, setItems] = useState<AnnouncementRow[]>([]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -83,6 +89,13 @@ export default function AnnouncementsPage() {
     }
   };
 
+  const filteredItems = useMemo(() => {
+    const filtered = audienceFilter === "all"
+      ? items
+      : items.filter((a) => a.audience === audienceFilter);
+    return filtered.slice(0, annView.pageSize);
+  }, [annView.pageSize, audienceFilter, items]);
+
   if (demo) {
     return (
       <Card>
@@ -94,10 +107,34 @@ export default function AnnouncementsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Announcements" subtitle="Audience-scoped notices and active schedule windows" />
+      <PageHeader
+        title="Announcements"
+        subtitle="Audience-scoped notices and active schedule windows"
+        actions={
+          <ViewCustomizer
+            sectionKey="announcements"
+            title="Announcements"
+            filterOptions={[
+              { value: "all", label: "All audiences" },
+              { value: "all_staff", label: "All staff" },
+              { value: "trainers", label: "Trainers only" },
+              { value: "members", label: "Members" },
+            ]}
+            onApplyFilter={setAudienceFilterOverride}
+          />
+        }
+      />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {canManage ? (
         <Card>
@@ -175,14 +212,14 @@ export default function AnnouncementsPage() {
         </Card>
       ) : null}
 
-      {items.length === 0 ? (
+      {filteredItems.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No active announcements for your role.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No active announcements match this view.</p>
         </Card>
       ) : (
-        <div className="space-y-3">
-          {items.map((a) => (
-            <Card key={a.id} className="space-y-2">
+        <div className={annView.density === "compact" ? "space-y-2" : "space-y-3"}>
+          {filteredItems.map((a) => (
+            <Card key={a.id} className={annView.density === "compact" ? "space-y-1.5 p-3.5" : "space-y-2"}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle>{a.title}</CardTitle>
                 <StatusBadge tone="scheduled" label={a.audience.replaceAll("_", " ")} />

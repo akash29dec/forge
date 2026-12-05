@@ -5,7 +5,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 
 interface UserRow {
@@ -31,8 +33,11 @@ interface SessionRow {
 export default function AccountsPage() {
   const demo = isDemoMode();
   const { user: currentUser, branchId, branches, apiFetch, authenticated } = useSession();
+  const { prefs } = useCustomization();
+  const accView = prefs.views.accounts;
   const [users, setUsers] = useState<UserRow[]>([]);
-  const [scopeAll, setScopeAll] = useState(false);
+  const [scopeOverride, setScopeOverride] = useState<boolean | null>(null);
+  const scopeAll = scopeOverride ?? accView.defaultFilter === "all";
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState("reception");
@@ -177,9 +182,42 @@ export default function AccountsPage() {
     );
   }
 
+  const showRole = !accView.hiddenColumns.includes("role");
+  const showBranches = !accView.hiddenColumns.includes("branches");
+  const showStatus = !accView.hiddenColumns.includes("status");
+  const showActions = !accView.hiddenColumns.includes("actions");
+  const cellPad = accView.density === "compact" ? "py-1.5" : "py-2.5";
+  const displayedUsers = users.slice(0, accView.pageSize);
+  const colSpanCount =
+    1 + (showRole ? 1 : 0) + (showBranches ? 1 : 0) + (showStatus ? 1 : 0) + (showActions ? 1 : 0);
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Accounts & Roles" subtitle="Provision staff accounts, manage roles, and revoke active sessions" />
+      <PageHeader
+        title="Accounts & Roles"
+        subtitle="Provision staff accounts, manage roles, and revoke active sessions"
+        actions={
+          <ViewCustomizer
+            sectionKey="accounts"
+            title="Staff Accounts"
+            columns={[
+              { id: "role", label: "Role" },
+              { id: "branches", label: "Branches" },
+              { id: "status", label: "Status" },
+              { id: "actions", label: "Actions" },
+            ]}
+            filterOptions={
+              currentUser?.role === "owner" && branches.length > 1
+                ? [
+                    { value: "branch", label: "Current branch" },
+                    { value: "all", label: "All branches" },
+                  ]
+                : undefined
+            }
+            onApplyFilter={(val) => setScopeOverride(val === "all")}
+          />
+        }
+      />
 
       {revealedPassword ? (
         <div role="status" className="rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-info-bg)] p-4 text-sm">
@@ -285,14 +323,14 @@ export default function AccountsPage() {
               <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setScopeAll(false)}
+                  onClick={() => setScopeOverride(false)}
                   className={`rounded-md px-2.5 py-1 font-medium ${!scopeAll ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "text-[var(--color-text-secondary)]"}`}
                 >
                   Current branch
                 </button>
                 <button
                   type="button"
-                  onClick={() => setScopeAll(true)}
+                  onClick={() => setScopeOverride(true)}
                   className={`rounded-md px-2.5 py-1 font-medium ${scopeAll ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "text-[var(--color-text-secondary)]"}`}
                 >
                   All branches
@@ -300,76 +338,82 @@ export default function AccountsPage() {
               </div>
             ) : null}
           </div>
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Staff accounts table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="py-2 pr-3">User</th>
-                  <th className="py-2 pr-3">Role</th>
-                  <th className="py-2 pr-3">Branches</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Actions</th>
+                  {showRole ? <th className="py-2 pr-3">Role</th> : null}
+                  {showBranches ? <th className="py-2 pr-3">Branches</th> : null}
+                  {showStatus ? <th className="py-2 pr-3">Status</th> : null}
+                  {showActions ? <th className="py-2">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {users.length === 0 ? (
+                {displayedUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
+                    <td colSpan={colSpanCount} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
                       No staff or member accounts found.
                     </td>
                   </tr>
                 ) : (
-                  users.map((u) => (
+                  displayedUsers.map((u) => (
                     <tr key={u.id} className="border-b border-[var(--color-border)]">
-                      <td className="py-2.5 pr-3">
+                      <td className={`${cellPad} pr-3`}>
                         <p className="font-medium">{u.displayName}</p>
                         <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
                       </td>
-                      <td className="py-2.5 pr-3 capitalize">{u.role}</td>
-                      <td className="py-2.5 pr-3">
-                        <div className="flex flex-wrap gap-1">
-                          {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
-                            <span
-                              key={bid}
-                              className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
-                            >
-                              {branchNameById.get(bid) ?? bid}
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
-                      </td>
-                      <td className="py-2">
-                        <div className="flex flex-wrap gap-2">
-                          <Button type="button" variant="secondary" onClick={() => void handleResetPassword(u)}>
-                            Reset password
-                          </Button>
-                          <Button type="button" variant="secondary" onClick={() => void handleToggleStatus(u)}>
-                            {u.status === "active" ? "Disable" : "Enable"}
-                          </Button>
-                          {currentUser?.role === "owner" ? (
-                            <>
-                              {branches.length > 1 ? (
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  onClick={() => {
-                                    setEditingBranchUser(u);
-                                    setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
-                                  }}
-                                >
-                                  Branches
+                      {showRole ? <td className={`${cellPad} pr-3 capitalize`}>{u.role}</td> : null}
+                      {showBranches ? (
+                        <td className={`${cellPad} pr-3`}>
+                          <div className="flex flex-wrap gap-1">
+                            {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
+                              <span
+                                key={bid}
+                                className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
+                              >
+                                {branchNameById.get(bid) ?? bid}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      ) : null}
+                      {showStatus ? (
+                        <td className={`${cellPad} pr-3`}>
+                          <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
+                        </td>
+                      ) : null}
+                      {showActions ? (
+                        <td className={cellPad}>
+                          <div className="flex flex-wrap gap-2">
+                            <Button type="button" variant="secondary" onClick={() => void handleResetPassword(u)}>
+                              Reset password
+                            </Button>
+                            <Button type="button" variant="secondary" onClick={() => void handleToggleStatus(u)}>
+                              {u.status === "active" ? "Disable" : "Enable"}
+                            </Button>
+                            {currentUser?.role === "owner" ? (
+                              <>
+                                {branches.length > 1 ? (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => {
+                                      setEditingBranchUser(u);
+                                      setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
+                                    }}
+                                  >
+                                    Branches
+                                  </Button>
+                                ) : null}
+                                <Button type="button" variant="secondary" allowOffline onClick={() => void handleLoadSessions(u)}>
+                                  Sessions
                                 </Button>
-                              ) : null}
-                              <Button type="button" variant="secondary" allowOffline onClick={() => void handleLoadSessions(u)}>
-                                Sessions
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
-                      </td>
+                              </>
+                            ) : null}
+                          </div>
+                        </td>
+                      ) : null}
                     </tr>
                   ))
                 )}
@@ -438,7 +482,7 @@ export default function AccountsPage() {
           {sessions.length === 0 ? (
             <p className="text-sm text-[var(--color-text-secondary)]">No active sessions.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="User active sessions" className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">

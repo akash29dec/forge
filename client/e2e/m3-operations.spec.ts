@@ -138,6 +138,7 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
       "/announcements",
       "/insights",
       "/reports",
+      "/settings",
       "/members/import",
       "/retention",
       "/admin/reconciliation",
@@ -197,5 +198,41 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
     const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
     const blocking = axe.violations.filter((v) => v.impact === "critical" || v.impact === "serious");
     expect(blocking).toEqual([]);
+  });
+
+  test("Phase 3: Personal preferences sync to PostgreSQL across browser reloads without localStorage", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel(/Email/i).fill(OWNER_EMAIL);
+    await page.getByLabel(/Password/i).fill(OWNER_PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+
+    await page.getByRole("button", { name: "Customize Desk" }).click();
+    const putPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/me/preferences") && res.request().method() === "PUT" && res.status() === 200,
+    );
+    await page.getByLabel("Revenue (Month)").uncheck();
+    await putPromise;
+    await page.getByRole("button", { name: "Done" }).click();
+
+    // Clear browser localStorage completely to prove cross-device hydration comes from PostgreSQL
+    await page.evaluate(() => window.localStorage.clear());
+    const getPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/me/preferences") && res.request().method() === "GET" && res.status() === 200,
+    );
+    await page.reload();
+    await getPromise;
+
+    await page.getByRole("button", { name: "Customize Desk" }).click();
+    await expect(page.getByLabel("Revenue (Month)")).not.toBeChecked();
+
+    // Reset via Settings so downstream tests stay clean
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.goto("/settings");
+    const delPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/v1/me/preferences") && res.request().method() === "DELETE" && res.status() === 200,
+    );
+    await page.getByRole("button", { name: "Reset UI defaults" }).click();
+    await delPromise;
   });
 });

@@ -126,6 +126,7 @@ export function ViewCustomizer({
                     <button
                       key={d}
                       type="button"
+                      aria-pressed={view.density === d}
                       onClick={() => updateSectionView(sectionKey, { density: d })}
                       className={`rounded-lg py-1.5 font-medium capitalize transition-colors ${
                         view.density === d

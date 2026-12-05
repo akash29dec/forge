@@ -123,4 +123,48 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByRole("button", { name: "Agenda" }).click();
     await expect(page.getByRole("link", { name: "Join Zoom" }).first()).toBeVisible();
   });
+
+  test("Customization: Desk KPI toggles, role preset, and ViewCustomizer persist across reloads in Demo mode", async ({ page }) => {
+    await page.goto("/overview");
+    await page.getByRole("button", { name: "Customize Desk" }).click();
+    await expect(page.getByRole("heading", { name: "Customize Gym Desk" })).toBeVisible();
+
+    // Hide a KPI card & apply Done
+    const revCheckbox = page.getByLabel("Revenue (Month)");
+    await expect(revCheckbox).toBeChecked();
+    await revCheckbox.uncheck();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await page.reload();
+    await page.getByRole("button", { name: "Customize Desk" }).click();
+    await expect(page.getByLabel("Revenue (Month)")).not.toBeChecked();
+
+    // Apply role preset and verify UI updates + ViewCustomizer persistence + reset works
+    await page.getByRole("button", { name: /Trainer & Floor Coach/i }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.goto("/members");
+    await page.getByRole("button", { name: "Customize", exact: true }).click();
+    await page.getByRole("button", { name: "Compact" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    await page.reload();
+    await page.getByRole("button", { name: "Customize", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Compact" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Reset section" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+
+    // Unified Settings Hub rail & Pin sidebar module + top-right Account/Settings dropdown
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("group", { name: "Color theme" })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Branch & Policies/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Locations & Branches/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Gym Desk Layout/ })).toBeVisible();
+    await page.getByRole("link", { name: /Appearance & Menu/ }).click();
+    await expect(page).toHaveURL(/\/settings\?section=appearance$/);
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page.getByLabel("Filter settings")).toBeVisible();
+    await page.getByRole("button", { name: "Pin" }).first().click();
+    await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Reset UI defaults" }).click();
+  });
 });

@@ -20,8 +20,10 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { useDemoStore } from "@/demo/demo-store";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
 
@@ -153,7 +155,7 @@ function DemoInsightsView() {
                 </div>
               ))}
             </div>
-            <div className="max-h-72 overflow-auto">
+            <div tabIndex={0} role="region" aria-label="Daily check-ins data table container" className="max-h-72 overflow-auto">
               <table className="w-full text-left text-xs" aria-label="Daily check-ins data table">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-[var(--color-text-secondary)]">
@@ -180,7 +182,14 @@ function DemoInsightsView() {
 
 function ServerInsightsView() {
   const { authenticated, apiFetch } = useSession();
-  const [period, setPeriod] = useState<"7d" | "30d" | "90d" | "ytd">("30d");
+  const { prefs } = useCustomization();
+  const insView = prefs.views.insights;
+  const [periodOverride, setPeriodOverride] = useState<"7d" | "30d" | "90d" | "ytd" | null>(null);
+  const period: "7d" | "30d" | "90d" | "ytd" =
+    periodOverride ??
+    (insView.defaultFilter === "7d" || insView.defaultFilter === "90d" || insView.defaultFilter === "ytd"
+      ? insView.defaultFilter
+      : "30d");
   const [summary, setSummary] = useState<InsightsSummary | null>(null);
   const [attention, setAttention] = useState<AttentionList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -226,7 +235,7 @@ function ServerInsightsView() {
               <select
                 aria-label="Insights period"
                 value={period}
-                onChange={(e) => setPeriod(e.target.value as typeof period)}
+                onChange={(e) => setPeriodOverride(e.target.value as typeof period)}
                 className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
               >
                 <option value="7d">Last 7 days</option>
@@ -235,6 +244,21 @@ function ServerInsightsView() {
                 <option value="ytd">Financial YTD</option>
               </select>
             </label>
+            <ViewCustomizer
+              sectionKey="insights"
+              title="Analytics"
+              filterOptions={[
+                { value: "7d", label: "Last 7 days" },
+                { value: "30d", label: "Last 30 days" },
+                { value: "90d", label: "Last 90 days" },
+                { value: "ytd", label: "Financial YTD" },
+              ]}
+              onApplyFilter={(val) => {
+                if (val === "7d" || val === "30d" || val === "90d" || val === "ytd") {
+                  setPeriodOverride(val);
+                }
+              }}
+            />
             <Button asChild>
               <Link href="/members/new">
                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -273,7 +297,7 @@ function ServerInsightsView() {
       ) : null}
 
       {!summary && !error ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading analytics">
+        <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading analytics">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-28 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]" />
           ))}
@@ -485,10 +509,10 @@ function ServerInsightsView() {
                       </tr>
                     </thead>
                     <tbody>
-                      {summary.attendanceSeries.map((pt) => (
+                      {summary.attendanceSeries.slice(0, insView.pageSize).map((pt) => (
                         <tr key={pt.day} className="border-b border-[var(--color-border)]">
-                          <td className="py-1.5 pr-4 font-mono">{pt.day}</td>
-                          <td className="tabular-nums py-1.5 font-semibold">{pt.count}</td>
+                          <td className={`${insView.density === "compact" ? "py-1" : "py-1.5"} pr-4 font-mono`}>{pt.day}</td>
+                          <td className={`tabular-nums ${insView.density === "compact" ? "py-1" : "py-1.5"} font-semibold`}>{pt.count}</td>
                         </tr>
                       ))}
                     </tbody>

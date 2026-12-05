@@ -1,4 +1,5 @@
-using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text;
 using Forge.Api.Infrastructure;
 using Forge.Application.Abstractions;
 using Forge.Application.Problems;
@@ -128,8 +129,10 @@ public static class SettingsAndUsersEndpoints
         endpoints.MapGet("/api/v1/branches", async (
             ForgeDbContext db,
             ICurrentSessionContext session,
+            HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ValidateAllowedQueryParams(httpContext.Request);
             var isOwner = session.Role == RoleNames.Owner;
             var branchQuery = isOwner
                 ? db.Branches.AsNoTracking()
@@ -211,6 +214,7 @@ public static class SettingsAndUsersEndpoints
             var countryCode = string.IsNullOrWhiteSpace(req.DefaultCountryCode)
                 ? templateBranch.DefaultCountryCode
                 : req.DefaultCountryCode.Trim();
+            ApiHelpers.ValidateMaxLength(countryCode, 20, "defaultCountryCode");
             var fyStart = req.FinancialYearStartMonth ?? templateBranch.FinancialYearStartMonth;
             if (fyStart is < 1 or > 12)
             {
@@ -310,6 +314,7 @@ public static class SettingsAndUsersEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ValidateAllowedQueryParams(httpContext.Request);
             var branch = await db.Branches.FirstAsync(b => b.Id == session.BranchId, ct);
             var policies = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "policies", ct);
             var preferences = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "workspace_preferences", ct);
@@ -349,18 +354,31 @@ public static class SettingsAndUsersEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             var branch = await db.Branches.FirstAsync(b => b.Id == session.BranchId, ct);
             ApiHelpers.RequireIfMatch(httpContext.Request, branch.Version);
 
             var changedFields = new List<string>();
-            if (!string.IsNullOrWhiteSpace(req.Name)) { branch.Name = req.Name.Trim(); changedFields.Add("name"); }
+            if (!string.IsNullOrWhiteSpace(req.Name))
+            {
+                var trimmedName = req.Name.Trim();
+                ApiHelpers.ValidateMaxLength(trimmedName, 200, "name");
+                var nameLower = trimmedName.ToLowerInvariant();
+                if (await db.Branches.AnyAsync(b => b.Id != branch.Id && b.Name.ToLower() == nameLower, ct))
+                {
+                    throw new DomainException("https://forge.invalid/problems/conflict", "A branch with this name already exists.", 409);
+                }
+                branch.Name = trimmedName;
+                changedFields.Add("name");
+            }
             if (!string.IsNullOrWhiteSpace(req.TimeZone))
             {
-                if (DateTimeZoneProviders.Tzdb.GetZoneOrNull(req.TimeZone) is null)
+                var tz = req.TimeZone.Trim();
+                if (DateTimeZoneProviders.Tzdb.GetZoneOrNull(tz) is null)
                 {
                     throw new DomainException(ProblemTypes.ValidationError, "Unknown IANA time zone.", 422);
                 }
-                branch.TimeZone = req.TimeZone.Trim();
+                branch.TimeZone = tz;
                 changedFields.Add("timeZone");
             }
             if (!string.IsNullOrWhiteSpace(req.Currency))
@@ -369,7 +387,13 @@ public static class SettingsAndUsersEndpoints
                 branch.Currency = req.Currency.Trim().ToUpperInvariant();
                 changedFields.Add("currency");
             }
-            if (!string.IsNullOrWhiteSpace(req.DefaultCountryCode)) { branch.DefaultCountryCode = req.DefaultCountryCode.Trim(); changedFields.Add("defaultCountryCode"); }
+            if (!string.IsNullOrWhiteSpace(req.DefaultCountryCode))
+            {
+                var cc = req.DefaultCountryCode.Trim();
+                ApiHelpers.ValidateMaxLength(cc, 20, "defaultCountryCode");
+                branch.DefaultCountryCode = cc;
+                changedFields.Add("defaultCountryCode");
+            }
             if (req.FinancialYearStartMonth.HasValue)
             {
                 if (req.FinancialYearStartMonth.Value is < 1 or > 12) throw new DomainException(ProblemTypes.ValidationError, "Invalid FY start month.", 422);
@@ -381,33 +405,16 @@ public static class SettingsAndUsersEndpoints
 
             if (!string.IsNullOrWhiteSpace(req.PoliciesJson))
             {
-                ValidateJsonObjectOrThrow(req.PoliciesJson, "policiesJson");
-                var setting = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "policies", ct);
-                if (setting is not null)
-                {
-                    setting.ValueJson = req.PoliciesJson;
-                    setting.Version += 1;
-                    setting.UpdatedBy = session.UserId!;
-                    setting.UpdatedAt = clock.UtcNow;
-                }
-                else
-                {
-                    db.Settings.Add(new Setting
-                    {
-                        BranchId = branch.Id,
-                        Key = "policies",
-                        ValueJson = req.PoliciesJson,
-                        Version = 1,
-                        UpdatedBy = session.UserId!,
-                        UpdatedAt = clock.UtcNow,
-                    });
-                }
+                ApiHelpers.ValidateJsonObjectOrThrow(req.PoliciesJson, "policiesJson");
+                await RowLockHelper.AcquireAdvisoryLockAsync(db, $"setting:{branch.Id}:policies", ct);
+                await UpsertBranchSettingAsync(db, branch.Id, "policies", req.PoliciesJson, session.UserId!, clock.UtcNow, ct);
                 changedFields.Add("policies");
             }
 
             if (!string.IsNullOrWhiteSpace(req.PreferencesJson))
             {
-                ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+                ApiHelpers.ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+                await RowLockHelper.AcquireAdvisoryLockAsync(db, $"setting:{branch.Id}:workspace_preferences", ct);
                 await UpsertBranchSettingAsync(db, branch.Id, "workspace_preferences", req.PreferencesJson, session.UserId!, clock.UtcNow, ct);
                 changedFields.Add("workspace_preferences");
             }
@@ -426,6 +433,7 @@ public static class SettingsAndUsersEndpoints
                 new Dictionary<string, object?> { ["fields"] = string.Join(",", changedFields) });
 
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             ApiHelpers.SetETag(httpContext.Response, branch.Version);
             return Results.Ok(new { branch.Id, branch.Name, branch.TimeZone, branch.Currency, branch.DefaultCountryCode, branch.FinancialYearStartMonth, branch.Version });
         })
@@ -435,8 +443,10 @@ public static class SettingsAndUsersEndpoints
         endpoints.MapGet("/api/v1/preferences", async (
             ForgeDbContext db,
             ICurrentSessionContext session,
+            HttpContext httpContext,
             CancellationToken ct) =>
         {
+            ApiHelpers.ValidateAllowedQueryParams(httpContext.Request);
             var branchId = session.BranchId!;
             var pref = await db.Settings.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.BranchId == branchId && s.Key == "workspace_preferences", ct);
@@ -457,10 +467,12 @@ public static class SettingsAndUsersEndpoints
             HttpContext httpContext,
             CancellationToken ct) =>
         {
-            ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+            ApiHelpers.ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
             var branchId = session.BranchId!;
             var now = clock.UtcNow;
 
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await RowLockHelper.AcquireAdvisoryLockAsync(db, $"setting:{branchId}:workspace_preferences", ct);
             await UpsertBranchSettingAsync(db, branchId, "workspace_preferences", req.PreferencesJson, session.UserId!, now, ct);
 
             AuditService.AddAuditEvent(
@@ -476,10 +488,133 @@ public static class SettingsAndUsersEndpoints
                 httpContext.Connection.RemoteIpAddress?.ToString());
 
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return Results.Ok(new { branchId, preferencesJson = req.PreferencesJson });
         })
         .RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
         .WithName("UpdateWorkspacePreferences");
+
+        endpoints.MapGet("/api/v1/me/preferences", async (
+            ForgeDbContext db,
+            ICurrentSessionContext session,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            ApiHelpers.ValidateAllowedQueryParams(httpContext.Request);
+            var branchId = session.BranchId!;
+            var userId = session.UserId!;
+            var userKey = ResolveUserPrefsKey(userId);
+
+            var settings = await db.Settings.AsNoTracking()
+                .Where(s => s.BranchId == branchId && (s.Key == "workspace_preferences" || s.Key == userKey))
+                .ToListAsync(ct);
+
+            var branchPref = settings.FirstOrDefault(s => s.Key == "workspace_preferences");
+            var userPref = settings.FirstOrDefault(s => s.Key == userKey);
+
+            return Results.Ok(new
+            {
+                branchId,
+                userId,
+                hasPersonalOverride = userPref is not null,
+                branchPreferencesJson = branchPref?.ValueJson ?? "{}",
+                preferencesJson = userPref?.ValueJson ?? branchPref?.ValueJson ?? "{}",
+            });
+        })
+        .RequireAuthorization(AuthorizationPolicyNames.Authenticated)
+        .WithName("GetMyPreferences");
+
+        endpoints.MapPut("/api/v1/me/preferences", async (
+            UpdatePreferencesRequest req,
+            ForgeDbContext db,
+            IAppClock clock,
+            ICurrentSessionContext session,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            ApiHelpers.ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+            var branchId = session.BranchId!;
+            var userId = session.UserId!;
+            var userKey = ResolveUserPrefsKey(userId);
+            var now = clock.UtcNow;
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await RowLockHelper.AcquireAdvisoryLockAsync(db, $"setting:{branchId}:{userKey}", ct);
+            await UpsertBranchSettingAsync(db, branchId, userKey, req.PreferencesJson, userId, now, ct);
+
+            AuditService.AddAuditEvent(
+                db,
+                now,
+                userId,
+                session.Role!,
+                "preferences.user_updated",
+                "user",
+                userId,
+                branchId,
+                httpContext.TraceIdentifier,
+                httpContext.Connection.RemoteIpAddress?.ToString());
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new
+            {
+                branchId,
+                userId,
+                hasPersonalOverride = true,
+                preferencesJson = req.PreferencesJson,
+            });
+        })
+        .RequireAuthorization(AuthorizationPolicyNames.Authenticated)
+        .WithName("UpdateMyPreferences");
+
+        endpoints.MapDelete("/api/v1/me/preferences", async (
+            ForgeDbContext db,
+            IAppClock clock,
+            ICurrentSessionContext session,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            var branchId = session.BranchId!;
+            var userId = session.UserId!;
+            var userKey = ResolveUserPrefsKey(userId);
+            var now = clock.UtcNow;
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await RowLockHelper.AcquireAdvisoryLockAsync(db, $"setting:{branchId}:{userKey}", ct);
+
+            var userPref = await db.Settings
+                .FirstOrDefaultAsync(s => s.BranchId == branchId && s.Key == userKey, ct);
+            if (userPref is not null)
+            {
+                db.Settings.Remove(userPref);
+                AuditService.AddAuditEvent(
+                    db,
+                    now,
+                    userId,
+                    session.Role!,
+                    "preferences.user_reset",
+                    "user",
+                    userId,
+                    branchId,
+                    httpContext.TraceIdentifier,
+                    httpContext.Connection.RemoteIpAddress?.ToString());
+                await db.SaveChangesAsync(ct);
+            }
+            await tx.CommitAsync(ct);
+
+            var branchPref = await db.Settings.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.BranchId == branchId && s.Key == "workspace_preferences", ct);
+
+            return Results.Ok(new
+            {
+                branchId,
+                userId,
+                hasPersonalOverride = false,
+                preferencesJson = branchPref?.ValueJson ?? "{}",
+            });
+        })
+        .RequireAuthorization(AuthorizationPolicyNames.Authenticated)
+        .WithName("ResetMyPreferences");
 
         endpoints.MapGet("/api/v1/users", async (
             ForgeDbContext db,
@@ -567,10 +702,62 @@ public static class SettingsAndUsersEndpoints
             {
                 throw new DomainException(ProblemTypes.ValidationError, "Valid email, displayName, and role are required.", 422);
             }
+            ApiHelpers.ValidateMaxLength(req.Email, 200, "email");
+            ApiHelpers.ValidateMaxLength(req.DisplayName, 200, "displayName");
 
             if (session.Role == RoleNames.Manager && req.Role is RoleNames.Owner or RoleNames.Manager)
             {
                 throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot create Owner or Manager accounts.", 403);
+            }
+
+            IReadOnlyList<string> assignedBranchIds;
+            if (req.BranchIds is { Count: > 0 })
+            {
+                assignedBranchIds = req.BranchIds.Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()).Distinct().ToList();
+                if (assignedBranchIds.Count == 0)
+                {
+                    assignedBranchIds = [session.BranchId!];
+                }
+                if (session.Role != RoleNames.Owner && assignedBranchIds.Any(b => b != session.BranchId))
+                {
+                    throw new DomainException("https://forge.invalid/problems/forbidden", "Only Owners can assign users to other branches.", 403);
+                }
+                var existingCount = await db.Branches.CountAsync(b => assignedBranchIds.Contains(b.Id), ct);
+                if (existingCount != assignedBranchIds.Count)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "One or more selected branches do not exist.", 422);
+                }
+            }
+            else
+            {
+                assignedBranchIds = [session.BranchId!];
+            }
+
+            if (req.MemberId is not null)
+            {
+                if (req.Role != RoleNames.Member)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "memberId can only be linked to member role accounts.", 422);
+                }
+                var linkedMember = await db.Members.AsNoTracking()
+                    .FirstOrDefaultAsync(m => m.Id == req.MemberId && assignedBranchIds.Contains(m.BranchId) && m.Status != "anonymized", ct);
+                if (linkedMember is null)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "Linked member not found in assigned branch.", 422);
+                }
+            }
+            if (req.TrainerId is not null)
+            {
+                if (req.Role != RoleNames.Trainer)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "trainerId can only be linked to trainer role accounts.", 422);
+                }
+                var linkedTrainer = await db.Trainers.AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Id == req.TrainerId && assignedBranchIds.Contains(t.BranchId) && t.Status == "active", ct);
+                if (linkedTrainer is null)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, "Linked active trainer not found in assigned branch.", 422);
+                }
             }
 
             var emailLower = req.Email.Trim().ToLowerInvariant();
@@ -597,29 +784,6 @@ public static class SettingsAndUsersEndpoints
                 CreatedAt = now,
             };
 
-            IReadOnlyList<string> assignedBranchIds;
-            if (req.BranchIds is { Count: > 0 })
-            {
-                assignedBranchIds = req.BranchIds.Where(b => !string.IsNullOrWhiteSpace(b)).Select(b => b.Trim()).Distinct().ToList();
-                if (assignedBranchIds.Count == 0)
-                {
-                    assignedBranchIds = [session.BranchId!];
-                }
-                if (session.Role != RoleNames.Owner && assignedBranchIds.Any(b => b != session.BranchId))
-                {
-                    throw new DomainException("https://forge.invalid/problems/forbidden", "Only Owners can assign users to other branches.", 403);
-                }
-                var existingCount = await db.Branches.CountAsync(b => assignedBranchIds.Contains(b.Id), ct);
-                if (existingCount != assignedBranchIds.Count)
-                {
-                    throw new DomainException(ProblemTypes.ValidationError, "One or more selected branches do not exist.", 422);
-                }
-            }
-            else
-            {
-                assignedBranchIds = [session.BranchId!];
-            }
-
             db.Users.Add(user);
             foreach (var bid in assignedBranchIds)
             {
@@ -641,6 +805,7 @@ public static class SettingsAndUsersEndpoints
 
             await db.SaveChangesAsync(ct);
 
+            ApiHelpers.ApplyNoStoreHeaders(httpContext);
             return Results.Created($"/api/v1/users/{user.Id}", new
             {
                 user = new { user.Id, user.Email, user.DisplayName, user.Role, user.Status, user.MustChangePassword, user.Version, branchIds = assignedBranchIds },
@@ -751,19 +916,9 @@ public static class SettingsAndUsersEndpoints
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var branchId = session.BranchId!;
 
-            var target = await (
-                from u in db.Users
-                join ub in db.UserBranches on u.Id equals ub.UserId
-                where u.Id == id && ub.BranchId == branchId
-                select u
-            ).FirstOrDefaultAsync(ct) ?? throw new DomainException("https://forge.invalid/problems/not-found", "User not found.", 404);
+            var target = await LoadManageableTargetUserAsync(db, session, id, "Managers cannot edit Owners or other Managers.", ct);
 
             ApiHelpers.RequireIfMatch(httpContext.Request, target.Version);
-
-            if (session.Role == RoleNames.Manager && target.Role is RoleNames.Owner or RoleNames.Manager)
-            {
-                throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot edit Owners or other Managers.", 403);
-            }
 
             if (req.Role is not null)
             {
@@ -782,17 +937,7 @@ public static class SettingsAndUsersEndpoints
 
                 if (target.Role == RoleNames.Owner && req.Role != RoleNames.Owner)
                 {
-                    await RowLockHelper.AcquireAdvisoryLockAsync(db, $"owner-guard:{branchId}", ct);
-                    var activeOwners = await (
-                        from u in db.Users
-                        join ub in db.UserBranches on u.Id equals ub.UserId
-                        where ub.BranchId == branchId && u.Role == RoleNames.Owner && u.Status == "active"
-                        select u.Id
-                    ).CountAsync(ct);
-                    if (activeOwners <= 1)
-                    {
-                        throw new DomainException("https://forge.invalid/problems/last-owner", "At least one active Owner must remain.", 409);
-                    }
+                    await EnsureActiveOwnerRemainsAcrossAllBranchesAsync(db, target.Id, ct);
                 }
 
                 target.Role = req.Role;
@@ -807,6 +952,7 @@ public static class SettingsAndUsersEndpoints
 
             if (!string.IsNullOrWhiteSpace(req.DisplayName))
             {
+                ApiHelpers.ValidateMaxLength(req.DisplayName, 200, "displayName");
                 target.DisplayName = req.DisplayName.Trim();
             }
 
@@ -832,31 +978,11 @@ public static class SettingsAndUsersEndpoints
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             var branchId = session.BranchId!;
-            var target = await (
-                from u in db.Users
-                join ub in db.UserBranches on u.Id equals ub.UserId
-                where u.Id == id && ub.BranchId == branchId
-                select u
-            ).FirstOrDefaultAsync(ct) ?? throw new DomainException("https://forge.invalid/problems/not-found", "User not found.", 404);
-
-            if (session.Role == RoleNames.Manager && target.Role is RoleNames.Owner or RoleNames.Manager)
-            {
-                throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot disable Owners or other Managers.", 403);
-            }
+            var target = await LoadManageableTargetUserAsync(db, session, id, "Managers cannot disable Owners or other Managers.", ct);
 
             if (target.Role == RoleNames.Owner && target.Status == "active")
             {
-                await RowLockHelper.AcquireAdvisoryLockAsync(db, $"owner-guard:{branchId}", ct);
-                var activeOwners = await (
-                    from u in db.Users
-                    join ub in db.UserBranches on u.Id equals ub.UserId
-                    where ub.BranchId == branchId && u.Role == RoleNames.Owner && u.Status == "active"
-                    select u.Id
-                ).CountAsync(ct);
-                if (activeOwners <= 1)
-                {
-                    throw new DomainException("https://forge.invalid/problems/last-owner", "At least one active Owner must remain.", 409);
-                }
+                await EnsureActiveOwnerRemainsAcrossAllBranchesAsync(db, target.Id, ct);
             }
 
             var now = clock.UtcNow;
@@ -888,17 +1014,7 @@ public static class SettingsAndUsersEndpoints
             CancellationToken ct) =>
         {
             var branchId = session.BranchId!;
-            var target = await (
-                from u in db.Users
-                join ub in db.UserBranches on u.Id equals ub.UserId
-                where u.Id == id && ub.BranchId == branchId
-                select u
-            ).FirstOrDefaultAsync(ct) ?? throw new DomainException("https://forge.invalid/problems/not-found", "User not found.", 404);
-
-            if (session.Role == RoleNames.Manager && target.Role is RoleNames.Owner or RoleNames.Manager)
-            {
-                throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot enable Owners or other Managers.", 403);
-            }
+            var target = await LoadManageableTargetUserAsync(db, session, id, "Managers cannot enable Owners or other Managers.", ct);
 
             target.Status = "active";
             target.FailedLoginCount = 0;
@@ -920,21 +1036,11 @@ public static class SettingsAndUsersEndpoints
             CancellationToken ct) =>
         {
             var branchId = session.BranchId!;
-            var target = await (
-                from u in db.Users
-                join ub in db.UserBranches on u.Id equals ub.UserId
-                where u.Id == id && ub.BranchId == branchId
-                select u
-            ).FirstOrDefaultAsync(ct) ?? throw new DomainException("https://forge.invalid/problems/not-found", "User not found.", 404);
+            var target = await LoadManageableTargetUserAsync(db, session, id, "Managers cannot reset Owner or Manager passwords.", ct);
 
             if (target.Id == session.UserId)
             {
                 throw new DomainException("https://forge.invalid/problems/forbidden", "Use change-password for your own account.", 403);
-            }
-
-            if (session.Role == RoleNames.Manager && target.Role is RoleNames.Owner or RoleNames.Manager)
-            {
-                throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot reset Owner or Manager passwords.", 403);
             }
 
             // Guardrail G-05: Admin reset sets must_change_password = true & revokes active sessions
@@ -954,6 +1060,7 @@ public static class SettingsAndUsersEndpoints
 
             AuditService.AddAuditEvent(db, now, session.UserId, session.Role!, "user.password_reset", "user", target.Id, branchId, httpContext.TraceIdentifier, httpContext.Connection.RemoteIpAddress?.ToString(), new Dictionary<string, object?> { ["targetUserId"] = target.Id });
             await db.SaveChangesAsync(ct);
+            ApiHelpers.ApplyNoStoreHeaders(httpContext);
             return Results.Ok(new { target.Id, temporaryPassword = tempPassword, mustChangePassword = true });
         })
         .RequireAuthorization(AuthorizationPolicyNames.OwnerOrManager)
@@ -1062,23 +1169,69 @@ public static class SettingsAndUsersEndpoints
         return endpoints;
     }
 
-    private static void ValidateJsonObjectOrThrow(string json, string fieldName)
+    private static string ResolveUserPrefsKey(string userId)
     {
-        if (string.IsNullOrWhiteSpace(json) || json.Length > 32_768)
+        var key = $"user_prefs:{userId}";
+        if (key.Length <= 100) return key;
+        return $"user_prefs_h:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(userId)))}";
+    }
+
+    private static async Task<User> LoadManageableTargetUserAsync(
+        ForgeDbContext db,
+        ICurrentSessionContext session,
+        string targetUserId,
+        string managerForbiddenMessage,
+        CancellationToken ct)
+    {
+        var branchId = session.BranchId!;
+        var target = await (
+            from u in db.Users
+            join ub in db.UserBranches on u.Id equals ub.UserId
+            where u.Id == targetUserId && ub.BranchId == branchId
+            select u
+        ).FirstOrDefaultAsync(ct) ?? throw new DomainException("https://forge.invalid/problems/not-found", "User not found.", 404);
+
+        if (session.Role == RoleNames.Manager)
         {
-            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be non-empty JSON under 32 KB.", 422);
-        }
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            if (target.Role is RoleNames.Owner or RoleNames.Manager)
             {
-                throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be a JSON object.", 422);
+                throw new DomainException("https://forge.invalid/problems/forbidden", managerForbiddenMessage, 403);
+            }
+            var hasOtherBranch = await db.UserBranches.AnyAsync(ub => ub.UserId == target.Id && ub.BranchId != branchId, ct);
+            if (hasOtherBranch)
+            {
+                throw new DomainException("https://forge.invalid/problems/forbidden", "Managers cannot modify multi-branch accounts.", 403);
             }
         }
-        catch (JsonException)
+
+        return target;
+    }
+
+    private static async Task EnsureActiveOwnerRemainsAcrossAllBranchesAsync(
+        ForgeDbContext db,
+        string userId,
+        CancellationToken ct)
+    {
+        var branchIds = await db.UserBranches
+            .Where(ub => ub.UserId == userId)
+            .Select(ub => ub.BranchId)
+            .OrderBy(id => id)
+            .Distinct()
+            .ToListAsync(ct);
+
+        foreach (var bid in branchIds)
         {
-            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be valid JSON.", 422);
+            await RowLockHelper.AcquireAdvisoryLockAsync(db, $"owner-guard:{bid}", ct);
+            var activeOwners = await (
+                from u in db.Users
+                join ub in db.UserBranches on u.Id equals ub.UserId
+                where ub.BranchId == bid && u.Role == RoleNames.Owner && u.Status == "active"
+                select u.Id
+            ).CountAsync(ct);
+            if (activeOwners <= 1)
+            {
+                throw new DomainException("https://forge.invalid/problems/last-owner", "At least one active Owner must remain in every assigned branch.", 409);
+            }
         }
     }
 

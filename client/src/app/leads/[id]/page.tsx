@@ -141,7 +141,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
     return (
       <div className="space-y-4">
         <PageHeader title="Lead Detail" />
-        {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : <p className="text-sm">Loading lead...</p>}
+        {error ? <p role="alert" className="rounded-md bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : <p className="text-sm">Loading lead...</p>}
       </div>
     );
   }
@@ -163,12 +163,12 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         }
       />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? <p role="alert" className="rounded-md bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+      {feedback ? <p role="status" className="rounded-md bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{feedback}</p> : null}
 
       {lead.convertedMemberId ? (
-        <Card className="flex flex-wrap items-center justify-between gap-3 border-[#047857]/30 bg-[#ECFDF5]">
-          <p className="text-sm font-medium text-[#047857]">Converted to member record.</p>
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--color-success)]/35 bg-[var(--color-success-bg)]">
+          <p className="text-sm font-medium text-[var(--color-success-text)]">Converted to member record.</p>
           <Button asChild>
             <Link href={`/members/${lead.convertedMemberId}`}>Open member profile</Link>
           </Button>

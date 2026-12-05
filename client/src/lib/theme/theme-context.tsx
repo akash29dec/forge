@@ -18,8 +18,12 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStoredMode(): ForgeThemeMode {
   if (typeof window === "undefined") return "dark";
-  const stored = window.localStorage.getItem(STORAGE_KEY);
-  return stored === "light" || stored === "dark" || stored === "system" ? stored : "dark";
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === "light" || stored === "dark" || stored === "system" ? stored : "dark";
+  } catch {
+    return "dark";
+  }
 }
 
 function subscribeMode(callback: () => void): () => void {
@@ -71,7 +75,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const setMode = useCallback((next: ForgeThemeMode) => {
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, next);
+      } catch {
+        // Ignore restricted storage errors
+      }
       window.dispatchEvent(new Event(THEME_EVENT));
     }
   }, []);

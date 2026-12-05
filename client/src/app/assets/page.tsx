@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 
 interface AssetRow {
@@ -38,6 +40,10 @@ interface UserOption {
 export default function AssetsPage() {
   const demo = isDemoMode();
   const { user, authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const astView = prefs.views.assets;
+  const [filterOverride, setFilterOverride] = useState<string | null>(null);
+  const viewFilter = filterOverride ?? astView.defaultFilter;
   const [assets, setAssets] = useState<AssetRow[]>([]);
   const [tasks, setTasks] = useState<MaintenanceRow[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -186,6 +192,20 @@ export default function AssetsPage() {
     }
   };
 
+  const displayedAssets = useMemo(() => {
+    const filtered = viewFilter === "out_of_service"
+      ? assets.filter((a) => a.status === "out_of_service")
+      : assets;
+    return filtered.slice(0, astView.pageSize);
+  }, [assets, astView.pageSize, viewFilter]);
+
+  const displayedTasks = useMemo(() => {
+    const filtered = viewFilter === "overdue_tasks"
+      ? tasks.filter((t) => t.overdue && t.status !== "done")
+      : tasks;
+    return filtered.slice(0, astView.pageSize);
+  }, [astView.pageSize, tasks, viewFilter]);
+
   if (demo) {
     return (
       <Card>
@@ -195,12 +215,45 @@ export default function AssetsPage() {
     );
   }
 
+  const showLocation = !astView.hiddenColumns.includes("location");
+  const showStatus = !astView.hiddenColumns.includes("status");
+  const showActions = canManage && !astView.hiddenColumns.includes("actions");
+  const cellPad = astView.density === "compact" ? "py-1.5" : "py-2.5";
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Assets & Maintenance" subtitle="Equipment tags, service state, and overdue maintenance tracking" />
+      <PageHeader
+        title="Assets & Maintenance"
+        subtitle="Equipment tags, service state, and overdue maintenance tracking"
+        actions={
+          <ViewCustomizer
+            sectionKey="assets"
+            title="Assets & Maintenance"
+            columns={[
+              { id: "location", label: "Location" },
+              { id: "status", label: "Status" },
+              { id: "actions", label: "Actions" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All assets & tasks" },
+              { value: "out_of_service", label: "Out-of-service equipment" },
+              { value: "overdue_tasks", label: "Overdue tasks only" },
+            ]}
+            onApplyFilter={setFilterOverride}
+          />
+        }
+      />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {canManage ? (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -334,43 +387,47 @@ export default function AssetsPage() {
 
       <Card>
         <CardTitle className="mb-3">Equipment Registry</CardTitle>
-        {assets.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No assets registered.</p>
+        {displayedAssets.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-secondary)]">No assets match the selected view.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Equipment registry table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="py-2 pr-3">Tag</th>
                   <th className="py-2 pr-3">Equipment</th>
-                  <th className="py-2 pr-3">Location</th>
-                  <th className="py-2 pr-3">Status</th>
-                  {canManage ? <th className="py-2">Actions</th> : null}
+                  {showLocation ? <th className="py-2 pr-3">Location</th> : null}
+                  {showStatus ? <th className="py-2 pr-3">Status</th> : null}
+                  {showActions ? <th className="py-2">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {assets.map((a) => (
+                {displayedAssets.map((a) => (
                   <tr key={a.id} className="border-b border-[var(--color-border)]">
-                    <td className="py-2.5 pr-3 font-mono text-xs">{a.assetTag}</td>
-                    <td className="py-2.5 pr-3 font-medium">{a.name}</td>
-                    <td className="py-2.5 pr-3 text-xs">{a.location || "—"}</td>
-                    <td className="py-2.5 pr-3">
-                      <StatusBadge
-                        tone={a.status === "in_service" ? "active" : a.status === "out_of_service" ? "danger" : "neutral"}
-                        label={a.status.replaceAll("_", " ")}
-                      />
-                    </td>
-                    {canManage ? (
-                      <td className="flex flex-wrap gap-2 py-2">
-                        {a.status !== "out_of_service" ? (
-                          <Button type="button" variant="danger" onClick={() => void handleToggleAssetStatus(a, "out_of_service")}>
-                            Mark out of service
-                          </Button>
-                        ) : (
-                          <Button type="button" variant="secondary" onClick={() => void handleToggleAssetStatus(a, "in_service")}>
-                            Return to service
-                          </Button>
-                        )}
+                    <td className={`${cellPad} pr-3 font-mono text-xs`}>{a.assetTag}</td>
+                    <td className={`${cellPad} pr-3 font-medium`}>{a.name}</td>
+                    {showLocation ? <td className={`${cellPad} pr-3 text-xs`}>{a.location || "—"}</td> : null}
+                    {showStatus ? (
+                      <td className={`${cellPad} pr-3`}>
+                        <StatusBadge
+                          tone={a.status === "in_service" ? "active" : a.status === "out_of_service" ? "danger" : "neutral"}
+                          label={a.status.replaceAll("_", " ")}
+                        />
+                      </td>
+                    ) : null}
+                    {showActions ? (
+                      <td className={cellPad}>
+                        <div className="flex flex-wrap gap-2">
+                          {a.status !== "out_of_service" ? (
+                            <Button type="button" variant="danger" onClick={() => void handleToggleAssetStatus(a, "out_of_service")}>
+                              Mark out of service
+                            </Button>
+                          ) : (
+                            <Button type="button" variant="secondary" onClick={() => void handleToggleAssetStatus(a, "in_service")}>
+                              Return to service
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     ) : null}
                   </tr>
@@ -383,11 +440,11 @@ export default function AssetsPage() {
 
       <Card>
         <CardTitle className="mb-3">Maintenance Tasks</CardTitle>
-        {tasks.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No maintenance tasks.</p>
+        {displayedTasks.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-secondary)]">No maintenance tasks match the selected view.</p>
         ) : (
           <div className="space-y-2">
-            {tasks.map((t) => {
+            {displayedTasks.map((t) => {
               const canUpdateTask = canManage || (user?.role === "trainer" && t.assigneeUserId === user.id);
               return (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--color-border)] p-3">

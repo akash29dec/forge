@@ -134,8 +134,16 @@ export default function RetentionPage() {
         subtitle="3-year post-membership health record retention review and legal holds"
       />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -153,7 +161,7 @@ export default function RetentionPage() {
         {items.length === 0 ? (
           <p className="text-sm text-[var(--color-text-secondary)]">No members currently due for 3-year health retention erasure.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Retention erasure table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
@@ -248,7 +256,7 @@ export default function RetentionPage() {
           </form>
           {exportToken ? (
             <div className="mt-3 rounded border border-[var(--color-border)] p-3 text-xs">
-              <a href={`/api/v1/privacy-exports/${exportToken}`} download className="font-semibold text-[var(--color-accent)] underline">
+              <a href={`/api/v1/privacy-exports/${exportToken}`} download className="font-semibold text-[var(--color-accent-text)] underline">
                 Download temporary privacy CSV
               </a>
             </div>

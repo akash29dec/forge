@@ -212,7 +212,6 @@ export default function LoginPage() {
                     />
                     <button
                       type="button"
-                      tabIndex={-1}
                       aria-label={showPassword ? "Hide characters" : "Reveal characters"}
                       onClick={() => setShowPassword((v) => !v)}
                       className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"

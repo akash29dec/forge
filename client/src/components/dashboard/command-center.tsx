@@ -5,9 +5,7 @@ import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
-  ArrowDown,
   ArrowRight,
-  ArrowUp,
   ArrowUpRight,
   BarChart3,
   Building2,
@@ -36,6 +34,7 @@ import {
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { useSession } from "@/lib/auth/session-context";
@@ -44,6 +43,7 @@ import {
   ALL_QUICK_ACTIONS,
   DEFAULT_QUICK_ACTION_HREFS,
   useCustomization,
+  type DashboardKpiId,
   type DashboardSectionId,
 } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
@@ -254,7 +254,7 @@ export function CommandCenterView(props: CommandCenterProps) {
     { label: "Create a membership plan", done: props.onboarding.hasPlan, href: "/plans" },
     { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
-    { label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings" },
+    { label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings?section=integrations" },
     { label: "Check in first member", done: props.onboarding.hasCheckIn, href: "/attendance" },
   ];
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
@@ -293,10 +293,20 @@ export function CommandCenterView(props: CommandCenterProps) {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-secondary)]">
           <span>{formattedDate}</span>
-          <span>·</span>
-          <span className="tabular-nums">{props.renewalsDueCount} renewals due</span>
-          <span>·</span>
-          <span className="tabular-nums">{props.paymentIssuesCount} open invoices</span>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/renewals"
+            className="rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+          >
+            {props.renewalsDueCount} renewals due
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link
+            href="/billing"
+            className="rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+          >
+            {props.paymentIssuesCount} open invoices
+          </Link>
           <button
             type="button"
             onClick={() => {
@@ -313,7 +323,7 @@ export function CommandCenterView(props: CommandCenterProps) {
       </div>
 
       {props.loading && !props.error ? (
-        <div className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
+        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
           <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
@@ -361,97 +371,132 @@ export function CommandCenterView(props: CommandCenterProps) {
           prefs.dashboard.quickActionHrefs.includes(a.href),
         );
 
-        const moveSection = (sectionId: DashboardSectionId, dir: -1 | 1) => {
-          updatePrefs((prev) => {
-            const list = [...prev.dashboard.sectionOrder];
-            const idx = list.indexOf(sectionId);
-            const nextIdx = idx + dir;
-            if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return prev;
-            const [item] = list.splice(idx, 1);
-            list.splice(nextIdx, 0, item!);
-            return {
-              ...prev,
-              dashboard: { ...prev.dashboard, sectionOrder: list },
-            };
-          });
-        };
-
-        const sectionNodes: Record<DashboardSectionId, React.ReactNode> = {
-          kpis: (
-      <section aria-label="Key business metrics" className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
-        {[
+        const allKpis: {
+          id: DashboardKpiId;
+          label: string;
+          value: string;
+          trend: string;
+          positive: boolean | null;
+          context: string;
+          href: string;
+          icon: React.ComponentType<{ className?: string }>;
+        }[] = [
           {
+            id: "activeMembers",
             label: "Active Members",
             value: String(props.activeMembers),
             trend: props.activeMembersTrendLabel,
             positive: props.activeMembersTrendPositive,
             context: props.activeMembersContext,
+            href: "/members?status=active",
+            icon: Users,
           },
           {
+            id: "attendance",
             label: "Today's Attendance",
             value: String(props.checkInsToday),
             trend: props.attendanceTrendLabel,
             positive: props.attendanceTrendPositive,
             context: props.attendanceContext,
+            href: "/attendance",
+            icon: Fingerprint,
           },
           {
+            id: "revenue",
             label: "Revenue",
             value: formatMoneyMinor(props.monthlyRevenueMinor, props.currency),
             trend: props.revenueTrendLabel,
             positive: props.revenueTrendPositive,
             context: props.revenueContext,
+            href: "/insights",
+            icon: BarChart3,
           },
           {
+            id: "outstanding",
             label: "Outstanding Dues",
             value: formatMoneyMinor(props.outstandingMinor, props.currency),
             trend: props.outstandingTrendLabel,
             positive: props.outstandingTrendPositive,
             context: props.outstandingContext,
+            href: "/billing",
+            icon: CreditCard,
           },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            className="flex min-h-[108px] flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4"
-          >
-            <p className="text-xs font-medium text-[var(--color-text-secondary)]">{kpi.label}</p>
-            <div className="mt-1.5 flex items-baseline justify-between gap-2">
-              <p className="font-display tabular-nums text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
-                {kpi.value}
-              </p>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 text-xs font-semibold tabular-nums",
-                  kpi.positive === true
-                    ? "text-[var(--color-success-text)]"
-                    : kpi.positive === false
-                      ? "text-[var(--color-warning-text)]"
-                      : "text-[var(--color-text-secondary)]",
-                )}
-              >
-                {kpi.positive === true ? (
-                  <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : kpi.positive === false ? (
-                  <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
-                ) : null}
-                <span>{kpi.trend}</span>
-              </span>
-            </div>
-            <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">{kpi.context}</p>
+        ];
+        const visibleKpis = allKpis.filter((k) => !prefs.dashboard.hiddenKpis.includes(k.id));
+        const kpiGridCols =
+          visibleKpis.length <= 2
+            ? "@lg:grid-cols-2"
+            : visibleKpis.length === 3
+              ? "@lg:grid-cols-3"
+              : "@lg:grid-cols-2 @4xl:grid-cols-4";
+
+        const sectionNodes: Record<DashboardSectionId, React.ReactNode> = {
+          kpis: (
+      <section
+        aria-label="Key business metrics"
+        className={visibleKpis.length === 0 ? "" : cn("grid gap-4", kpiGridCols)}
+      >
+        {visibleKpis.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 text-xs text-[var(--color-text-secondary)]">
+            All KPI cards are hidden. Open <strong>Customize Desk</strong> to toggle individual metrics back on.
           </div>
-        ))}
+        ) : (
+          visibleKpis.map((kpi) => {
+            const KpiIcon = kpi.icon;
+            return (
+              <Link
+                key={kpi.id}
+                href={kpi.href}
+                className="group flex min-h-[106px] flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]/35"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]">
+                    {kpi.label}
+                  </p>
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-accent-text)]">
+                    <KpiIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+                <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                  <p className="font-display tabular-nums text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+                    {kpi.value}
+                  </p>
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 text-xs font-semibold tabular-nums",
+                      kpi.positive === true
+                        ? "text-[var(--color-success-text)]"
+                        : kpi.positive === false
+                          ? "text-[var(--color-warning-text)]"
+                          : "text-[var(--color-text-secondary)]",
+                    )}
+                  >
+                    {kpi.positive === true ? (
+                      <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : kpi.positive === false ? (
+                      <TrendingDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : null}
+                    <span>{kpi.trend}</span>
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">{kpi.context}</p>
+              </Link>
+            );
+          })
+        )}
       </section>
 
           ),
           /* Row 2: Front-Desk Quick Check-In + Desk Operating Instructions & Setup */
           frontDesk: (
       <div className="grid min-w-0 gap-5 @4xl:grid-cols-12">
-        <Card className="flex flex-col justify-between space-y-4 @4xl:col-span-7">
+        <Card className="flex flex-col justify-between space-y-3.5 @4xl:col-span-7">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <CardTitle>Front-Desk Check-In &amp; Shift Hub</CardTitle>
                 <p className="text-xs text-[var(--color-text-secondary)]">
-                  Admit members at reception or launch common desk workflows
+                  Admit members at reception or inspect today&apos;s queue
                 </p>
               </div>
               <Link
@@ -542,19 +587,48 @@ export function CommandCenterView(props: CommandCenterProps) {
                       Enroll new member →
                     </Link>
                   </p>
-                ) : null}
+                ) : (
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <Link
+                      href={props.todaySchedule[0] ? `/classes/${props.todaySchedule[0].id}` : "/classes"}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-[var(--color-text-secondary)]">Next on schedule</p>
+                        <p className="truncate font-semibold text-[var(--color-text-primary)]">
+                          {props.todaySchedule[0]
+                            ? `${props.todaySchedule[0].timeLabel} · ${props.todaySchedule[0].name}`
+                            : "No classes scheduled today"}
+                        </p>
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href={props.paymentIssuesCount > 0 ? "/billing" : "/renewals"}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-[var(--color-text-secondary)]">Shift follow-ups</p>
+                        <p className="truncate font-semibold text-[var(--color-text-primary)] tabular-nums">
+                          {props.renewalsDueCount} renewals · {props.paymentIssuesCount} invoices open
+                        </p>
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                    </Link>
+                  </div>
+                )}
               </div>
             ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3 sm:grid-cols-4">
             {[
-              { label: "Enroll Member", href: "/enroll", icon: Plus },
-              { label: "Collect Payment", href: "/billing", icon: CreditCard },
-              { label: "Schedule Class", href: "/classes/new", icon: Calendar },
+              { label: "Check-in Desk", href: "/attendance", icon: Fingerprint },
+              { label: "Add Member", href: "/members/new", icon: Plus },
+              { label: "Classes Today", href: "/classes", icon: Calendar },
               ...(isOwnerOrManager
                 ? [{ label: "Staff & Branches", href: "/accounts", icon: Users }]
-                : [{ label: "Attendance Desk", href: "/attendance", icon: Fingerprint }]),
+                : [{ label: "Renewals Queue", href: "/renewals", icon: RefreshCw }]),
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -579,37 +653,44 @@ export function CommandCenterView(props: CommandCenterProps) {
                 <CardTitle>Desk Instructions</CardTitle>
               </div>
               <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)] tabular-nums">
-                {onboardingDoneCount} / {onboardingSteps.length} setup
+                {onboardingDoneCount} / {onboardingSteps.length} Complete
               </span>
             </div>
 
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-[var(--color-accent)] transition-all duration-300"
+                style={{ width: `${Math.round((onboardingDoneCount / onboardingSteps.length) * 100)}%` }}
+              />
+            </div>
+
             <ul className="space-y-1.5 text-xs text-[var(--color-text-secondary)]">
-              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 px-2.5 py-1.5">
+              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <ClipboardCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
-                  <strong className="text-[var(--color-text-primary)]">Enrollments:</strong> Use{" "}
+                  <strong className="text-[var(--color-text-primary)]">Enrollments:</strong>{" "}
                   <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
                     Enroll Member
                   </Link>{" "}
-                  to activate membership + generate open invoice in one step.
+                  activates a plan + creates the invoice in one step.
                 </span>
               </li>
-              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 px-2.5 py-1.5">
+              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <Fingerprint className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
-                  <strong className="text-[var(--color-text-primary)]">Check-in overrides:</strong> Expired or frozen
-                  members require a documented override reason on{" "}
+                  <strong className="text-[var(--color-text-primary)]">Overrides:</strong> Expired or frozen
+                  check-ins require a documented reason in{" "}
                   <Link href="/attendance" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
                     Attendance
                   </Link>
                   .
                 </span>
               </li>
-              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 px-2.5 py-1.5">
+              <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
-                  <strong className="text-[var(--color-text-primary)]">Multi-branch &amp; staff:</strong> Switch or add
-                  gym locations from the top bar; assign staff branch access in{" "}
+                  <strong className="text-[var(--color-text-primary)]">Multi-branch:</strong> Switch locations above;
+                  manage staff access in{" "}
                   <Link href="/accounts" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
                     Staff Accounts
                   </Link>
@@ -621,12 +702,9 @@ export function CommandCenterView(props: CommandCenterProps) {
 
           {onboardingDoneCount < onboardingSteps.length ? (
             <div className="border-t border-[var(--color-border)] pt-2.5">
-              <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--color-text-secondary)]">
-                <span>Branch setup checklist</span>
-                <span className="tabular-nums">
-                  {onboardingDoneCount} / {onboardingSteps.length} Complete
-                </span>
-              </div>
+              <p className="mb-1.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                Branch setup checklist
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {onboardingSteps.map((step) => (
                   <Link
@@ -649,7 +727,12 @@ export function CommandCenterView(props: CommandCenterProps) {
                 ))}
               </div>
             </div>
-          ) : null}
+          ) : (
+            <div className="flex items-center gap-2 border-t border-[var(--color-border)] pt-2.5 text-xs font-medium text-[var(--color-success-text)]">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Branch operational checklist complete</span>
+            </div>
+          )}
         </Card>
       </div>
 
@@ -731,6 +814,18 @@ export function CommandCenterView(props: CommandCenterProps) {
                       <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
+                  {[48, 95, 142].map((yPos) => (
+                    <line
+                      key={yPos}
+                      x1="12"
+                      y1={yPos}
+                      x2="628"
+                      y2={yPos}
+                      stroke="var(--color-border)"
+                      strokeDasharray="3 4"
+                      strokeWidth="1"
+                    />
+                  ))}
                   <path d={chartCoords.areaPath} fill="url(#forgeRevFill)" />
                   <path d={chartCoords.linePath} fill="none" stroke="var(--color-accent)" strokeWidth="2.25" />
                   {chartCoords.points.map((pt, idx) => (
@@ -745,14 +840,38 @@ export function CommandCenterView(props: CommandCenterProps) {
                         onClick={() => setHoverIdx(idx)}
                       />
                       {hoverIdx === idx ? (
-                        <circle cx={pt.x} cy={pt.y} r="4.5" fill="var(--color-accent)" />
+                        <>
+                          <line
+                            x1={pt.x}
+                            y1={14}
+                            x2={pt.x}
+                            y2={174}
+                            stroke="var(--color-border-strong)"
+                            strokeDasharray="3 3"
+                            strokeWidth="1"
+                          />
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r="4.5"
+                            fill="var(--color-accent)"
+                            stroke="var(--color-bg-surface)"
+                            strokeWidth="2"
+                          />
+                        </>
                       ) : null}
                     </g>
                   ))}
                 </svg>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--color-text-secondary)] tabular-nums">
                   <span>{chartCoords.points[0]?.label}</span>
-                  <span>{activePoint ? `${activePoint.label}: ${formatMoneyMinor(activePoint.val, props.currency)}` : ""}</span>
+                  <span>
+                    {seriesTotalMinor === 0
+                      ? "No collections recorded in window"
+                      : activePoint
+                        ? `${activePoint.label}: ${formatMoneyMinor(activePoint.val, props.currency)}`
+                        : ""}
+                  </span>
                   <span>{chartCoords.points[chartCoords.points.length - 1]?.label}</span>
                 </div>
                 {chartCoords.points.length > 1 ? (
@@ -888,7 +1007,16 @@ export function CommandCenterView(props: CommandCenterProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-7 items-end gap-2 pt-3" role="img" aria-label="Weekly attendance bar chart">
+          <div
+            className="relative grid grid-cols-7 items-end gap-2 pt-3"
+            role="img"
+            aria-label="Weekly attendance bar chart"
+          >
+            <div className="pointer-events-none absolute inset-x-0 top-7 bottom-6 flex flex-col justify-between" aria-hidden="true">
+              <div className="border-t border-dashed border-[var(--color-border)]/60" />
+              <div className="border-t border-dashed border-[var(--color-border)]/60" />
+              <div className="border-t border-dashed border-[var(--color-border)]/60" />
+            </div>
             {props.weeklyAttendance.map((day) => {
               const curPct = Math.round((day.current / maxWeeklyAttendance) * 100);
               const prevPct = Math.round((day.previous / maxWeeklyAttendance) * 100);
@@ -923,7 +1051,9 @@ export function CommandCenterView(props: CommandCenterProps) {
       <section aria-label="Quick actions">
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3">
           <span className="pr-1 text-xs font-semibold text-[var(--color-text-secondary)]">Quick actions</span>
-          {(activeQuickActions.length > 0 ? activeQuickActions : roleAllowedQuickActions.filter((a) => DEFAULT_QUICK_ACTION_HREFS.includes(a.href))).map((act) => {
+          {activeQuickActions.length === 0 ? (
+            <span className="text-xs text-[var(--color-text-secondary)]">No quick actions enabled.</span>
+          ) : activeQuickActions.map((act) => {
             const Icon = quickActionIconMap.get(act.href) ?? Plus;
             return (
               <Link
@@ -1087,103 +1217,13 @@ export function CommandCenterView(props: CommandCenterProps) {
                   </div>
 
                   <div className="mt-4 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
-                    <div>
-                      <p className="mb-2 text-xs font-semibold text-[var(--color-text-primary)]">
-                        Sections &amp; order
-                      </p>
-                      <div className="space-y-1.5">
-                        {prefs.dashboard.sectionOrder.map((sectionId, idx) => {
-                          const meta = ALL_DASHBOARD_SECTIONS.find((s) => s.id === sectionId);
-                          if (!meta) return null;
-                          const visible = !prefs.dashboard.hiddenSections.includes(sectionId);
-                          return (
-                            <div
-                              key={sectionId}
-                              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-xs"
-                            >
-                              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
-                                <input
-                                  type="checkbox"
-                                  className="mt-0.5"
-                                  checked={visible}
-                                  onChange={(e) => {
-                                    updatePrefs((prev) => ({
-                                      ...prev,
-                                      dashboard: {
-                                        ...prev.dashboard,
-                                        hiddenSections: e.target.checked
-                                          ? prev.dashboard.hiddenSections.filter((s) => s !== sectionId)
-                                          : Array.from(new Set([...prev.dashboard.hiddenSections, sectionId])),
-                                      },
-                                    }));
-                                  }}
-                                />
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-[var(--color-text-primary)]">{meta.label}</p>
-                                  <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">
-                                    {meta.description}
-                                  </p>
-                                </div>
-                              </label>
-                              <div className="flex shrink-0 items-center gap-1">
-                                <button
-                                  type="button"
-                                  disabled={idx === 0}
-                                  aria-label={`Move ${meta.label} up`}
-                                  onClick={() => moveSection(sectionId, -1)}
-                                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-35"
-                                >
-                                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={idx === prefs.dashboard.sectionOrder.length - 1}
-                                  aria-label={`Move ${meta.label} down`}
-                                  onClick={() => moveSection(sectionId, 1)}
-                                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-35"
-                                >
-                                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="mb-2 text-xs font-semibold text-[var(--color-text-primary)]">
-                        Quick Actions shortcuts
-                      </p>
-                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                        {roleAllowedQuickActions.map((act) => {
-                          const enabled = prefs.dashboard.quickActionHrefs.includes(act.href);
-                          return (
-                            <label
-                              key={act.href}
-                              className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)]"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={enabled}
-                                onChange={(e) => {
-                                  updatePrefs((prev) => ({
-                                    ...prev,
-                                    dashboard: {
-                                      ...prev.dashboard,
-                                      quickActionHrefs: e.target.checked
-                                        ? Array.from(new Set([...prev.dashboard.quickActionHrefs, act.href]))
-                                        : prev.dashboard.quickActionHrefs.filter((h) => h !== act.href),
-                                    },
-                                  }));
-                                }}
-                              />
-                              <span className="truncate">{act.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <DeskLayoutControls
+                      idPrefix="modal-desk"
+                      onStatusMessage={(msg) => {
+                        setDeskSavedErr(null);
+                        setDeskSavedMsg(msg);
+                      }}
+                    />
 
                     {deskSavedMsg ? (
                       <p role="status" className="text-xs font-medium text-[var(--color-success-text)]">
@@ -1206,6 +1246,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                         const base = branchDefaults?.dashboard ?? {
                           sectionOrder: ALL_DASHBOARD_SECTIONS.map((s) => s.id),
                           hiddenSections: [],
+                          hiddenKpis: [],
                           quickActionHrefs: [...DEFAULT_QUICK_ACTION_HREFS],
                         };
                         updatePrefs((prev) => ({ ...prev, dashboard: base }));
@@ -1216,7 +1257,14 @@ export function CommandCenterView(props: CommandCenterProps) {
                       <span>Reset layout</span>
                     </button>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href="/settings?section=desk"
+                        onClick={() => setCustomizeOpen(false)}
+                        className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
+                      >
+                        All settings →
+                      </Link>
                       {!demo && user?.role === "owner" ? (
                         <Button
                           type="button"

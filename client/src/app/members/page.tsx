@@ -59,6 +59,11 @@ function ServerMembersContent() {
   const previewId = searchParams.get("preview");
 
   const [searchInput, setSearchInput] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  if (prevUrlQuery !== urlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setSearchInput(urlQuery);
+  }
   const [items, setItems] = useState<ServerMemberSummary[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [trainers, setTrainers] = useState<ServerTrainerOption[]>([]);
@@ -317,7 +322,7 @@ function ServerMembersContent() {
         </Card>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
+          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
@@ -369,7 +374,7 @@ function ServerMembersContent() {
           </div>
 
           <div className="space-y-3 md:hidden">
-            {items.slice(0, memView.pageSize).map((m) => (
+            {items.map((m) => (
               <Card key={m.id} className={memView.density === "compact" ? "space-y-1.5 p-3.5" : "space-y-2"}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -416,6 +421,9 @@ function ServerMembersContent() {
             aria-label="Member quick view"
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 text-[var(--color-text-primary)] shadow-xl"
           >
+            <Dialog.Description className="sr-only">
+              Member quick view showing profile status, membership details, and balance summary.
+            </Dialog.Description>
             {previewMember && previewMember.id === previewId ? (
               <>
                 <div className="flex items-start justify-between border-b border-[var(--color-border)] pb-3">
@@ -515,6 +523,11 @@ function DemoMembersContent() {
   const previewId = searchParams.get("preview");
 
   const [searchInput, setSearchInput] = useState(urlQuery);
+  const [prevUrlQuery, setPrevUrlQuery] = useState(urlQuery);
+  if (prevUrlQuery !== urlQuery) {
+    setPrevUrlQuery(urlQuery);
+    setSearchInput(urlQuery);
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -710,7 +723,7 @@ function DemoMembersContent() {
         </Card>
       ) : (
         <>
-          <div className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
+          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
@@ -833,6 +846,9 @@ function DemoMembersContent() {
             aria-label="Member quick view"
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 text-[var(--color-text-primary)] shadow-xl"
           >
+            <Dialog.Description className="sr-only">
+              Member quick view showing profile status, membership details, and balance summary.
+            </Dialog.Description>
             {previewMember ? (
               <>
                 <div className="flex items-start justify-between border-b border-[var(--color-border)] pb-3">

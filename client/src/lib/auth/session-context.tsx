@@ -117,54 +117,77 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   const setCsrfToken = useCallback((token: string | null) => csrfStore.set(token), [csrfStore]);
   const apiClient = useMemo(() => createForgeApiClient(() => csrfStore.get()), [csrfStore]);
 
-  const fetchSessionPayload = useCallback(async (force = false): Promise<SessionResponse | null> => {
-    if (isDemoMode()) {
-      csrfStore.set(null);
-      return {
-        authenticated: false,
-        user: null,
-        csrfToken: "",
-        expiresAt: null,
-        mustChangePassword: false,
-      };
-    }
-
-    if (!force && inFlightSessionRef.current) {
-      return inFlightSessionRef.current;
-    }
-
-    const reqSeq = ++sessionReqSeqRef.current;
-    const requestPromise = (async (): Promise<SessionResponse | null> => {
-      try {
-        const { data } = await apiClient.GET("/api/v1/session");
-        lastSessionCheckAtRef.current = Date.now();
-        if (data) {
-          csrfStore.set(data.csrfToken);
-          if (data.authenticated) {
-            clearLoggedOutMarker();
-          }
-          return data;
-        }
+  const fetchSessionPayload = useCallback(
+    async (force = false): Promise<{ session: SessionResponse | null; stale: boolean }> => {
+      if (isDemoMode()) {
         csrfStore.set(null);
-        return null;
-      } catch {
-        csrfStore.set(null);
-        return null;
-      } finally {
-        if (sessionReqSeqRef.current === reqSeq) {
-          inFlightSessionRef.current = null;
-        }
+        return {
+          session: {
+            authenticated: false,
+            user: null,
+            csrfToken: "",
+            expiresAt: null,
+            mustChangePassword: false,
+          },
+          stale: false,
+        };
       }
-    })();
 
-    inFlightSessionRef.current = requestPromise;
-    return requestPromise;
-  }, [apiClient, csrfStore]);
+      if (!force && inFlightSessionRef.current) {
+        const sessionData = await inFlightSessionRef.current;
+        return {
+          session: sessionData,
+          stale: false,
+        };
+      }
+
+      const reqSeq = ++sessionReqSeqRef.current;
+      let isStale = false;
+      const requestPromise = (async (): Promise<SessionResponse | null> => {
+        try {
+          const { data } = await apiClient.GET("/api/v1/session");
+          lastSessionCheckAtRef.current = Date.now();
+          if (sessionReqSeqRef.current !== reqSeq) {
+            isStale = true;
+            return null;
+          }
+          if (data) {
+            csrfStore.set(data.csrfToken);
+            if (data.authenticated) {
+              clearLoggedOutMarker();
+            }
+            return data;
+          }
+          csrfStore.set(null);
+          return null;
+        } catch {
+          if (sessionReqSeqRef.current === reqSeq) {
+            csrfStore.set(null);
+          } else {
+            isStale = true;
+          }
+          return null;
+        } finally {
+          if (sessionReqSeqRef.current === reqSeq) {
+            inFlightSessionRef.current = null;
+          }
+        }
+      })();
+
+      inFlightSessionRef.current = requestPromise;
+      const sessionData = await requestPromise;
+      return { session: sessionData, stale: isStale };
+    },
+    [apiClient, csrfStore],
+  );
 
   const refreshSession = useCallback(async () => {
     setLoading(true);
-    const next = await fetchSessionPayload(true);
-    setSession(next);
+    const { session: next, stale } = await fetchSessionPayload(true);
+    if (!stale) {
+      setSession(next);
+      if (!next?.authenticated) setBranches([]);
+    }
     setLoading(false);
   }, [fetchSessionPayload]);
 
@@ -210,12 +233,12 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
             problemError.problem.type?.includes("csrf-validation-failed")
           ) {
             const refreshed = await fetchSessionPayload(true);
-            setSession(refreshed);
+            if (!refreshed.stale) setSession(refreshed.session);
             return execute(true);
           }
           if (response.status === 401 && !path.startsWith("/api/v1/auth/")) {
             const refreshed = await fetchSessionPayload(true);
-            setSession(refreshed);
+            if (!refreshed.stale) setSession(refreshed.session);
           }
           throw problemError;
         }
@@ -259,6 +282,27 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       body: { branchId: nextBranchId },
     });
     if (typeof window !== "undefined") {
+      const path = window.location.pathname;
+      if (path.startsWith("/members/") && path !== "/members/new" && path !== "/members/import") {
+        window.location.replace("/members");
+        return;
+      }
+      if (path.startsWith("/billing/")) {
+        window.location.replace("/billing");
+        return;
+      }
+      if (path.startsWith("/leads/")) {
+        window.location.replace("/leads");
+        return;
+      }
+      if (path.startsWith("/classes/") && path !== "/classes/new") {
+        window.location.replace("/classes");
+        return;
+      }
+      if (path.startsWith("/trainers/")) {
+        window.location.replace("/trainers");
+        return;
+      }
       window.location.reload();
     }
   }, [apiFetch]);
@@ -301,27 +345,35 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async (options?: { redirect?: boolean }) => {
     if (isDemoMode()) return;
+    let logoutSucceeded = false;
     try {
       await apiFetch("/api/v1/auth/logout", { method: "POST" });
+      logoutSucceeded = true;
     } catch {
       // Ignore network/already-expired errors and clear client session state unconditionally
     }
     csrfStore.set(null);
     setSession(null);
+    setBranches([]);
     setLoggedOutMarkers();
     if (options?.redirect !== false && typeof window !== "undefined") {
       window.location.replace("/login");
       return;
     }
-    await refreshSession();
+    if (logoutSucceeded) {
+      await refreshSession();
+    } else {
+      setLoading(false);
+    }
   }, [apiFetch, csrfStore, refreshSession]);
 
   useEffect(() => {
     let active = true;
     const syncSession = (force = false) => {
-      void fetchSessionPayload(force).then((next) => {
-        if (!active) return;
+      void fetchSessionPayload(force).then(({ session: next, stale }) => {
+        if (!active || stale) return;
         setSession(next);
+        if (!next?.authenticated) setBranches([]);
         setLoading(false);
       });
     };

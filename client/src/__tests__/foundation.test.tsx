@@ -5,6 +5,11 @@ import { getForgeMode, isDemoMode } from "@/lib/data/mode";
 import { createForgeApiClient } from "@/lib/api/client";
 import { isCacheableStaticPath } from "@/lib/pwa/sw-rules";
 import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  ROLE_PRESETS,
+  createDefaultPreferences,
+  normalizePreferences,
+} from "@/lib/customization/preferences";
 
 describe("M0 Foundation Frontend Guards", () => {
   const originalEnv = process.env.NEXT_PUBLIC_FORGE_MODE;
@@ -59,5 +64,32 @@ describe("M0 Foundation Frontend Guards", () => {
   it("renders StatusBadge with accessible text label alongside icon", () => {
     render(<StatusBadge tone="active" label="Active" />);
     expect(screen.getByText("Active")).toBeInTheDocument();
+  });
+
+  it("normalizes preferences safely across all 18 views, hidden KPIs, and role presets", () => {
+    const base = createDefaultPreferences();
+    expect(Object.keys(base.views)).toHaveLength(18);
+    expect(base.dashboard.hiddenKpis).toEqual([]);
+
+    const normalized = normalizePreferences({
+      accentPreset: "emerald",
+      dashboard: { hiddenKpis: ["revenue", "invalid_kpi"], hiddenSections: ["kpis", "bogus"] },
+      views: { inventory: { density: "compact", pageSize: 20, hiddenColumns: ["unitCost"], defaultFilter: "low" } },
+    });
+    expect(normalized.accentPreset).toBe("emerald");
+    expect(normalized.dashboard.hiddenKpis).toEqual(["revenue"]);
+    expect(normalized.dashboard.hiddenSections).toEqual(["kpis"]);
+    expect(normalized.views.inventory).toEqual({
+      hiddenColumns: ["unitCost"],
+      density: "compact",
+      pageSize: 20,
+      defaultFilter: "low",
+    });
+
+    const floor = ROLE_PRESETS.trainer_floor.apply({ ...base, accentPreset: "sky", brandTagline: "IRON STUDIO" });
+    expect(floor.accentPreset).toBe("sky");
+    expect(floor.brandTagline).toBe("IRON STUDIO");
+    expect(floor.dashboard.hiddenKpis).toEqual(["revenue", "outstanding"]);
+    expect(floor.nav.hiddenHrefs).toContain("/billing");
   });
 });

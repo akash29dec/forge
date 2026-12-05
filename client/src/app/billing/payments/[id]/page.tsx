@@ -82,7 +82,7 @@ function ServerPaymentDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
@@ -101,11 +101,11 @@ function ServerPaymentDetailView({ id }: { id: string }) {
             </div>
             <div className="flex justify-between">
               <dt>Refunded</dt>
-              <dd className="tabular-nums text-[#B91C1C]">{formatMoneyMinor(pay.refundedMinor, pay.currency)}</dd>
+              <dd className="tabular-nums text-[var(--color-danger-text)]">{formatMoneyMinor(pay.refundedMinor, pay.currency)}</dd>
             </div>
             <div className="flex justify-between border-t border-[var(--color-border)] pt-2">
               <dt>Unallocated credit</dt>
-              <dd className="tabular-nums font-bold text-[#15803D]">{formatMoneyMinor(pay.unallocatedMinor, pay.currency)}</dd>
+              <dd className="tabular-nums font-bold text-[var(--color-success-text)]">{formatMoneyMinor(pay.unallocatedMinor, pay.currency)}</dd>
             </div>
           </dl>
         </Card>
@@ -156,25 +156,24 @@ function ServerPaymentDetailView({ id }: { id: string }) {
         description={`Refund ${formatMoneyMinor(refundMinor, pay.currency)} on payment ${pay.id}?`}
         consequence={`Consumes ${formatMoneyMinor(Math.min(refundMinor, pay.unallocatedMinor), pay.currency)} unallocated credit and de-allocates ${formatMoneyMinor(excessOverUnalloc, pay.currency)} from linked invoice(s).`}
         confirmLabel={`Refund ${formatMoneyMinor(refundMinor, pay.currency)}`}
-        onConfirm={() => {
-          void apiFetch(`/api/v1/payments/${pay.id}/refunds`, {
-            method: "POST",
-            idempotencyKey: crypto.randomUUID(),
-            body: {
-              amountMinor: refundMinor,
-              reason: reason.trim(),
-              deallocations: autoDeallocs,
-            },
-          })
-            .then(async () => {
-              setConfirmOpen(false);
-              setFeedback("Refund and negative allocation rows recorded.");
-              await refresh();
-            })
-            .catch((err) => {
-              setConfirmOpen(false);
-              setFeedback(err instanceof ApiProblemError ? err.message : "Refund rejected.");
+        onConfirm={async () => {
+          try {
+            await apiFetch(`/api/v1/payments/${pay.id}/refunds`, {
+              method: "POST",
+              idempotencyKey: crypto.randomUUID(),
+              body: {
+                amountMinor: refundMinor,
+                reason: reason.trim(),
+                deallocations: autoDeallocs,
+              },
             });
+            setConfirmOpen(false);
+            setFeedback("Refund and negative allocation rows recorded.");
+            await refresh();
+          } catch (err) {
+            setConfirmOpen(false);
+            setFeedback(err instanceof ApiProblemError ? err.message : "Refund rejected.");
+          }
         }}
       />
     </div>
@@ -227,7 +226,7 @@ function DemoPaymentDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
@@ -246,11 +245,11 @@ function DemoPaymentDetailView({ id }: { id: string }) {
             </div>
             <div className="flex justify-between">
               <dt>Refunded</dt>
-              <dd className="tabular-nums text-[#B91C1C]">{formatMoneyMinor(refunded, pay.currency)}</dd>
+              <dd className="tabular-nums text-[var(--color-danger-text)]">{formatMoneyMinor(refunded, pay.currency)}</dd>
             </div>
             <div className="flex justify-between border-t border-[var(--color-border)] pt-2">
               <dt>Unallocated credit</dt>
-              <dd className="tabular-nums font-bold text-[#15803D]">{formatMoneyMinor(unalloc, pay.currency)}</dd>
+              <dd className="tabular-nums font-bold text-[var(--color-success-text)]">{formatMoneyMinor(unalloc, pay.currency)}</dd>
             </div>
           </dl>
         </Card>

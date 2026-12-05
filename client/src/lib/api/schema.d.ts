@@ -117,6 +117,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/switch-branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SwitchBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/mfa/status": {
         parameters: {
             query?: never;
@@ -213,6 +229,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListBranches"];
+        put?: never;
+        post: operations["CreateBranch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -229,6 +261,38 @@ export interface paths {
         patch: operations["UpdateSettings"];
         trace?: never;
     };
+    "/api/v1/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkspacePreferences"];
+        put: operations["UpdateWorkspacePreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMyPreferences"];
+        put: operations["UpdateMyPreferences"];
+        post?: never;
+        delete: operations["ResetMyPreferences"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -239,6 +303,22 @@ export interface paths {
         get: operations["ListUsers"];
         put?: never;
         post: operations["CreateUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateUserBranches"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1672,6 +1752,14 @@ export interface components {
             classId: string;
             memberId: string;
         };
+        CreateBranchRequest: {
+            name: string;
+            timeZone?: null | string;
+            currency?: null | string;
+            defaultCountryCode?: null | string;
+            /** Format: int16 */
+            financialYearStartMonth?: null | number | string;
+        };
         CreateClassRequest: {
             name: string;
             trainerId: null | string;
@@ -1798,6 +1886,7 @@ export interface components {
             role: string;
             memberId: null | string;
             trainerId: null | string;
+            branchIds?: null | string[];
         };
         CreateWorkoutPlanRequest: {
             title: string;
@@ -1978,6 +2067,12 @@ export interface components {
             branch: components["schemas"]["SetupBranchRequest"];
             owner: components["schemas"]["SetupOwnerRequest"];
         };
+        SwitchBranchRequest: {
+            branchId: string;
+        };
+        UpdatePreferencesRequest: {
+            preferencesJson: string;
+        };
         UpdateSettingsRequest: {
             name: null | string;
             timeZone: null | string;
@@ -1986,6 +2081,10 @@ export interface components {
             /** Format: int16 */
             financialYearStartMonth: null | number | string;
             policiesJson: null | string;
+            preferencesJson?: null | string;
+        };
+        UpdateUserBranchesRequest: {
+            branchIds: string[];
         };
         VerifyMfaRequest: {
             code: string;
@@ -2156,6 +2255,28 @@ export interface operations {
             };
         };
     };
+    SwitchBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetMfaStatus: {
         parameters: {
             query?: never;
@@ -2274,6 +2395,46 @@ export interface operations {
             };
         };
     };
+    ListBranches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateBranch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBranchRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetSettings: {
         parameters: {
             query?: never;
@@ -2314,6 +2475,104 @@ export interface operations {
             };
         };
     };
+    GetWorkspacePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateWorkspacePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ResetMyPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ListUsers: {
         parameters: {
             query?: never;
@@ -2342,6 +2601,30 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateUserBranches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserBranchesRequest"];
             };
         };
         responses: {

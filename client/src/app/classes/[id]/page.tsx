@@ -182,7 +182,7 @@ function ClassDeliveryCard({
                 id="edit-cls-delivery"
                 value={draftMode}
                 onChange={(e) => setDraftMode(e.target.value as ClassDeliveryMode)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+                className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
               >
                 {CLASS_DELIVERY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -251,7 +251,7 @@ function ClassDeliveryCard({
           ) : null}
 
           {formError ? (
-            <p role="alert" className="rounded bg-[#FEF2F2] p-2 text-xs text-[#B91C1C]">
+            <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-2 text-xs text-[var(--color-danger-text)]">
               {formError}
             </p>
           ) : null}
@@ -437,7 +437,7 @@ function ServerClassDetailView({ id }: { id: string }) {
               aria-label="Member to book"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
-              className="min-h-11 flex-1 rounded-md border border-[var(--color-border)] bg-white px-3 text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
             >
               <option value="">Select member...</option>
               {members.map((m) => (
@@ -463,7 +463,7 @@ function ServerClassDetailView({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => void handleCancelBooking(b.id)}
-                  className="text-xs font-medium text-[#B91C1C] hover:underline"
+                  className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
                 >
                   Cancel
                 </button>
@@ -585,7 +585,7 @@ function DemoClassDetailView({ id }: { id: string }) {
               aria-label="Member to book"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
-              className="min-h-11 flex-1 rounded-md border border-[var(--color-border)] bg-white px-3 text-sm"
+              className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
             >
               <option value="">Select member...</option>
               {state.members.map((m) => (
@@ -627,7 +627,7 @@ function DemoClassDetailView({ id }: { id: string }) {
                       cancelBooking(b.id);
                       setFeedback("Booking cancelled; FIFO waitlist evaluated.");
                     }}
-                    className="text-xs font-medium text-[#B91C1C] hover:underline"
+                    className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
                   >
                     Cancel
                   </button>

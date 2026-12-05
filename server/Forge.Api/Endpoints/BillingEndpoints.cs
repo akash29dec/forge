@@ -397,6 +397,7 @@ public static class BillingEndpoints
 
             if (req.Allocations is { Count: > 0 })
             {
+                var batchedByInvoice = new Dictionary<string, long>();
                 foreach (var a in req.Allocations)
                 {
                     if (a.AmountMinor <= 0) throw new DomainException(ProblemTypes.ValidationError, "Allocation amount must be positive.", 422);
@@ -406,11 +407,13 @@ public static class BillingEndpoints
                         throw new DomainException(ProblemTypes.ValidationError, "Allocation invoice must belong to same member, currency, and not be void.", 422);
                     }
                     var existingAlloc = await db.PaymentAllocations.Where(pa => pa.InvoiceId == inv.Id).SumAsync(pa => (long?)pa.AmountMinor, ct) ?? 0;
-                    var outstanding = inv.TotalMinor - existingAlloc;
+                    var priorBatch = batchedByInvoice.GetValueOrDefault(inv.Id);
+                    var outstanding = inv.TotalMinor - existingAlloc - priorBatch;
                     if (a.AmountMinor > outstanding || a.AmountMinor > remaining)
                     {
                         throw new DomainException(ProblemTypes.ValidationError, "Allocation exceeds invoice outstanding balance or remaining payment.", 422);
                     }
+                    batchedByInvoice[inv.Id] = priorBatch + a.AmountMinor;
                     remaining -= a.AmountMinor;
                     var paRow = new PaymentAllocation
                     {
@@ -531,6 +534,7 @@ public static class BillingEndpoints
                 throw new DomainException("https://forge.invalid/problems/insufficient-unallocated", "Requested allocation exceeds unallocated payment credit.", 409);
             }
 
+            var batchedByInvoice = new Dictionary<string, long>();
             foreach (var a in req.Allocations)
             {
                 var inv = invoiceMap[a.InvoiceId];
@@ -539,10 +543,12 @@ public static class BillingEndpoints
                     throw new DomainException(ProblemTypes.ValidationError, "Invoice must belong to same member, same currency, and not be void.", 422);
                 }
                 var invNet = await db.PaymentAllocations.Where(pa => pa.InvoiceId == inv.Id).SumAsync(pa => (long?)pa.AmountMinor, ct) ?? 0;
-                if (a.AmountMinor > inv.TotalMinor - invNet)
+                var priorBatch = batchedByInvoice.GetValueOrDefault(inv.Id);
+                if (a.AmountMinor > inv.TotalMinor - invNet - priorBatch)
                 {
                     throw new DomainException("https://forge.invalid/problems/over-allocation", "Allocation exceeds invoice outstanding balance.", 409);
                 }
+                batchedByInvoice[inv.Id] = priorBatch + a.AmountMinor;
 
                 db.PaymentAllocations.Add(new PaymentAllocation
                 {

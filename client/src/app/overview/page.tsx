@@ -158,9 +158,11 @@ function ServerOverviewView() {
       apiFetch<{ items: { id: string }[] }>("/api/v1/plans").catch(() => ({
         data: { items: [] as { id: string }[] },
       })),
-      apiFetch<{ items: AuditApiItem[] }>("/api/v1/audit?limit=6").catch(() => ({
-        data: { items: [] as AuditApiItem[] },
-      })),
+      user?.role === "owner"
+        ? apiFetch<{ items: AuditApiItem[] }>("/api/v1/audit?limit=6").catch(() => ({
+            data: { items: [] as AuditApiItem[] },
+          }))
+        : Promise.resolve({ data: { items: [] as AuditApiItem[] } }),
     ])
       .then(([ov, ins, ren, inv, cls, pln, aud]) => {
         if (!active) return;
@@ -182,7 +184,7 @@ function ServerOverviewView() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, reloadTick]);
+  }, [apiFetch, authenticated, reloadTick, user?.role]);
 
   const normalizedQuickQuery = quickQuery.trim();
 

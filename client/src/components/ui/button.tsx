@@ -67,6 +67,7 @@ export function Button({
         )}
         aria-disabled={effectiveDisabled || undefined}
         aria-busy={loading || undefined}
+        tabIndex={effectiveDisabled ? -1 : undefined}
         title={resolvedTitle}
         {...props}
       >

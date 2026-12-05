@@ -171,7 +171,7 @@ function ServerRenewalsView() {
         </Card>
       ) : (
         <Card className="p-0">
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Renewals due table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
@@ -398,7 +398,7 @@ function DemoRenewalsView() {
         </Card>
       ) : (
         <Card className="p-0">
-          <div className="overflow-x-auto">
+          <div tabIndex={0} role="region" aria-label="Renewals due table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">

@@ -1,111 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { isDemoMode } from "@/lib/data/mode";
-import { ApiProblemError, useSession } from "@/lib/auth/session-context";
-
-interface MfaStatusResponse {
-  mfaEnabled: boolean;
-  verifiedAt: string | null;
-  remainingRecoveryCodes: number;
-}
+import { AccountSecurityPanels } from "@/components/settings/account-security-panels";
+import { useSession } from "@/lib/auth/session-context";
 
 export default function MyAccountPage() {
-  const demo = isDemoMode();
-  const { user, authenticated, mustChangePassword, refreshSession, setCsrfToken, apiFetch, logout } = useSession();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-
-  const [mfaStatus, setMfaStatus] = useState<MfaStatusResponse | null>(null);
-  const [mfaSecret, setMfaSecret] = useState<{ secretBase32: string; otpauthUri: string } | null>(null);
-  const [totpCode, setTotpCode] = useState("");
-  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [mfaError, setMfaError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (demo || !authenticated) return;
-    let active = true;
-    void apiFetch<MfaStatusResponse>("/api/v1/auth/mfa/status")
-      .then(({ data }) => {
-        if (active) setMfaStatus(data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [apiFetch, authenticated, demo]);
-
-  const handleChangePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSuccess(null);
-    setSubmitting(true);
-    try {
-      await apiFetch("/api/v1/auth/change-password", {
-        method: "POST",
-        body: { currentPassword, newPassword },
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setSuccess("Password changed and all sessions revoked. Redirecting to sign in...");
-      await refreshSession();
-      window.location.replace("/login");
-    } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to change password.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleSetupMfa = async () => {
-    setMfaError(null);
-    try {
-      const { data } = await apiFetch<{ secretBase32: string; otpauthUri: string }>("/api/v1/auth/mfa/setup", {
-        method: "POST",
-        body: {},
-      });
-      setMfaSecret(data);
-    } catch (err) {
-      setMfaError(err instanceof ApiProblemError ? err.message : "Failed to start MFA setup.");
-    }
-  };
-
-  const handleVerifyMfa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setMfaError(null);
-    try {
-      const { data } = await apiFetch<{ enabled: boolean; recoveryCodes: string[]; csrfToken: string }>(
-        "/api/v1/auth/mfa/verify",
-        {
-          method: "POST",
-          body: { code: totpCode.trim() },
-        },
-      );
-      if (data.csrfToken) setCsrfToken(data.csrfToken);
-      setRecoveryCodes(data.recoveryCodes);
-      setMfaSecret(null);
-      setTotpCode("");
-      const { data: refreshed } = await apiFetch<MfaStatusResponse>("/api/v1/auth/mfa/status");
-      setMfaStatus(refreshed);
-      await refreshSession();
-    } catch (err) {
-      setMfaError(err instanceof ApiProblemError ? err.message : "Invalid TOTP verification code.");
-    }
-  };
+  const { mustChangePassword } = useSession();
 
   return (
     <div className="space-y-5">
-      <PageHeader title="My Account" subtitle="Manage your session, password, and Owner TOTP MFA" />
+      <PageHeader
+        title="My Account"
+        subtitle="Manage your session, password, and Owner TOTP MFA"
+        actions={
+          <Button asChild variant="secondary">
+            <Link href="/settings">Open All Settings →</Link>
+          </Button>
+        }
+      />
 
       {mustChangePassword ? (
-        <div role="alert" className="rounded-lg border border-[#B45309]/40 bg-[#FFFBEB] p-4 text-sm text-[#B45309]">
+        <div role="alert" className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning-text)]">
           <p className="font-semibold">Temporary password change required</p>
           <p className="mt-1 text-xs">
             You must set a new password (12+ characters) before accessing other Forge screens.
@@ -113,150 +31,7 @@ export default function MyAccountPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-      <div className="space-y-5">
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between">
-          <CardTitle>{user?.displayName ?? "Signed-in account"}</CardTitle>
-          {user ? <StatusBadge tone="active" label={user.role} /> : null}
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          onClick={async () => {
-            await logout();
-          }}
-        >
-          Sign out of current session
-        </Button>
-      </Card>
-
-      {!demo && user?.role === "owner" ? (
-        <Card className="space-y-4">
-          <div className="flex items-center justify-between">
-            <CardTitle>Owner Two-Factor Authentication (TOTP)</CardTitle>
-            <StatusBadge
-              tone={mfaStatus?.mfaEnabled ? "active" : "warning"}
-              label={mfaStatus?.mfaEnabled ? "Enabled" : "Not configured"}
-            />
-          </div>
-
-          {mfaStatus?.mfaEnabled ? (
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              TOTP MFA is active. Unused one-time recovery codes remaining:{" "}
-              <strong className="tabular-nums">{mfaStatus.remainingRecoveryCodes}</strong>
-            </p>
-          ) : (
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              Required for production Owner accounts (Sec 11.1 / Sec 18.4). Enroll an authenticator app and store the 8 recovery codes offline.
-            </p>
-          )}
-
-          {mfaError ? (
-            <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
-              {mfaError}
-            </p>
-          ) : null}
-
-          {!mfaStatus?.mfaEnabled && !mfaSecret ? (
-            <Button type="button" onClick={() => void handleSetupMfa()}>
-              Set up TOTP MFA
-            </Button>
-          ) : null}
-
-          {mfaSecret ? (
-            <form onSubmit={(e) => void handleVerifyMfa(e)} className="space-y-3 border-t border-[var(--color-border)] pt-3">
-              <div className="rounded bg-[var(--color-bg-subtle)] p-3 text-xs space-y-1">
-                <p className="font-semibold">Manual secret (Base32):</p>
-                <p className="font-mono break-all select-all">{mfaSecret.secretBase32}</p>
-                <p className="pt-1 font-semibold">Authenticator URI:</p>
-                <p className="font-mono break-all select-all">{mfaSecret.otpauthUri}</p>
-              </div>
-              <div>
-                <label htmlFor="mfa-verify-code" className="mb-1 block text-xs font-medium">
-                  Enter 6-digit verification code from your authenticator app
-                </label>
-                <input
-                  id="mfa-verify-code"
-                  required
-                  inputMode="numeric"
-                  pattern="[0-9]{6}"
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value)}
-                  placeholder="123456"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 font-mono text-sm text-[var(--color-text-primary)]"
-                />
-              </div>
-              <Button type="submit">Verify & activate MFA</Button>
-            </form>
-          ) : null}
-
-          {recoveryCodes ? (
-            <div role="status" className="rounded-md border border-[#15803D]/30 bg-[#F0FDF4] p-3 text-xs space-y-2">
-              <p className="font-semibold text-[#15803D]">
-                MFA activated. Save these 8 single-use recovery codes offline (shown once):
-              </p>
-              <ul className="grid grid-cols-2 gap-1.5 font-mono">
-                {recoveryCodes.map((c) => (
-                  <li key={c} className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-1 text-[var(--color-text-primary)]">
-                    {c}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </Card>
-      ) : null}
-      </div>
-
-      <Card>
-        <CardTitle className="mb-3">Change password</CardTitle>
-        <form onSubmit={handleChangePassword} className="space-y-4">
-          <div>
-            <label htmlFor="curr-pwd" className="mb-1 block text-sm font-medium">
-              Current password (required)
-            </label>
-            <input
-              id="curr-pwd"
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-            />
-          </div>
-          <div>
-            <label htmlFor="new-pwd" className="mb-1 block text-sm font-medium">
-              New password (min 12 chars, required)
-            </label>
-            <input
-              id="new-pwd"
-              type="password"
-              required
-              minLength={12}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-            />
-          </div>
-
-          {error ? (
-            <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-xs text-[#B91C1C]">
-              {error}
-            </p>
-          ) : null}
-          {success ? (
-            <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-xs text-[#047857]">
-              {success}
-            </p>
-          ) : null}
-
-          <Button type="submit" disabled={submitting}>
-            {submitting ? "Updating..." : "Update password"}
-          </Button>
-        </form>
-      </Card>
-      </div>
+      <AccountSecurityPanels />
     </div>
   );
 }

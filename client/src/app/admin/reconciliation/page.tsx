@@ -108,8 +108,16 @@ export default function ReconciliationAdminPage() {
         }
       />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {items.length === 0 ? (
         <Card>
@@ -136,8 +144,8 @@ export default function ReconciliationAdminPage() {
                 ) : null}
               </div>
 
-              <pre className="overflow-x-auto rounded bg-[var(--color-bg-subtle)] p-2 text-xs">{inc.detailsJson}</pre>
-              {inc.resolutionNote ? <p className="text-xs text-[#047857]">Resolution: {inc.resolutionNote}</p> : null}
+              <pre tabIndex={0} role="region" aria-label="Incident details JSON" className="overflow-x-auto rounded bg-[var(--color-bg-subtle)] p-2 text-xs">{inc.detailsJson}</pre>
+              {inc.resolutionNote ? <p className="text-xs text-[var(--color-success-text)]">Resolution: {inc.resolutionNote}</p> : null}
 
               {resolvingId === inc.id ? (
                 <form onSubmit={(e) => void handleResolve(e, inc.id)} className="flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3">
@@ -150,7 +158,7 @@ export default function ReconciliationAdminPage() {
                     value={resolutionNote}
                     onChange={(e) => setResolutionNote(e.target.value)}
                     placeholder="Document corrective action or adjustment reference"
-                    className="min-h-11 flex-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
                   />
                   <Button type="submit">Confirm resolve</Button>
                 </form>

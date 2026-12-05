@@ -22,12 +22,38 @@ public sealed class LoginRateLimitMiddleware
 
     public async Task InvokeAsync(HttpContext context, IAppClock clock)
     {
-        if (HttpMethods.IsPost(context.Request.Method) &&
-            string.Equals(context.Request.Path.Value, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase))
+        var path = context.Request.Path.Value;
+        var isRateLimitedAuthRoute = HttpMethods.IsPost(context.Request.Method) &&
+            (string.Equals(path, "/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(path, "/api/v1/auth/mfa/challenge", StringComparison.OrdinalIgnoreCase));
+
+        if (isRateLimitedAuthRoute)
         {
             var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             var now = clock.UtcNow;
             var cutoff = now - Duration.FromMinutes(1);
+
+            if (_buckets.Count > 2048)
+            {
+                foreach (var key in _buckets.Keys)
+                {
+                    if (_buckets.TryGetValue(key, out var existing))
+                    {
+                        lock (existing)
+                        {
+                            while (existing.Count > 0 && existing.Peek() <= cutoff)
+                            {
+                                existing.Dequeue();
+                            }
+                            if (existing.Count == 0)
+                            {
+                                _buckets.TryRemove(key, out _);
+                            }
+                        }
+                    }
+                }
+            }
+
             var queue = _buckets.GetOrAdd(ip, _ => new Queue<Instant>());
 
             var limited = false;

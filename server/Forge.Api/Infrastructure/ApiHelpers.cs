@@ -131,4 +131,74 @@ public static class ApiHelpers
         var input = $"{branchId}|{querySig}|{lastSortKey}|{lastId}|{highWaterIso}";
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input)));
     }
+
+    public static void ApplyNoStoreHeaders(HttpContext httpContext)
+    {
+        httpContext.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate, private";
+        httpContext.Response.Headers.Pragma = "no-cache";
+        httpContext.Response.Headers.Expires = "0";
+    }
+
+    public static void ValidateMaxLength(string? value, int maxLength, string fieldName)
+    {
+        if (value is not null && value.Trim().Length > maxLength)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be {maxLength} characters or fewer.", 422);
+        }
+    }
+
+    public static void ValidateJsonObjectOrThrow(string json, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > 32_768)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be non-empty JSON under 32 KB.", 422);
+        }
+        if (json.IndexOf('\0') >= 0)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} contains unsupported null bytes.", 422);
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be a JSON object.", 422);
+            }
+            ValidateJsonElementSafe(doc.RootElement, fieldName);
+        }
+        catch (JsonException)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be valid JSON.", 422);
+        }
+    }
+
+    private static void ValidateJsonElementSafe(JsonElement element, string fieldName)
+    {
+        switch (element.ValueKind)
+        {
+            case JsonValueKind.String:
+                var str = element.GetString();
+                if (str is not null && str.IndexOf('\0') >= 0)
+                {
+                    throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} contains unsupported null characters.", 422);
+                }
+                break;
+            case JsonValueKind.Object:
+                foreach (var prop in element.EnumerateObject())
+                {
+                    if (prop.Name is "__proto__" or "constructor" or "prototype" || prop.Name.IndexOf('\0') >= 0)
+                    {
+                        throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} contains a forbidden property name.", 422);
+                    }
+                    ValidateJsonElementSafe(prop.Value, fieldName);
+                }
+                break;
+            case JsonValueKind.Array:
+                foreach (var item in element.EnumerateArray())
+                {
+                    ValidateJsonElementSafe(item, fieldName);
+                }
+                break;
+        }
+    }
 }

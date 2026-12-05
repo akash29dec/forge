@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
 
@@ -25,6 +27,10 @@ interface ExpenseRow {
 export default function ExpensesPage() {
   const demo = isDemoMode();
   const { authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const expView = prefs.views.expenses;
+  const [filterOverride, setFilterOverride] = useState<string | null>(null);
+  const entryFilter = filterOverride ?? expView.defaultFilter;
   const [items, setItems] = useState<ExpenseRow[]>([]);
   const [netTotalMinor, setNetTotalMinor] = useState(0);
   const [category, setCategory] = useState("Utilities");
@@ -114,6 +120,19 @@ export default function ExpensesPage() {
     }
   };
 
+  const reversedIds = useMemo(
+    () => new Set(items.map((x) => x.reversesExpenseId).filter(Boolean)),
+    [items],
+  );
+  const filteredItems = useMemo(() => {
+    const filtered = items.filter((e) => {
+      if (entryFilter === "active") return e.reversesExpenseId === null && !reversedIds.has(e.id);
+      if (entryFilter === "reversals") return e.reversesExpenseId !== null || reversedIds.has(e.id);
+      return true;
+    });
+    return filtered.slice(0, expView.pageSize);
+  }, [entryFilter, expView.pageSize, items, reversedIds]);
+
   if (demo) {
     return (
       <div className="space-y-6">
@@ -126,14 +145,34 @@ export default function ExpensesPage() {
     );
   }
 
-  const reversedIds = new Set(items.map((x) => x.reversesExpenseId).filter(Boolean));
   const currency = items[0]?.currency ?? "INR";
+  const showDate = !expView.hiddenColumns.includes("date");
+  const showAmount = !expView.hiddenColumns.includes("amount");
+  const showAction = !expView.hiddenColumns.includes("action");
+  const cellPad = expView.density === "compact" ? "py-1.5" : "py-2.5";
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Expenses"
         subtitle={`Append-only expense ledger · Net total: ${formatMoneyMinor(netTotalMinor, currency)}`}
+        actions={
+          <ViewCustomizer
+            sectionKey="expenses"
+            title="Expenses"
+            columns={[
+              { id: "date", label: "Date" },
+              { id: "amount", label: "Amount" },
+              { id: "action", label: "Action" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All entries" },
+              { value: "active", label: "Active only" },
+              { value: "reversals", label: "Reversals only" },
+            ]}
+            onApplyFilter={setFilterOverride}
+          />
+        }
       />
 
       {error ? (
@@ -226,46 +265,54 @@ export default function ExpensesPage() {
 
         <Card className="lg:col-span-2">
           <CardTitle className="mb-3">Expense Entries</CardTitle>
-          {items.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-secondary)]">No expenses recorded.</p>
+          {filteredItems.length === 0 ? (
+            <p className="text-sm text-[var(--color-text-secondary)]">
+              {items.length === 0 ? "No expenses recorded." : "No expenses match the selected filter."}
+            </p>
           ) : (
             <div tabIndex={0} role="region" aria-label="Expense entries table" className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                    <th className="py-2 pr-3">Date</th>
+                    {showDate ? <th className="py-2 pr-3">Date</th> : null}
                     <th className="py-2 pr-3">Category / Supplier</th>
-                    <th className="py-2 pr-3">Amount</th>
-                    <th className="py-2">Action</th>
+                    {showAmount ? <th className="py-2 pr-3">Amount</th> : null}
+                    {showAction ? <th className="py-2">Action</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((e) => {
+                  {filteredItems.map((e) => {
                     const isRev = e.reversesExpenseId !== null;
                     const alreadyReversed = reversedIds.has(e.id);
                     return (
                       <tr key={e.id} className="border-b border-[var(--color-border)]">
-                        <td className="py-2.5 pr-3 font-mono text-xs whitespace-nowrap">{e.expenseDate}</td>
-                        <td className="py-2.5 pr-3">
+                        {showDate ? (
+                          <td className={`${cellPad} pr-3 font-mono text-xs whitespace-nowrap`}>{e.expenseDate}</td>
+                        ) : null}
+                        <td className={`${cellPad} pr-3`}>
                           <p className="font-medium">{e.category} · {e.supplier}</p>
                           <p className="text-xs text-[var(--color-text-secondary)]">
                             {isRev ? `Reversal: ${e.reversalReason}` : e.reference ?? "No ref"}
                           </p>
                         </td>
-                        <td className="tabular-nums py-2.5 pr-3 font-semibold">
-                          {formatMoneyMinor(e.amountMinor, e.currency)}
-                        </td>
-                        <td className="py-2.5">
-                          {isRev ? (
-                            <StatusBadge tone="danger" label="Reversal" />
-                          ) : alreadyReversed ? (
-                            <StatusBadge tone="neutral" label="Reversed" />
-                          ) : (
-                            <Button type="button" variant="danger" onClick={() => setVoidTarget(e)}>
-                              Void
-                            </Button>
-                          )}
-                        </td>
+                        {showAmount ? (
+                          <td className={`tabular-nums ${cellPad} pr-3 font-semibold`}>
+                            {formatMoneyMinor(e.amountMinor, e.currency)}
+                          </td>
+                        ) : null}
+                        {showAction ? (
+                          <td className={cellPad}>
+                            {isRev ? (
+                              <StatusBadge tone="danger" label="Reversal" />
+                            ) : alreadyReversed ? (
+                              <StatusBadge tone="neutral" label="Reversed" />
+                            ) : (
+                              <Button type="button" variant="danger" onClick={() => setVoidTarget(e)}>
+                                Void
+                              </Button>
+                            )}
+                          </td>
+                        ) : null}
                       </tr>
                     );
                   })}
