@@ -111,10 +111,13 @@ export default function PortalPage() {
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Self-Service Portal (Demo)</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Member and Trainer read-only portals run in server mode.</p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Self-Service Portal" subtitle="Member and Trainer read-only portals" />
+        <Card>
+          <CardTitle>Self-Service Portal (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Member and Trainer read-only portals run in server mode.</p>
+        </Card>
+      </div>
     );
   }
 
@@ -125,8 +128,16 @@ export default function PortalPage() {
         subtitle={user?.role === "trainer" ? "Your assigned members, classes, and tasks" : "Your membership, bookings, and data rights"}
       />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       {user?.role !== "member" && user?.role !== "trainer" ? (
         <Card>
@@ -160,30 +171,38 @@ export default function PortalPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardTitle className="mb-2">Memberships</CardTitle>
-              <ul className="space-y-2 text-sm">
-                {memberData.memberships.map((ms) => (
-                  <li key={ms.id} className="flex justify-between border-b border-[var(--color-border)] pb-2">
-                    <span>
-                      {ms.startDate} to {ms.endDate}
-                    </span>
-                    <span className="font-semibold capitalize">{ms.status}</span>
-                  </li>
-                ))}
-              </ul>
+              {memberData.memberships.length === 0 ? (
+                <p className="text-sm text-[var(--color-text-secondary)]">No active or historical memberships found.</p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {memberData.memberships.map((ms) => (
+                    <li key={ms.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
+                      <span className="tabular-nums">
+                        {ms.startDate} to {ms.endDate}
+                      </span>
+                      <span className="shrink-0 font-semibold capitalize">{ms.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
 
             <Card>
               <CardTitle className="mb-2">Invoices</CardTitle>
-              <ul className="space-y-2 text-sm">
-                {memberData.invoices.map((inv) => (
-                  <li key={inv.id} className="flex justify-between border-b border-[var(--color-border)] pb-2">
-                    <span className="font-mono text-xs">{inv.number}</span>
-                    <span className="tabular-nums">
-                      {formatMoneyMinor(inv.totalMinor, inv.currency)} (Due: {formatMoneyMinor(inv.outstandingMinor, inv.currency)})
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {memberData.invoices.length === 0 ? (
+                <p className="text-sm text-[var(--color-text-secondary)]">No invoices on file.</p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {memberData.invoices.map((inv) => (
+                    <li key={inv.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
+                      <span className="font-mono text-xs">{inv.number}</span>
+                      <span className="tabular-nums shrink-0">
+                        {formatMoneyMinor(inv.totalMinor, inv.currency)} (Due: {formatMoneyMinor(inv.outstandingMinor, inv.currency)})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </Card>
           </div>
 
@@ -197,7 +216,7 @@ export default function PortalPage() {
                   {memberData.upcomingBookings.map((b) => (
                     <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
                       <div>
-                        <Link href={`/classes/${b.classId}`} className="font-medium text-[var(--color-accent)] hover:underline">
+                        <Link href={`/classes/${b.classId}`} className="font-medium text-[var(--color-accent-text)] hover:underline">
                           {b.className}
                         </Link>
                         <p className="text-xs text-[var(--color-text-secondary)]">
@@ -241,6 +260,36 @@ export default function PortalPage() {
             </Card>
 
             <Card>
+              <CardTitle className="mb-2">Recent Check-ins &amp; Notices</CardTitle>
+              {memberData.recentAttendance.length === 0 && memberData.announcements.length === 0 ? (
+                <p className="text-sm text-[var(--color-text-secondary)]">No recent check-ins or announcements.</p>
+              ) : (
+                <div className="space-y-3 text-xs">
+                  {memberData.announcements.length > 0 ? (
+                    <ul className="space-y-1.5">
+                      {memberData.announcements.slice(0, 3).map((a) => (
+                        <li key={a.id} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2">
+                          <p className="font-semibold text-[var(--color-text-primary)]">{a.title}</p>
+                          <p className="text-[var(--color-text-secondary)]">{a.body}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {memberData.recentAttendance.length > 0 ? (
+                    <ul className="divide-y divide-[var(--color-border)]">
+                      {memberData.recentAttendance.slice(0, 5).map((att) => (
+                        <li key={att.id} className="flex items-center justify-between py-1.5">
+                          <span className="tabular-nums font-mono">{att.gymDay}</span>
+                          <span className="text-[var(--color-text-secondary)]">{att.source}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              )}
+            </Card>
+
+            <Card className="lg:col-span-2">
               <CardTitle className="mb-2">Request Account Deletion</CardTitle>
               <form onSubmit={handleRequestDeletion} className="flex flex-wrap gap-2">
                 <label htmlFor="del-reason" className="sr-only">
@@ -273,15 +322,21 @@ export default function PortalPage() {
               ) : (
                 <ul className="space-y-2 text-sm">
                   {trainerData.assignedMembers.map((m) => (
-                    <li key={m.id} className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                      <Link href={`/members/${m.id}`} className="font-medium text-[var(--color-accent)] hover:underline">
+                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
+                      <Link href={`/members/${m.id}`} className="font-medium text-[var(--color-accent-text)] hover:underline">
                         {m.displayName} ({m.memberCode})
                       </Link>
-                      <div className="flex gap-2">
-                        <Link href="/workouts" className="text-xs underline">
+                      <div className="flex flex-wrap gap-2">
+                        <Link
+                          href="/workouts"
+                          className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
+                        >
                           Workouts
                         </Link>
-                        <Link href="/assessments" className="text-xs underline">
+                        <Link
+                          href="/assessments"
+                          className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
+                        >
                           Assessments
                         </Link>
                       </div>
@@ -293,48 +348,65 @@ export default function PortalPage() {
 
             <Card>
               <CardTitle className="mb-2">Upcoming Classes & Assigned Tasks</CardTitle>
-              <ul className="space-y-2 text-sm">
-                {trainerData.upcomingClasses.map((c) => (
-                  <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/classes/${c.id}`} className="text-[var(--color-accent)] hover:underline">
-                          {c.name}
-                        </Link>
-                        <StatusBadge
-                          tone={getDeliveryBadgeTone(c.deliveryMode)}
-                          label={getDeliveryLabel(c.deliveryMode)}
-                        />
+              {trainerData.upcomingClasses.length === 0 && trainerData.maintenanceTasks.length === 0 ? (
+                <p className="text-sm text-[var(--color-text-secondary)]">No upcoming classes or maintenance tasks assigned.</p>
+              ) : (
+                <ul className="space-y-2 text-sm">
+                  {trainerData.upcomingClasses.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link href={`/classes/${c.id}`} className="text-[var(--color-accent-text)] hover:underline">
+                            {c.name}
+                          </Link>
+                          <StatusBadge
+                            tone={getDeliveryBadgeTone(c.deliveryMode)}
+                            label={getDeliveryLabel(c.deliveryMode)}
+                          />
+                        </div>
+                        <p className="font-mono text-xs text-[var(--color-text-secondary)]">
+                          {c.startsAt.slice(0, 16).replace("T", " ")} UTC
+                          {c.location ? (
+                            <span className="ml-2 inline-flex items-center gap-1 font-sans">
+                              <MapPin className="h-3 w-3" aria-hidden="true" />
+                              {c.location}
+                            </span>
+                          ) : null}
+                        </p>
                       </div>
-                      <p className="font-mono text-xs text-[var(--color-text-secondary)]">
-                        {c.startsAt.slice(0, 16).replace("T", " ")} UTC
-                        {c.location ? (
-                          <span className="ml-2 inline-flex items-center gap-1 font-sans">
-                            <MapPin className="h-3 w-3" aria-hidden="true" />
-                            {c.location}
-                          </span>
-                        ) : null}
-                      </p>
-                    </div>
-                    {c.status === "scheduled" && c.meetingUrl ? (
-                      <Button asChild size="sm" variant="secondary">
-                        <a href={c.meetingUrl} target="_blank" rel="noopener noreferrer">
-                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{getJoinButtonLabel(c.deliveryMode)}</span>
-                        </a>
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-                {trainerData.maintenanceTasks.map((t) => (
-                  <li key={t.id} className="flex justify-between border-b border-[var(--color-border)] pb-2">
-                    <span>{t.description}</span>
-                    <span className="text-xs text-[#B45309]">Due {t.dueOn}</span>
+                      {c.status === "scheduled" && c.meetingUrl ? (
+                        <Button asChild size="sm" variant="secondary">
+                          <a href={c.meetingUrl} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{getJoinButtonLabel(c.deliveryMode)}</span>
+                          </a>
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                  {trainerData.maintenanceTasks.map((t) => (
+                    <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
+                      <span>{t.description}</span>
+                      <span className="shrink-0 text-xs font-medium text-[var(--color-warning-text)]">Due {t.dueOn}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+          {trainerData.announcements.length > 0 ? (
+            <Card>
+              <CardTitle className="mb-2">Branch Announcements</CardTitle>
+              <ul className="space-y-2 text-xs">
+                {trainerData.announcements.slice(0, 4).map((a) => (
+                  <li key={a.id} className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5">
+                    <p className="font-semibold text-[var(--color-text-primary)]">{a.title}</p>
+                    <p className="text-[var(--color-text-secondary)]">{a.body}</p>
                   </li>
                 ))}
               </ul>
             </Card>
-          </div>
+          ) : null}
         </div>
       ) : null}
     </div>

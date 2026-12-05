@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -30,18 +31,27 @@ export default function NewMemberPage() {
     setError(null);
 
     if (demo) {
+      if (!firstName.trim() || !lastName.trim()) {
+        setError("First and last name cannot be blank.");
+        return;
+      }
       const res = createMember({
-        firstName,
-        lastName,
-        phone: phone || null,
-        email: email || null,
-        notes: notes || null,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        phone: phone.trim() || null,
+        email: email.trim() || null,
+        notes: notes.trim() || null,
       });
       if (!res.ok || !res.data) {
         setError(res.error ?? "Failed to create member.");
         return;
       }
       router.push(`/members/${res.data.id}`);
+      return;
+    }
+
+    if (!firstName.trim() || !lastName.trim()) {
+      setError("First and last name cannot be blank.");
       return;
     }
 
@@ -165,7 +175,7 @@ export default function NewMemberPage() {
           ) : null}
 
           {error ? (
-            <p role="alert" className="rounded bg-[#FEF2F2] p-2.5 text-xs text-[#B91C1C]">
+            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
               {error}
             </p>
           ) : null}
@@ -187,7 +197,11 @@ export default function NewMemberPage() {
           <ul className="list-disc space-y-1.5 pl-4">
             <li>A unique branch member code is generated automatically on save.</li>
             <li>Phone numbers cannot repeat within a branch unless an Owner enters an override reason.</li>
-            <li>Need to assign a plan and open invoice right away? Use Enroll Member from the profile or command search.</li>
+            <li>Need to assign a plan and open invoice right away?{" "}
+              <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] hover:underline">
+                Use Enroll Member →
+              </Link>
+            </li>
           </ul>
         </Card>
       </div>

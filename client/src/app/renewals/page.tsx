@@ -10,6 +10,9 @@ import { useDemoStore } from "@/demo/demo-store";
 import { diffDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
+import { cn } from "@/lib/utils";
 
 interface RenewalCandidate {
   membershipId: string;
@@ -36,8 +39,11 @@ function getInitials(name: string): string {
 
 function ServerRenewalsView() {
   const { authenticated, apiFetch } = useSession();
+  const { getSectionView } = useCustomization();
+  const renView = getSectionView("renewals");
   const [items, setItems] = useState<RenewalCandidate[]>([]);
-  const [windowDays, setWindowDays] = useState(14);
+  const [manualWindowDays, setManualWindowDays] = useState<number | null>(null);
+  const windowDays = manualWindowDays ?? (Number(renView.defaultFilter) || 14);
   const [selectedMsId, setSelectedMsId] = useState<string | null>(null);
   const [outcome, setOutcome] = useState("contacted");
   const [note, setNote] = useState("");
@@ -117,18 +123,34 @@ function ServerRenewalsView() {
         title="Renewals"
         subtitle="A daily follow-up queue for expired and expiring memberships."
         actions={
-          <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
-            <span>Window</span>
-            <select
-              value={windowDays}
-              onChange={(e) => setWindowDays(Number(e.target.value))}
-              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
-            >
-              <option value={7}>+/- 7 days</option>
-              <option value={14}>+/- 14 days</option>
-              <option value={30}>+/- 30 days</option>
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewCustomizer
+              sectionKey="renewals"
+              title="Renewals"
+              columns={[
+                { id: "memberCode", label: "Member code" },
+                { id: "expiry", label: "Expiry date" },
+              ]}
+              filterOptions={[
+                { value: "7", label: "+/- 7 days window" },
+                { value: "14", label: "+/- 14 days window" },
+                { value: "30", label: "+/- 30 days window" },
+              ]}
+              onApplyFilter={(f) => setManualWindowDays(Number(f) || 14)}
+            />
+            <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
+              <span>Window</span>
+              <select
+                value={windowDays}
+                onChange={(e) => setManualWindowDays(Number(e.target.value))}
+                className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
+              >
+                <option value={7}>+/- 7 days</option>
+                <option value={14}>+/- 14 days</option>
+                <option value={30}>+/- 30 days</option>
+              </select>
+            </label>
+          </div>
         }
       />
 
@@ -154,17 +176,21 @@ function ServerRenewalsView() {
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="px-5 py-3 font-medium">Member</th>
-                  <th className="px-4 py-3 font-medium">Expiry</th>
+                  {!renView.hiddenColumns.includes("expiry") ? (
+                    <th className="px-4 py-3 font-medium">Expiry</th>
+                  ) : null}
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium">Last follow-up</th>
                   <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {items.map((r) => (
+                {items.slice(0, renView.pageSize).map((r) => {
+                  const cellPad = renView.density === "compact" ? "py-2" : "py-3.5";
+                  return (
                   <React.Fragment key={r.membershipId}>
                     <tr className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className="px-5 py-3.5">
+                      <td className={cn("px-5", cellPad)}>
                         <div className="flex items-center gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent-text)]">
                             {getInitials(r.memberName)}
@@ -173,17 +199,21 @@ function ServerRenewalsView() {
                             <Link href={`/members/${r.memberId}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
                               {r.memberName}
                             </Link>
-                            <p className="font-mono text-xs text-[var(--color-text-secondary)]">{r.memberCode}</p>
+                            {!renView.hiddenColumns.includes("memberCode") ? (
+                              <p className="font-mono text-xs text-[var(--color-text-secondary)]">{r.memberCode}</p>
+                            ) : null}
                           </div>
                         </div>
                       </td>
-                      <td className="tabular-nums px-4 py-3.5 text-xs text-[var(--color-text-primary)]">
-                        {r.endDate}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      {!renView.hiddenColumns.includes("expiry") ? (
+                        <td className={cn("tabular-nums px-4 text-xs text-[var(--color-text-primary)]", cellPad)}>
+                          {r.endDate}
+                        </td>
+                      ) : null}
+                      <td className={cn("px-4", cellPad)}>
                         <StatusBadge tone={r.status === "active" ? "active" : "warning"} label={r.status} />
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-[var(--color-text-secondary)]">
+                      <td className={cn("px-4 text-xs text-[var(--color-text-secondary)]", cellPad)}>
                         {r.openFollowUp ? (
                           <span className="capitalize text-[var(--color-text-primary)]">
                             {r.openFollowUp.outcome.replaceAll("_", " ")}
@@ -193,7 +223,7 @@ function ServerRenewalsView() {
                           "Not contacted"
                         )}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className={cn("px-5 text-right", cellPad)}>
                         <div className="inline-flex flex-wrap justify-end gap-2">
                           {r.openFollowUp ? (
                             <Button
@@ -207,7 +237,18 @@ function ServerRenewalsView() {
                           <Button
                             type="button"
                             variant="secondary"
-                            onClick={() => setSelectedMsId((prev) => (prev === r.membershipId ? null : r.membershipId))}
+                            onClick={() => {
+                              setSelectedMsId((prev) => {
+                                const next = prev === r.membershipId ? null : r.membershipId;
+                                if (next !== prev) {
+                                  setOutcome("contacted");
+                                  setNote("");
+                                  setFollowUpOn("");
+                                  setClosePreviousOpen(true);
+                                }
+                                return next;
+                              });
+                            }}
                           >
                             {selectedMsId === r.membershipId ? "Hide form" : "Log follow-up"}
                           </Button>
@@ -219,7 +260,10 @@ function ServerRenewalsView() {
                     </tr>
                     {selectedMsId === r.membershipId ? (
                       <tr>
-                        <td colSpan={5} className="bg-[var(--color-bg-subtle)]/60 px-5 py-4">
+                        <td
+                          colSpan={renView.hiddenColumns.includes("expiry") ? 4 : 5}
+                          className="bg-[var(--color-bg-subtle)]/60 px-5 py-4"
+                        >
                           <form onSubmit={(e) => void handleLogFollowUp(e, r.membershipId)} className="grid gap-3 sm:grid-cols-4">
                             <div>
                               <label htmlFor={`fu-outcome-${r.membershipId}`} className="mb-1 block text-xs font-medium">
@@ -262,7 +306,7 @@ function ServerRenewalsView() {
                               />
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-4">
-                              <label className="inline-flex items-center gap-2 text-xs">
+                              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs">
                                 <input
                                   type="checkbox"
                                   checked={closePreviousOpen}
@@ -278,7 +322,8 @@ function ServerRenewalsView() {
                       </tr>
                     ) : null}
                   </React.Fragment>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -290,6 +335,10 @@ function ServerRenewalsView() {
 
 function DemoRenewalsView() {
   const { state, renewMembership } = useDemoStore();
+  const { prefs } = useCustomization();
+  const renView = prefs.views.renewals;
+  const [manualWindowDays, setManualWindowDays] = useState<number | null>(null);
+  const windowDays = manualWindowDays ?? (Number(renView.defaultFilter) || 14);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const due = state.memberships.filter((ms) => {
@@ -297,14 +346,44 @@ function DemoRenewalsView() {
     if (ms.cancelEffectiveDate) return false;
     if (state.memberships.some((other) => other.previousMembershipId === ms.id)) return false;
     const delta = diffDaysIso(ms.endDate, state.todayGymDay);
-    return delta >= -14 && delta <= 14;
+    return delta >= -windowDays && delta <= windowDays;
   });
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Renewals"
-        subtitle="A daily follow-up queue for expired and expiring memberships (14-day renewal window)."
+        subtitle={`A daily follow-up queue for expired and expiring memberships (+/- ${windowDays}-day window).`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewCustomizer
+              sectionKey="renewals"
+              title="Renewals"
+              columns={[
+                { id: "memberCode", label: "Member code" },
+                { id: "expiry", label: "Expiry date" },
+              ]}
+              filterOptions={[
+                { value: "7", label: "+/- 7 days window" },
+                { value: "14", label: "+/- 14 days window" },
+                { value: "30", label: "+/- 30 days window" },
+              ]}
+              onApplyFilter={(f) => setManualWindowDays(Number(f) || 14)}
+            />
+            <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
+              <span>Window</span>
+              <select
+                value={windowDays}
+                onChange={(e) => setManualWindowDays(Number(e.target.value))}
+                className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
+              >
+                <option value={7}>+/- 7 days</option>
+                <option value={14}>+/- 14 days</option>
+                <option value={30}>+/- 30 days</option>
+              </select>
+            </label>
+          </div>
+        }
       />
 
       {feedback ? (
@@ -325,19 +404,22 @@ function DemoRenewalsView() {
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="px-5 py-3 font-medium">Member</th>
                   <th className="px-4 py-3 font-medium">Membership</th>
-                  <th className="px-4 py-3 font-medium">Expiry</th>
+                  {!renView.hiddenColumns.includes("expiry") ? (
+                    <th className="px-4 py-3 font-medium">Expiry</th>
+                  ) : null}
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-5 py-3 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {due.map((ms) => {
+                {due.slice(0, renView.pageSize).map((ms) => {
                   const member = state.members.find((m) => m.id === ms.memberId);
                   const name = member ? `${member.firstName} ${member.lastName}` : ms.memberId;
                   const plan = state.plans.find((p) => p.versions.some((v) => v.id === ms.planVersionId));
+                  const cellPad = renView.density === "compact" ? "py-2" : "py-3.5";
                   return (
                     <tr key={ms.id} className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className="px-5 py-3.5">
+                      <td className={cn("px-5", cellPad)}>
                         <div className="flex items-center gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent-text)]">
                             {getInitials(name)}
@@ -346,22 +428,26 @@ function DemoRenewalsView() {
                             <Link href={`/members/${ms.memberId}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
                               {name}
                             </Link>
-                            {member?.email ? (
+                            {!renView.hiddenColumns.includes("memberCode") && member?.memberCode ? (
+                              <p className="font-mono text-xs text-[var(--color-text-secondary)]">{member.memberCode}</p>
+                            ) : member?.email ? (
                               <p className="text-xs text-[var(--color-text-secondary)]">{member.email}</p>
                             ) : null}
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-xs font-medium text-[var(--color-text-primary)]">
+                      <td className={cn("px-4 text-xs font-medium text-[var(--color-text-primary)]", cellPad)}>
                         {plan?.name ?? "Plan"}
                       </td>
-                      <td className="tabular-nums px-4 py-3.5 text-xs text-[var(--color-text-primary)]">
-                        {ms.endDate}
-                      </td>
-                      <td className="px-4 py-3.5">
+                      {!renView.hiddenColumns.includes("expiry") ? (
+                        <td className={cn("tabular-nums px-4 text-xs text-[var(--color-text-primary)]", cellPad)}>
+                          {ms.endDate}
+                        </td>
+                      ) : null}
+                      <td className={cn("px-4", cellPad)}>
                         <StatusBadge tone={ms.status === "active" ? "active" : "warning"} label={ms.status} />
                       </td>
-                      <td className="px-5 py-3.5 text-right">
+                      <td className={cn("px-5 text-right", cellPad)}>
                         <Button
                           type="button"
                           onClick={() => {

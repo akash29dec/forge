@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Forge.Api.Infrastructure;
 using Forge.Application.Abstractions;
 using Forge.Application.Problems;
@@ -20,7 +21,10 @@ public sealed record UpdateSettingsRequest(
     string? Currency,
     string? DefaultCountryCode,
     short? FinancialYearStartMonth,
-    string? PoliciesJson);
+    string? PoliciesJson,
+    string? PreferencesJson = null);
+
+public sealed record UpdatePreferencesRequest(string PreferencesJson);
 
 public sealed record CreateBranchRequest(
     string Name,
@@ -229,6 +233,8 @@ public static class SettingsAndUsersEndpoints
 
             var templatePolicy = await db.Settings.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.BranchId == templateBranch.Id && s.Key == "policies", ct);
+            var templatePrefs = await db.Settings.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.BranchId == templateBranch.Id && s.Key == "workspace_preferences", ct);
 
             db.Branches.Add(branch);
             db.Settings.Add(new Setting
@@ -240,6 +246,18 @@ public static class SettingsAndUsersEndpoints
                 UpdatedBy = session.UserId!,
                 UpdatedAt = now,
             });
+            if (templatePrefs is not null)
+            {
+                db.Settings.Add(new Setting
+                {
+                    BranchId = branch.Id,
+                    Key = "workspace_preferences",
+                    ValueJson = templatePrefs.ValueJson,
+                    Version = 1,
+                    UpdatedBy = session.UserId!,
+                    UpdatedAt = now,
+                });
+            }
 
             var ownerIds = await db.Users.AsNoTracking()
                 .Where(u => u.Role == RoleNames.Owner && u.Status == "active")
@@ -294,6 +312,7 @@ public static class SettingsAndUsersEndpoints
         {
             var branch = await db.Branches.FirstAsync(b => b.Id == session.BranchId, ct);
             var policies = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "policies", ct);
+            var preferences = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "workspace_preferences", ct);
             ApiHelpers.SetETag(httpContext.Response, branch.Version);
 
             return Results.Ok(new
@@ -309,6 +328,7 @@ public static class SettingsAndUsersEndpoints
                     branch.Version,
                 },
                 policiesJson = policies?.ValueJson ?? "{}",
+                preferencesJson = preferences?.ValueJson ?? "{}",
                 integrations = new[]
                 {
                     new { name = "Payment provider", status = "Not connected", missing = "Provider credentials and webhook secret (M5)" },
@@ -361,6 +381,7 @@ public static class SettingsAndUsersEndpoints
 
             if (!string.IsNullOrWhiteSpace(req.PoliciesJson))
             {
+                ValidateJsonObjectOrThrow(req.PoliciesJson, "policiesJson");
                 var setting = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branch.Id && s.Key == "policies", ct);
                 if (setting is not null)
                 {
@@ -369,7 +390,26 @@ public static class SettingsAndUsersEndpoints
                     setting.UpdatedBy = session.UserId!;
                     setting.UpdatedAt = clock.UtcNow;
                 }
+                else
+                {
+                    db.Settings.Add(new Setting
+                    {
+                        BranchId = branch.Id,
+                        Key = "policies",
+                        ValueJson = req.PoliciesJson,
+                        Version = 1,
+                        UpdatedBy = session.UserId!,
+                        UpdatedAt = clock.UtcNow,
+                    });
+                }
                 changedFields.Add("policies");
+            }
+
+            if (!string.IsNullOrWhiteSpace(req.PreferencesJson))
+            {
+                ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+                await UpsertBranchSettingAsync(db, branch.Id, "workspace_preferences", req.PreferencesJson, session.UserId!, clock.UtcNow, ct);
+                changedFields.Add("workspace_preferences");
             }
 
             AuditService.AddAuditEvent(
@@ -391,6 +431,55 @@ public static class SettingsAndUsersEndpoints
         })
         .RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
         .WithName("UpdateSettings");
+
+        endpoints.MapGet("/api/v1/preferences", async (
+            ForgeDbContext db,
+            ICurrentSessionContext session,
+            CancellationToken ct) =>
+        {
+            var branchId = session.BranchId!;
+            var pref = await db.Settings.AsNoTracking()
+                .FirstOrDefaultAsync(s => s.BranchId == branchId && s.Key == "workspace_preferences", ct);
+            return Results.Ok(new
+            {
+                branchId,
+                preferencesJson = pref?.ValueJson ?? "{}",
+            });
+        })
+        .RequireAuthorization(AuthorizationPolicyNames.Authenticated)
+        .WithName("GetWorkspacePreferences");
+
+        endpoints.MapPut("/api/v1/preferences", async (
+            UpdatePreferencesRequest req,
+            ForgeDbContext db,
+            IAppClock clock,
+            ICurrentSessionContext session,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            ValidateJsonObjectOrThrow(req.PreferencesJson, "preferencesJson");
+            var branchId = session.BranchId!;
+            var now = clock.UtcNow;
+
+            await UpsertBranchSettingAsync(db, branchId, "workspace_preferences", req.PreferencesJson, session.UserId!, now, ct);
+
+            AuditService.AddAuditEvent(
+                db,
+                now,
+                session.UserId,
+                session.Role!,
+                "preferences.updated",
+                "branch",
+                branchId,
+                branchId,
+                httpContext.TraceIdentifier,
+                httpContext.Connection.RemoteIpAddress?.ToString());
+
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(new { branchId, preferencesJson = req.PreferencesJson });
+        })
+        .RequireAuthorization(AuthorizationPolicyNames.OwnerOnly)
+        .WithName("UpdateWorkspacePreferences");
 
         endpoints.MapGet("/api/v1/users", async (
             ForgeDbContext db,
@@ -971,5 +1060,56 @@ public static class SettingsAndUsersEndpoints
         .WithName("ListAuditEvents");
 
         return endpoints;
+    }
+
+    private static void ValidateJsonObjectOrThrow(string json, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(json) || json.Length > 32_768)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be non-empty JSON under 32 KB.", 422);
+        }
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be a JSON object.", 422);
+            }
+        }
+        catch (JsonException)
+        {
+            throw new DomainException(ProblemTypes.ValidationError, $"{fieldName} must be valid JSON.", 422);
+        }
+    }
+
+    private static async Task UpsertBranchSettingAsync(
+        ForgeDbContext db,
+        string branchId,
+        string key,
+        string valueJson,
+        string userId,
+        Instant now,
+        CancellationToken ct)
+    {
+        var setting = await db.Settings.FirstOrDefaultAsync(s => s.BranchId == branchId && s.Key == key, ct);
+        if (setting is not null)
+        {
+            setting.ValueJson = valueJson;
+            setting.Version += 1;
+            setting.UpdatedBy = userId;
+            setting.UpdatedAt = now;
+        }
+        else
+        {
+            db.Settings.Add(new Setting
+            {
+                BranchId = branchId,
+                Key = key,
+                ValueJson = valueJson,
+                Version = 1,
+                UpdatedBy = userId,
+                UpdatedAt = now,
+            });
+        }
     }
 }

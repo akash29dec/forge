@@ -24,6 +24,8 @@ export default function SetupPage() {
   const [ownerName, setOwnerName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,11 +33,13 @@ export default function SetupPage() {
     if (demo) return;
     let active = true;
     void fetch("/api/v1/setup/status", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("Status check failed"))))
       .then((json: { initialized?: boolean } | null) => {
         if (active && json) setInitialized(Boolean(json.initialized));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setStatusError("Unable to check server setup status. Verify Forge.Api is running.");
+      });
     return () => {
       active = false;
     };
@@ -74,23 +78,41 @@ export default function SetupPage() {
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>First-run setup</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Initial setup only applies in server mode (`NEXT_PUBLIC_FORGE_MODE=server`).
-        </p>
-      </Card>
+      <div className="mx-auto w-full max-w-xl">
+        <Card className="space-y-3">
+          <CardTitle>First-run setup</CardTitle>
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            Initial setup only applies when running against a live Forge API in Server Mode.
+          </p>
+          <Button asChild allowOffline>
+            <Link href="/overview">Return to Demo Overview</Link>
+          </Button>
+        </Card>
+      </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="mx-auto w-full max-w-xl space-y-6">
       <PageHeader
         title="Initial Forge Setup"
         subtitle="Configure your gym branch, local timezone, currency, and primary Owner account"
       />
 
-      {initialized ? (
+      {statusError ? (
+        <Card className="space-y-3">
+          <p role="alert" className="text-sm font-medium text-[var(--color-danger-text)]">
+            {statusError}
+          </p>
+          <Button asChild variant="secondary" allowOffline>
+            <Link href="/login">Back to Sign in</Link>
+          </Button>
+        </Card>
+      ) : initialized === null ? (
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">Checking deployment initialization status...</p>
+        </Card>
+      ) : initialized ? (
         <Card className="space-y-3">
           <CardTitle>Forge is already initialized</CardTitle>
           <p className="text-sm text-[var(--color-text-secondary)]">
@@ -151,9 +173,10 @@ export default function SetupPage() {
                 <input
                   id="branch-currency"
                   required
+                  maxLength={3}
                   value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  onChange={(e) => setCurrency(e.target.value.toUpperCase())}
+                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 font-mono text-sm uppercase"
                 />
               </div>
               <div>
@@ -172,16 +195,21 @@ export default function SetupPage() {
                 <label htmlFor="branch-fy" className="mb-1 block text-sm font-medium">
                   FY start month
                 </label>
-                <input
+                <select
                   id="branch-fy"
-                  type="number"
-                  min={1}
-                  max={12}
-                  required
                   value={fyStartMonth}
                   onChange={(e) => setFyStartMonth(Number(e.target.value))}
                   className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                />
+                >
+                  {[
+                    "January", "February", "March", "April", "May", "June",
+                    "July", "August", "September", "October", "November", "December",
+                  ].map((m, idx) => (
+                    <option key={m} value={idx + 1}>
+                      {idx + 1} — {m}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -217,19 +245,28 @@ export default function SetupPage() {
               <label htmlFor="owner-password" className="mb-1 block text-sm font-medium">
                 Owner password (minimum 12 characters, required)
               </label>
-              <input
-                id="owner-password"
-                type="password"
-                minLength={12}
-                required
-                value={ownerPassword}
-                onChange={(e) => setOwnerPassword(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
+              <div className="relative">
+                <input
+                  id="owner-password"
+                  type={showPassword ? "text" : "password"}
+                  minLength={12}
+                  required
+                  value={ownerPassword}
+                  onChange={(e) => setOwnerPassword(e.target.value)}
+                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] py-2 pr-16 pl-3 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute top-1/2 right-1.5 inline-flex h-8 -translate-y-1/2 items-center rounded px-2 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
+              </div>
             </div>
 
             {error ? (
-              <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-xs font-medium text-[#B91C1C]">
+              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
                 {error}
               </p>
             ) : null}
@@ -237,6 +274,13 @@ export default function SetupPage() {
             <Button type="submit" disabled={submitting} className="w-full">
               {submitting ? "Initializing branch..." : "Initialize Forge"}
             </Button>
+
+            <p className="text-center text-xs text-[var(--color-text-secondary)]">
+              Already configured?{" "}
+              <Link href="/login" className="font-semibold text-[var(--color-accent-text)] hover:underline">
+                Go to Sign in
+              </Link>
+            </p>
           </form>
         </Card>
       )}

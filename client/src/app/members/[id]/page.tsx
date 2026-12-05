@@ -120,7 +120,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       <div className="space-y-4">
         <PageHeader title="Member not found" backHref="/members" backLabel="Members" />
         <Card>
-          <p role="alert" className="text-sm text-[#B91C1C]">
+          <p role="alert" className="text-sm text-[var(--color-danger-text)]">
             {loadError}
           </p>
         </Card>
@@ -129,7 +129,14 @@ function ServerMemberDetailView({ id }: { id: string }) {
   }
 
   if (!profile) {
-    return <p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>;
+    return (
+      <div className="space-y-4">
+        <PageHeader title="Member profile" backHref="/members" backLabel="Members" />
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>
+        </Card>
+      </div>
+    );
   }
 
   const currentMs =
@@ -176,7 +183,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded-md border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
@@ -256,7 +263,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     required
                     value={freezeStart}
                     onChange={(e) => setFreezeStart(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
                   />
                 </div>
                 <div>
@@ -267,9 +274,10 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     id="frz-resume"
                     type="date"
                     required
+                    min={freezeStart}
                     value={freezeResume}
                     onChange={(e) => setFreezeResume(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
                   />
                 </div>
               </div>
@@ -282,10 +290,15 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   required
                   value={freezeReason}
                   onChange={(e) => setFreezeReason(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                  className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
                 />
               </div>
-              <Button type="submit">Confirm freeze</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit">Confirm freeze</Button>
+                <Button type="button" variant="secondary" onClick={() => setFreezeOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
             </form>
           ) : null}
 
@@ -297,8 +310,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   aria-label="Renewal plan"
                   value={renewPlanVersionId}
                   onChange={(e) => setRenewPlanVersionId(e.target.value)}
-                  className="min-h-11 rounded border border-[var(--color-border)] bg-white px-3 text-sm"
+                  className="min-h-11 min-w-0 max-w-full flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
                 >
+                  {plans.filter((p) => p.active && p.versions.length > 0).length === 0 ? (
+                    <option value="">No active plans</option>
+                  ) : null}
                   {plans
                     .filter((p) => p.active && p.versions.length > 0)
                     .map((p) => {
@@ -313,6 +329,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 </select>
                 <Button
                   type="button"
+                  disabled={!renewPlanVersionId}
                   onClick={() =>
                     void runAction(async () => {
                       const { data } = await apiFetch<{ invoice: { number: string } }>(
@@ -355,9 +372,9 @@ function ServerMemberDetailView({ id }: { id: string }) {
                       return "Member PII anonymized while preserving financial/attendance ledger links.";
                     });
                   }}
-                  className="mt-3 space-y-3 rounded-md border border-[#B91C1C]/40 bg-[#FEF2F2] p-4 text-xs"
+                  className="mt-3 space-y-3 rounded-md border border-[var(--color-danger)]/40 bg-[var(--color-danger-bg)] p-4 text-xs"
                 >
-                  <p className="font-semibold text-[#B91C1C]">
+                  <p className="font-semibold text-[var(--color-danger-text)]">
                     Irreversible action: clears PII and blocks future enrollment, check-ins, and bookings.
                   </p>
                   <input
@@ -366,7 +383,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     placeholder="Approved deletion request reason..."
                     value={anonymizeReason}
                     onChange={(e) => setAnonymizeReason(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-sm text-[var(--color-text-primary)]"
                   />
                   <input
                     aria-label="Anonymize confirmation"
@@ -374,11 +391,16 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     placeholder={`Type ANONYMIZE ${profile.memberCode}`}
                     value={anonymizeInput}
                     onChange={(e) => setAnonymizeInput(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm font-mono"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-sm font-mono text-[var(--color-text-primary)]"
                   />
-                  <Button type="submit" variant="danger">
-                    Confirm anonymization
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit" variant="danger">
+                      Confirm anonymization
+                    </Button>
+                    <Button type="button" variant="secondary" onClick={() => setAnonymizeOpen(false)}>
+                      Cancel
+                    </Button>
+                  </div>
                 </form>
               ) : null}
             </div>
@@ -391,13 +413,13 @@ function ServerMemberDetailView({ id }: { id: string }) {
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-[var(--color-text-secondary)]">Outstanding</dt>
-                <dd className="tabular-nums font-semibold text-[#B91C1C]">
+                <dd className="tabular-nums font-semibold text-[var(--color-danger-text)]">
                   {formatMoneyMinor(profile.outstandingMinor, profile.currency)}
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--color-text-secondary)]">Unallocated credit</dt>
-                <dd className="tabular-nums font-semibold text-[#15803D]">
+                <dd className="tabular-nums font-semibold text-[var(--color-success-text)]">
                   {formatMoneyMinor(profile.unallocatedMinor, profile.currency)}
                 </dd>
               </div>
@@ -409,12 +431,12 @@ function ServerMemberDetailView({ id }: { id: string }) {
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <select
                 aria-label="Assign trainer"
                 value={selectedTrainerId}
                 onChange={(e) => setSelectedTrainerId(e.target.value)}
-                className="min-h-11 flex-1 rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
               >
                 <option value="">Select trainer...</option>
                 {trainers
@@ -428,6 +450,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
               <Button
                 type="button"
                 variant="secondary"
+                disabled={!selectedTrainerId}
                 onClick={() => {
                   if (!selectedTrainerId) return;
                   void runAction(async () => {
@@ -594,7 +617,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
       />
 
       {feedback ? (
-        <p role="status" className="rounded-md border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
@@ -656,7 +679,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     required
                     value={freezeStart}
                     onChange={(e) => setFreezeStart(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-sm text-[var(--color-text-primary)]"
                   />
                 </div>
                 <div>
@@ -667,9 +690,10 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     id="frz-resume"
                     type="date"
                     required
+                    min={freezeStart}
                     value={freezeResume}
                     onChange={(e) => setFreezeResume(e.target.value)}
-                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                    className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-sm text-[var(--color-text-primary)]"
                   />
                 </div>
               </div>
@@ -682,10 +706,15 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   required
                   value={freezeReason}
                   onChange={(e) => setFreezeReason(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                  className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-sm text-[var(--color-text-primary)]"
                 />
               </div>
-              <Button type="submit">Confirm freeze</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit">Confirm freeze</Button>
+                <Button type="button" variant="secondary" onClick={() => setFreezeOpen(false)}>
+                  Cancel
+                </Button>
+              </div>
             </form>
           ) : null}
 
@@ -697,8 +726,11 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   aria-label="Renewal plan"
                   value={renewPlanVersionId}
                   onChange={(e) => setRenewPlanVersionId(e.target.value)}
-                  className="min-h-11 rounded border border-[var(--color-border)] bg-white px-3 text-sm"
+                  className="min-h-11 min-w-0 max-w-full flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
                 >
+                  {state.plans.filter((p) => p.active).length === 0 ? (
+                    <option value="">No active plans</option>
+                  ) : null}
                   {state.plans
                     .filter((p) => p.active)
                     .map((p) => {
@@ -712,6 +744,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 </select>
                 <Button
                   type="button"
+                  disabled={!renewPlanVersionId}
                   onClick={() => {
                     const res = renewMembership({
                       membershipId: currentMs.id,
@@ -737,13 +770,13 @@ function DemoMemberDetailView({ id }: { id: string }) {
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-[var(--color-text-secondary)]">Outstanding</dt>
-                <dd className="tabular-nums font-semibold text-[#B91C1C]">
+                <dd className="tabular-nums font-semibold text-[var(--color-danger-text)]">
                   {formatMoneyMinor(outstanding, state.branch.currency)}
                 </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--color-text-secondary)]">Unallocated credit</dt>
-                <dd className="tabular-nums font-semibold text-[#15803D]">
+                <dd className="tabular-nums font-semibold text-[var(--color-success-text)]">
                   {formatMoneyMinor(unallocated, state.branch.currency)}
                 </dd>
               </div>
@@ -755,12 +788,12 @@ function DemoMemberDetailView({ id }: { id: string }) {
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <select
                 aria-label="Assign trainer"
                 value={selectedTrainerId}
                 onChange={(e) => setSelectedTrainerId(e.target.value)}
-                className="min-h-11 flex-1 rounded border border-[var(--color-border)] bg-white px-2 text-sm"
+                className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
               >
                 <option value="">Select trainer...</option>
                 {state.trainers
@@ -774,6 +807,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
               <Button
                 type="button"
                 variant="secondary"
+                disabled={!selectedTrainerId}
                 onClick={() => {
                   if (!selectedTrainerId) return;
                   const res = assignTrainer(member.id, selectedTrainerId);

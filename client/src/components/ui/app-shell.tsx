@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
-  ArrowLeft,
   BarChart3,
   Bell,
   Building2,
@@ -25,12 +24,14 @@ import {
   Monitor,
   Moon,
   Package,
+  Pin,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Settings,
   Shield,
+  SlidersHorizontal,
   Sun,
   TrendingUp,
   User,
@@ -44,6 +45,7 @@ import { useSession } from "@/lib/auth/session-context";
 import { useDemoStore } from "@/demo/demo-store";
 import { useServiceWorkerUpdate } from "@/lib/pwa/register-sw";
 import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
+import { createDefaultPreferences, useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/demo/types";
 
@@ -169,23 +171,83 @@ function NavLinks({
   demo: boolean;
   onNavigate?: () => void;
 }) {
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({
-    "Training & Floor": true,
-    Administration: true,
-  });
+  const { prefs, updatePrefs } = useCustomization();
+  const collapsedGroups = prefs.nav.collapsedGroups;
 
   const toggleGroup = (groupName: string) => {
-    setCollapsedGroups((prev) => ({ ...prev, [groupName]: !prev[groupName] }));
+    updatePrefs((prev) => ({
+      ...prev,
+      nav: {
+        ...prev.nav,
+        collapsedGroups: {
+          ...prev.nav.collapsedGroups,
+          [groupName]: !prev.nav.collapsedGroups[groupName],
+        },
+      },
+    }));
   };
+
+  const allAllowedItems = STAFF_NAV_GROUPS.flatMap((section) =>
+    demo
+      ? section.items.filter(
+          (i) => !["/portal", "/members/import", "/retention", "/admin/reconciliation"].includes(i.href),
+        )
+      : section.items.filter((i) => !i.roles || (role ? i.roles.includes(role) : false)),
+  );
+  const pinnedItems = prefs.nav.pinnedHrefs
+    .map((href) => allAllowedItems.find((i) => i.href === href))
+    .filter((i): i is NavItem => Boolean(i))
+    .filter((i) => !prefs.nav.hiddenHrefs.includes(i.href));
+  const pinnedHrefSet = new Set(pinnedItems.map((i) => i.href));
 
   return (
     <nav aria-label="Primary navigation" className="space-y-4">
+      {pinnedItems.length > 0 ? (
+        <div>
+          <p className="mb-1 px-2.5 py-1 text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
+            Pinned
+          </p>
+          <ul className="space-y-0.5">
+            {pinnedItems.map((item) => {
+              const Icon = item.icon;
+              const active = isItemActive(pathname, item.href);
+              return (
+                <li key={`pin-${item.href}`}>
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={cn(
+                      "relative flex min-h-11 items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-1.5 text-sm font-medium transition-colors lg:min-h-9",
+                      active
+                        ? "border-[var(--color-accent)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
+                        : "border-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]/60 hover:text-[var(--color-text-primary)]",
+                    )}
+                  >
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0",
+                        active ? "text-[var(--color-accent-text)]" : "text-[var(--color-text-secondary)]",
+                      )}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
       {STAFF_NAV_GROUPS.map((section) => {
-        const visibleItems = demo
+        const roleAllowed = demo
           ? section.items.filter(
               (i) => !["/portal", "/members/import", "/retention", "/admin/reconciliation"].includes(i.href),
             )
           : section.items.filter((i) => !i.roles || (role ? i.roles.includes(role) : false));
+
+        const visibleItems = roleAllowed.filter(
+          (i) => !pinnedHrefSet.has(i.href) && (!prefs.nav.hiddenHrefs.includes(i.href) || isItemActive(pathname, i.href)),
+        );
 
         if (visibleItems.length === 0) return null;
 
@@ -264,11 +326,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [isStandalone, setIsStandalone] = useState(false);
   const [serverBranchName, setServerBranchName] = useState<string | null>(null);
   const [serverActiveMembers, setServerActiveMembers] = useState<number | null>(null);
-  const [serverAttentionCount, setServerAttentionCount] = useState<number>(0);
+  const [serverAlerts, setServerAlerts] = useState({ billing: false, maintenance: false, leads: false });
   const [newBranchOpen, setNewBranchOpen] = useState(false);
   const [newBranchName, setNewBranchName] = useState("");
   const [branchSubmitting, setBranchSubmitting] = useState(false);
   const [branchError, setBranchError] = useState<string | null>(null);
+  const [navCustomizeOpen, setNavCustomizeOpen] = useState(false);
 
   const headerMenusRef = useRef<HTMLDivElement>(null);
 
@@ -288,6 +351,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const demoStore = useDemoStore();
   const { hasUpdate, applyUpdate } = useServiceWorkerUpdate();
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
+  const { prefs, branchDefaults, updatePrefs } = useCustomization();
   const demo = isDemoMode();
 
   const isPublicPath = PUBLIC_PATHS.has(pathname);
@@ -317,11 +381,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setServerBranchName(data.branchName);
         setServerActiveMembers(data.activeMembers);
-        const alerts =
-          (data.outstandingMinor > 0 ? 1 : 0) +
-          (data.overdueMaintenanceCount ? 1 : 0) +
-          (data.followUpsDueTodayCount ? 1 : 0);
-        setServerAttentionCount(alerts);
+        setServerAlerts({
+          billing: data.outstandingMinor > 0,
+          maintenance: Boolean(data.overdueMaintenanceCount),
+          leads: Boolean(data.followUpsDueTodayCount),
+        });
       })
       .catch(() => {});
     return () => {
@@ -399,7 +463,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isStaff = demo || role === "owner" || role === "manager" || role === "reception";
   const isOwnerOrManager = demo || role === "owner" || role === "manager";
   const homeHref = !demo && (role === "trainer" || role === "member") ? "/portal" : "/overview";
-  const showBackControl = pathname !== "/overview" && pathname !== "/portal";
+  const resolvedTagline = prefs.brandTagline.trim() || "BUSINESS, IN MOTION";
 
   const roleDestinations = useMemo(() => {
     return COMMAND_DESTINATIONS.filter((item) => {
@@ -426,10 +490,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setSearchOpen(false);
     setQuickQuery("");
     if (!q) return;
-    if (quickRoutes.length === 1) {
-      router.push(quickRoutes[0]!.href);
-      return;
-    }
     if (isStaff || role === "trainer") {
       router.push(`/members?q=${encodeURIComponent(q)}`);
       return;
@@ -453,6 +513,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const workspaceName = demo ? demoStore.state.branch.name : sessionBranchName ?? serverBranchName ?? "Forge Flagship";
   const activeMembersCount = demo ? demoActiveMembers : serverActiveMembers;
+  const serverAttentionCount =
+    (serverAlerts.billing ? 1 : 0) + (serverAlerts.maintenance ? 1 : 0) + (serverAlerts.leads ? 1 : 0);
   const attentionCount = demo ? demoAttentionCount : serverAttentionCount;
   const accountName = demo ? "Owner" : user?.displayName ?? "Guest";
   const accountSub = demo ? `Demo · ${demoStore.state.activeRole}` : user?.role ?? "Signed out";
@@ -526,7 +588,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
+    <div className="flex min-h-screen flex-col bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
       {!online ? (
         <div
           role="alert"
@@ -553,9 +615,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
 
-      <div className="flex min-h-screen">
+      <div className="flex min-h-0 w-full min-w-0 flex-1">
         {/* Receded Desktop Left Sidebar */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] px-3 py-4 lg:sticky lg:top-0 lg:flex lg:h-screen xl:w-[260px]">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] px-3 py-4 lg:sticky lg:top-0 lg:flex lg:max-h-screen xl:w-[260px]">
           <div className="px-2.5 pb-3">
             <Link
               href={homeHref}
@@ -565,16 +627,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 forge<span className="text-[var(--color-accent-text)]">.</span>
               </span>
             </Link>
-            <p className="mt-0.5 text-xs font-semibold tracking-[0.12em] text-[var(--color-text-secondary)] uppercase">
-              BUSINESS, IN MOTION
+            <p className="mt-0.5 truncate text-xs font-semibold tracking-[0.12em] text-[var(--color-text-secondary)] uppercase">
+              {resolvedTagline}
             </p>
           </div>
 
-          <div className="mt-2 flex-1 overflow-y-auto pr-1">
+          <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
             <NavLinks pathname={pathname} role={user?.role ?? null} demo={demo} />
           </div>
 
-          <div className="mt-3 border-t border-[var(--color-border)] px-2.5 pt-3 pb-10">
+          <div className="mt-3 space-y-2 border-t border-[var(--color-border)] px-2.5 pt-3 pb-4">
+            {isStaff ? (
+              <button
+                type="button"
+                onClick={() => setNavCustomizeOpen(true)}
+                className="flex w-full items-center justify-between rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                  <span>Customize menu</span>
+                </span>
+                <span className="text-[10px] text-[var(--color-text-secondary)]">
+                  {prefs.nav.pinnedHrefs.length > 0 ? `${prefs.nav.pinnedHrefs.length} pinned` : "Edit"}
+                </span>
+              </button>
+            ) : null}
             <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
               <span className="inline-flex items-center gap-1.5">
                 <span
@@ -598,19 +675,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ref={headerMenusRef}
             className="sticky top-0 z-20 hidden min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)]/95 px-5 py-1.5 backdrop-blur lg:flex"
           >
-            {/* LEFT: Back Button + Workspace Selector */}
+            {/* LEFT: Workspace Selector */}
             <div className="relative flex shrink-0 items-center gap-2">
-              {showBackControl ? (
-                <button
-                  type="button"
-                  aria-label="Go back"
-                  onClick={() => router.back()}
-                  className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Back</span>
-                </button>
-              ) : null}
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -651,7 +717,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {workspaceOpen ? (
                 <div
                   role="menu"
-                  className="absolute top-full left-0 mt-2 w-80 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
+                  className="absolute top-full left-0 mt-2 max-h-[calc(100vh-5rem)] w-80 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between px-2 py-1.5">
                     <div>
@@ -848,7 +914,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
 
                 {notifOpen ? (
-                  <div className="absolute right-0 mt-2 w-72 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 shadow-2xl">
+                  <div className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 shadow-2xl">
                     <div className="mb-2 flex items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--color-text-primary)]">Notifications</p>
                       <span className="text-[11px] text-[var(--color-text-secondary)]">
@@ -859,20 +925,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {isStaff ? (
                         attentionCount > 0 ? (
                           <>
-                            <Link
-                              href="/billing"
-                              onClick={() => setNotifOpen(false)}
-                              className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
-                            >
-                              Review open invoices &amp; dues →
-                            </Link>
-                            <Link
-                              href="/renewals"
-                              onClick={() => setNotifOpen(false)}
-                              className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
-                            >
-                              Check upcoming membership renewals →
-                            </Link>
+                            {demo || serverAlerts.billing ? (
+                              <>
+                                <Link
+                                  href="/billing"
+                                  onClick={() => setNotifOpen(false)}
+                                  className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
+                                >
+                                  Review open invoices &amp; dues →
+                                </Link>
+                                <Link
+                                  href="/renewals"
+                                  onClick={() => setNotifOpen(false)}
+                                  className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
+                                >
+                                  Check upcoming membership renewals →
+                                </Link>
+                              </>
+                            ) : null}
+                            {!demo && serverAlerts.leads ? (
+                              <Link
+                                href="/leads?followUpDue=true"
+                                onClick={() => setNotifOpen(false)}
+                                className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
+                              >
+                                Review lead follow-ups due today →
+                              </Link>
+                            ) : null}
+                            {!demo && serverAlerts.maintenance ? (
+                              <Link
+                                href="/assets"
+                                onClick={() => setNotifOpen(false)}
+                                className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
+                              >
+                                Resolve overdue equipment maintenance →
+                              </Link>
+                            ) : null}
                           </>
                         ) : (
                           <p className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 text-[var(--color-text-secondary)]">
@@ -895,7 +983,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {isStaff ? (
                 <Link
-                  href="/enroll"
+                  href={prefs.primaryAddRoute}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3.5 text-sm font-semibold text-[var(--color-accent-ink)] transition-colors hover:bg-[var(--color-accent-hover)]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -925,7 +1013,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {avatarOpen ? (
                   <div
                     role="menu"
-                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-2xl"
+                    className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-60 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2 shadow-2xl"
                   >
                     <div className="px-2.5 py-2">
                       <p className="truncate text-xs font-semibold text-[var(--color-text-primary)]">{accountName}</p>
@@ -1052,20 +1140,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Mobile Sticky Top Header */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)] px-4 lg:hidden">
-            <div className="flex items-center gap-2">
-              {pathname !== "/overview" && pathname !== "/portal" ? (
-                <button
-                  type="button"
-                  aria-label="Go back"
-                  onClick={() => router.back()}
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
-                >
-                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : null}
+            <div className="flex min-w-0 items-center gap-2">
               <Link href={homeHref} className="font-display text-lg font-extrabold tracking-tight text-[var(--color-text-primary)]">
                 forge<span className="text-[var(--color-accent-text)]">.</span>
               </Link>
+              <span className="truncate text-xs font-medium text-[var(--color-text-secondary)]">· {workspaceName}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1100,10 +1179,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     aria-label="Navigation menu"
                     className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] p-4 shadow-xl"
                   >
-                    <div className="mb-4 flex items-center justify-between">
-                      <Dialog.Title className="font-display text-lg font-extrabold tracking-tight">
-                        forge<span className="text-[var(--color-accent-text)]">.</span>
-                      </Dialog.Title>
+                    <div className="mb-3 flex items-start justify-between">
+                      <div>
+                        <Dialog.Title className="font-display text-lg font-extrabold tracking-tight">
+                          forge<span className="text-[var(--color-accent-text)]">.</span>
+                        </Dialog.Title>
+                        <p className="mt-0.5 text-[10px] font-semibold tracking-[0.14em] text-[var(--color-text-secondary)] uppercase">
+                          {resolvedTagline}
+                        </p>
+                      </div>
                       <Dialog.Close asChild>
                         <button
                           type="button"
@@ -1114,6 +1198,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         </button>
                       </Dialog.Close>
                     </div>
+                    {!demo && branches.length > 1 ? (
+                      <div className="mb-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2">
+                        <label htmlFor="mobile-branch-select" className="mb-1 block text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                          Active branch
+                        </label>
+                        <select
+                          id="mobile-branch-select"
+                          disabled={branchSubmitting}
+                          value={branches.find((b) => b.isCurrent)?.id ?? ""}
+                          onChange={async (e) => {
+                            const id = e.target.value;
+                            if (!id) return;
+                            setBranchSubmitting(true);
+                            try {
+                              await switchBranch(id);
+                              setDrawerOpen(false);
+                            } finally {
+                              setBranchSubmitting(false);
+                            }
+                          }}
+                          className="min-h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 text-xs font-medium text-[var(--color-text-primary)]"
+                        >
+                          {branches.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : null}
                     <div className="flex-1 overflow-y-auto">
                       <NavLinks
                         pathname={pathname}
@@ -1123,6 +1237,29 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       />
                     </div>
                     <div className="border-t border-[var(--color-border)] pt-3">
+                      {isStaff ? (
+                        <>
+                          <Link
+                            href={prefs.primaryAddRoute}
+                            onClick={() => setDrawerOpen(false)}
+                            className="mb-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3 text-sm font-semibold text-[var(--color-accent-ink)]"
+                          >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            <span>Add Member</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOpen(false);
+                              setNavCustomizeOpen(true);
+                            }}
+                            className="mb-1 flex min-h-11 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium text-[var(--color-text-primary)] hover:bg-[var(--color-bg-subtle)]"
+                          >
+                            <SlidersHorizontal className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
+                            <span>Customize menu</span>
+                          </button>
+                        </>
+                      ) : null}
                       {isOwnerOrManager ? (
                         <Link
                           href="/settings"
@@ -1179,7 +1316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Dialog.Root open={searchOpen} onOpenChange={setSearchOpen}>
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-20 left-1/2 z-50 w-[92vw] max-w-xl -translate-x-1/2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-2xl">
+          <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-2xl sm:top-20">
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
                 Command Palette
@@ -1188,7 +1325,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   aria-label="Close search dialog"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -1201,19 +1338,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
                 placeholder="Search members, payments, classes, trainers..."
-                className="min-h-11 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
               />
               {quickQuery.trim() && (isStaff || role === "trainer") ? (
                 <button
                   type="submit"
-                  className="min-h-11 rounded-xl bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
+                  className="min-h-11 shrink-0 rounded-xl bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
                 >
                   Find member
                 </button>
               ) : null}
             </form>
-            <ul className="forge-scroll mt-3 max-h-72 space-y-1 overflow-y-auto pr-1">
-              {quickRoutes.slice(0, 12).map((item) => (
+            {quickRoutes.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-dashed border-[var(--color-border)] px-3 py-4 text-center text-xs text-[var(--color-text-secondary)]">
+                {isStaff || role === "trainer"
+                  ? `No page named "${quickQuery.trim()}". Press Enter to search members.`
+                  : `No destinations match "${quickQuery.trim()}".`}
+              </p>
+            ) : (
+              <ul className="forge-scroll mt-3 max-h-72 space-y-1 overflow-y-auto pr-1">
+                {quickRoutes.slice(0, 12).map((item) => (
                 <li key={`${item.category}-${item.href}`}>
                   <Link
                     href={item.href}
@@ -1233,7 +1377,150 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 </li>
               ))}
-            </ul>
+              </ul>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+
+      {/* Navigation & Menu Customizer Dialog */}
+      <Dialog.Root open={navCustomizeOpen} onOpenChange={setNavCustomizeOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
+          <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(92vw,32rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
+              <div>
+                <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
+                  Customize Sidebar Navigation
+                </Dialog.Title>
+                <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  Show/hide sidebar modules or pin high-frequency pages to the top.
+                </Dialog.Description>
+              </div>
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  aria-label="Close navigation customizer"
+                  className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </Dialog.Close>
+            </div>
+
+            <div className="mt-4 max-h-80 space-y-3 overflow-y-auto pr-1">
+              {STAFF_NAV_GROUPS.map((group) => {
+                const items = demo
+                  ? group.items.filter(
+                      (i) => !["/portal", "/members/import", "/retention", "/admin/reconciliation"].includes(i.href),
+                    )
+                  : group.items.filter((i) => !i.roles || (role ? i.roles.includes(role) : false));
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.group} className="space-y-1.5">
+                    <p className="text-[11px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                      {group.group}
+                    </p>
+                    <div className="space-y-1">
+                      {items.map((item) => {
+                        const locked = item.href === "/overview";
+                        const visible = !prefs.nav.hiddenHrefs.includes(item.href);
+                        const pinned = prefs.nav.pinnedHrefs.includes(item.href);
+                        return (
+                          <div
+                            key={item.href}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-xs"
+                          >
+                            <label className="flex flex-1 cursor-pointer items-center gap-2 font-medium text-[var(--color-text-primary)]">
+                              <input
+                                type="checkbox"
+                                checked={visible}
+                                disabled={locked}
+                                onChange={(e) => {
+                                  if (locked) return;
+                                  updatePrefs((prev) => ({
+                                    ...prev,
+                                    nav: {
+                                      ...prev.nav,
+                                      hiddenHrefs: e.target.checked
+                                        ? prev.nav.hiddenHrefs.filter((h) => h !== item.href)
+                                        : Array.from(new Set([...prev.nav.hiddenHrefs, item.href])),
+                                    },
+                                  }));
+                                }}
+                              />
+                              <span>{item.label}</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                updatePrefs((prev) => ({
+                                  ...prev,
+                                  nav: {
+                                    ...prev.nav,
+                                    pinnedHrefs: pinned
+                                      ? prev.nav.pinnedHrefs.filter((h) => h !== item.href)
+                                      : Array.from(new Set([...prev.nav.pinnedHrefs, item.href])),
+                                  },
+                                }));
+                              }}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
+                                pinned
+                                  ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]"
+                                  : "border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
+                              )}
+                            >
+                              <Pin className="h-3 w-3" aria-hidden="true" />
+                              <span>{pinned ? "Pinned" : "Pin"}</span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  const baseNav = (branchDefaults ?? createDefaultPreferences()).nav;
+                  updatePrefs((prev) => ({
+                    ...prev,
+                    nav: {
+                      hiddenHrefs: [...baseNav.hiddenHrefs],
+                      pinnedHrefs: [...baseNav.pinnedHrefs],
+                      collapsedGroups: { ...baseNav.collapsedGroups },
+                    },
+                  }));
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset menu</span>
+              </button>
+              <div className="flex items-center gap-2">
+                {isOwnerOrManager ? (
+                  <Link
+                    href="/settings"
+                    onClick={() => setNavCustomizeOpen(false)}
+                    className="inline-flex min-h-10 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
+                  >
+                    More in Settings →
+                  </Link>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setNavCustomizeOpen(false)}
+                  className="inline-flex min-h-10 items-center rounded-lg bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
@@ -1252,14 +1539,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 { label: "Classes", href: "/classes", icon: Calendar },
               ]
             : [
-                { label: "Today", href: "/overview", icon: Home },
+                { label: "Desk", href: "/overview", icon: Home },
                 { label: "Members", href: "/members", icon: Users },
                 { label: "Check-in", href: "/attendance", icon: UserCheck },
                 { label: "Classes", href: "/classes", icon: Calendar },
               ]
         ).map((item) => {
           const Icon = item.icon;
-          const active = pathname === item.href;
+          const active = isItemActive(pathname, item.href);
           return (
             <Link
               key={item.href}

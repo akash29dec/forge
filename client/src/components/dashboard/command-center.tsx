@@ -2,12 +2,17 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpRight,
+  BarChart3,
   Building2,
   Calendar,
+  Check,
   CheckCircle2,
   Circle,
   ClipboardCheck,
@@ -16,17 +21,31 @@ import {
   Fingerprint,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
+  Shield,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   TrendingDown,
   TrendingUp,
   Upload,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { formatMoneyMinor } from "@/lib/format";
+import { isDemoMode } from "@/lib/data/mode";
+import { useSession } from "@/lib/auth/session-context";
+import {
+  ALL_DASHBOARD_SECTIONS,
+  ALL_QUICK_ACTIONS,
+  DEFAULT_QUICK_ACTION_HREFS,
+  useCustomization,
+  type DashboardSectionId,
+} from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 
 export type RevenueRange = "7D" | "30D" | "90D" | "YTD";
@@ -166,6 +185,21 @@ export function CommandCenterView(props: CommandCenterProps) {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [checkInBusyId, setCheckInBusyId] = useState<string | null>(null);
   const [checkInStatus, setCheckInStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [deskSavedMsg, setDeskSavedMsg] = useState<string | null>(null);
+  const [deskSavedErr, setDeskSavedErr] = useState<string | null>(null);
+
+  const demo = isDemoMode();
+  const { user } = useSession();
+  const role = user?.role ?? null;
+  const isOwnerOrManager = demo || role === "owner" || role === "manager";
+  const {
+    prefs,
+    branchDefaults,
+    updatePrefs,
+    saveAsBranchDefaults,
+    savingBranchDefaults,
+  } = useCustomization();
 
   const slicedSeries = useMemo(() => {
     const len = props.revenueSeries.length;
@@ -217,8 +251,8 @@ export function CommandCenterView(props: CommandCenterProps) {
   );
 
   const onboardingSteps = [
-    { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create a membership plan", done: props.onboarding.hasPlan, href: "/plans" },
+    { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
     { label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings" },
     { label: "Check in first member", done: props.onboarding.hasCheckIn, href: "/attendance" },
@@ -263,8 +297,34 @@ export function CommandCenterView(props: CommandCenterProps) {
           <span className="tabular-nums">{props.renewalsDueCount} renewals due</span>
           <span>·</span>
           <span className="tabular-nums">{props.paymentIssuesCount} open invoices</span>
+          <button
+            type="button"
+            onClick={() => {
+              setDeskSavedMsg(null);
+              setDeskSavedErr(null);
+              setCustomizeOpen(true);
+            }}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] sm:min-h-8"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
+            <span>Customize Desk</span>
+          </button>
         </div>
       </div>
+
+      {props.loading && !props.error ? (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
+          <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
+            ))}
+          </div>
+          <div className="grid gap-5 @4xl:grid-cols-12">
+            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-7" />
+            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-5" />
+          </div>
+        </div>
+      ) : null}
 
       {props.error ? (
         <p
@@ -275,7 +335,49 @@ export function CommandCenterView(props: CommandCenterProps) {
         </p>
       ) : null}
 
-      {/* Row 1: Core KPI Strip (Always visible for immediate Gym Desk situational awareness) */}
+      {(() => {
+        const quickActionIconMap = new Map<string, React.ComponentType<{ className?: string }>>([
+          ["/enroll", Plus],
+          ["/members/new", Plus],
+          ["/attendance", Fingerprint],
+          ["/billing", CreditCard],
+          ["/plans", RefreshCw],
+          ["/classes/new", Calendar],
+          ["/trainers", Dumbbell],
+          ["/renewals", RefreshCw],
+          ["/leads", UserPlus],
+          ["/accounts", Shield],
+          ["/members/import", Upload],
+          ["/reports", BarChart3],
+        ]);
+        const roleAllowedQuickActions = ALL_QUICK_ACTIONS.filter((a) => {
+          if (demo) return a.href !== "/members/import";
+          if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
+            return false;
+          }
+          return true;
+        });
+        const activeQuickActions = roleAllowedQuickActions.filter((a) =>
+          prefs.dashboard.quickActionHrefs.includes(a.href),
+        );
+
+        const moveSection = (sectionId: DashboardSectionId, dir: -1 | 1) => {
+          updatePrefs((prev) => {
+            const list = [...prev.dashboard.sectionOrder];
+            const idx = list.indexOf(sectionId);
+            const nextIdx = idx + dir;
+            if (idx < 0 || nextIdx < 0 || nextIdx >= list.length) return prev;
+            const [item] = list.splice(idx, 1);
+            list.splice(nextIdx, 0, item!);
+            return {
+              ...prev,
+              dashboard: { ...prev.dashboard, sectionOrder: list },
+            };
+          });
+        };
+
+        const sectionNodes: Record<DashboardSectionId, React.ReactNode> = {
+          kpis: (
       <section aria-label="Key business metrics" className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
         {[
           {
@@ -339,7 +441,9 @@ export function CommandCenterView(props: CommandCenterProps) {
         ))}
       </section>
 
-      {/* Row 2: Front-Desk Quick Check-In + Desk Operating Instructions & Setup */}
+          ),
+          /* Row 2: Front-Desk Quick Check-In + Desk Operating Instructions & Setup */
+          frontDesk: (
       <div className="grid min-w-0 gap-5 @4xl:grid-cols-12">
         <Card className="flex flex-col justify-between space-y-4 @4xl:col-span-7">
           <div className="space-y-3">
@@ -448,7 +552,9 @@ export function CommandCenterView(props: CommandCenterProps) {
               { label: "Enroll Member", href: "/enroll", icon: Plus },
               { label: "Collect Payment", href: "/billing", icon: CreditCard },
               { label: "Schedule Class", href: "/classes/new", icon: Calendar },
-              { label: "Staff & Branches", href: "/accounts", icon: Users },
+              ...(isOwnerOrManager
+                ? [{ label: "Staff & Branches", href: "/accounts", icon: Users }]
+                : [{ label: "Attendance Desk", href: "/attendance", icon: Fingerprint }]),
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -547,7 +653,9 @@ export function CommandCenterView(props: CommandCenterProps) {
         </Card>
       </div>
 
-      {/* Row 3: Main Work Area (7 cols Revenue Performance + 5 cols Attention Center) */}
+          ),
+          /* Row 3: Main Work Area (7 cols Revenue Performance + 5 cols Attention Center) */
+          revenueAndAttention: (
       <div className="grid min-w-0 gap-6 @4xl:grid-cols-12">
         <Card className="space-y-4 @4xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -556,6 +664,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               <p className="mt-0.5 tabular-nums text-xs text-[var(--color-text-secondary)]">
                 {formatMoneyMinor(seriesTotalMinor, props.currency)} in selected window
                 {activePoint ? ` · ${activePoint.label}: ${formatMoneyMinor(activePoint.val, props.currency)}` : ""}
+                {metricTab !== "revenue" ? " · Est. split" : ""}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
@@ -611,8 +720,9 @@ export function CommandCenterView(props: CommandCenterProps) {
               <>
                 <svg
                   viewBox="0 0 640 190"
+                  preserveAspectRatio="none"
                   aria-hidden="true"
-                  className="h-48 w-full"
+                  className="h-44 w-full"
                   onMouseLeave={() => setHoverIdx(null)}
                 >
                   <defs>
@@ -632,6 +742,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                         height={190}
                         fill="transparent"
                         onMouseEnter={() => setHoverIdx(idx)}
+                        onClick={() => setHoverIdx(idx)}
                       />
                       {hoverIdx === idx ? (
                         <circle cx={pt.x} cy={pt.y} r="4.5" fill="var(--color-accent)" />
@@ -639,6 +750,11 @@ export function CommandCenterView(props: CommandCenterProps) {
                     </g>
                   ))}
                 </svg>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--color-text-secondary)] tabular-nums">
+                  <span>{chartCoords.points[0]?.label}</span>
+                  <span>{activePoint ? `${activePoint.label}: ${formatMoneyMinor(activePoint.val, props.currency)}` : ""}</span>
+                  <span>{chartCoords.points[chartCoords.points.length - 1]?.label}</span>
+                </div>
                 {chartCoords.points.length > 1 ? (
                   <input
                     type="range"
@@ -648,7 +764,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     value={hoverIdx ?? chartCoords.points.length - 1}
                     onChange={(e) => setHoverIdx(Number(e.target.value))}
                     onBlur={() => setHoverIdx(null)}
-                    className="sr-only focus:not-sr-only focus:mt-2 focus:block focus:w-full"
+                    className="sr-only"
                   />
                 ) : null}
               </>
@@ -704,7 +820,9 @@ export function CommandCenterView(props: CommandCenterProps) {
         </Card>
       </div>
 
-      {/* Row 3: Today's Operations (Today's Schedule + Attendance Trend) */}
+          ),
+          /* Row 3: Today's Operations (Today's Schedule + Attendance Trend) */
+          scheduleAndAttendance: (
       <div className="grid gap-6 @3xl:grid-cols-2">
         <Card className="space-y-4">
           <div className="flex items-center justify-between">
@@ -775,17 +893,20 @@ export function CommandCenterView(props: CommandCenterProps) {
               const curPct = Math.round((day.current / maxWeeklyAttendance) * 100);
               const prevPct = Math.round((day.previous / maxWeeklyAttendance) * 100);
               return (
-                <div key={day.dayLabel} className="flex flex-col items-center gap-2">
-                  <div className="flex h-36 w-full items-end justify-center gap-1">
+                <div key={day.dayLabel} className="flex flex-col items-center gap-1.5">
+                  <span className="tabular-nums text-[10px] font-semibold text-[var(--color-text-secondary)]">
+                    {day.current}
+                  </span>
+                  <div className="flex h-32 w-full items-end justify-center gap-1 border-b border-[var(--color-border)] pb-0.5">
                     <div
                       title={`${day.dayLabel} previous: ${day.previous}`}
                       className="w-2.5 rounded-t bg-[var(--color-border-strong)]"
-                      style={{ height: `${Math.max(6, prevPct)}%` }}
+                      style={{ height: day.previous > 0 ? `${Math.max(8, prevPct)}%` : "2px", opacity: day.previous > 0 ? 1 : 0.35 }}
                     />
                     <div
                       title={`${day.dayLabel} current: ${day.current}`}
                       className="w-2.5 rounded-t bg-[var(--color-accent)]"
-                      style={{ height: `${Math.max(6, curPct)}%` }}
+                      style={{ height: day.current > 0 ? `${Math.max(8, curPct)}%` : "2px", opacity: day.current > 0 ? 1 : 0.35 }}
                     />
                   </div>
                   <span className="text-xs font-medium text-[var(--color-text-secondary)]">{day.dayLabel}</span>
@@ -796,23 +917,17 @@ export function CommandCenterView(props: CommandCenterProps) {
         </Card>
       </div>
 
-      {/* Row 4: Quick Actions Strip */}
+          ),
+          /* Row 4: Quick Actions Strip */
+          quickActions: (
       <section aria-label="Quick actions">
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3">
           <span className="pr-1 text-xs font-semibold text-[var(--color-text-secondary)]">Quick actions</span>
-          {[
-            { label: "Add Member", href: "/enroll", icon: Plus },
-            { label: "Check In", href: "/attendance", icon: Fingerprint },
-            { label: "Billing", href: "/billing", icon: CreditCard },
-            { label: "New Class", href: "/classes/new", icon: Calendar },
-            { label: "Trainers", href: "/trainers", icon: Dumbbell },
-            { label: "Add lead", href: "/leads", icon: UserPlus },
-            { label: "Import CSV", href: "/members/import", icon: Upload },
-          ].map((act) => {
-            const Icon = act.icon;
+          {(activeQuickActions.length > 0 ? activeQuickActions : roleAllowedQuickActions.filter((a) => DEFAULT_QUICK_ACTION_HREFS.includes(a.href))).map((act) => {
+            const Icon = quickActionIconMap.get(act.href) ?? Plus;
             return (
               <Link
-                key={act.label}
+                key={act.href}
                 href={act.href}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-accent-text)]"
               >
@@ -824,7 +939,9 @@ export function CommandCenterView(props: CommandCenterProps) {
         </div>
       </section>
 
-      {/* Row 5: Live Activity Feed */}
+          ),
+          /* Row 5: Live Activity Feed */
+          activity: (
       <Card className="space-y-4">
         <div className="flex items-center justify-between">
           <div>
@@ -864,7 +981,9 @@ export function CommandCenterView(props: CommandCenterProps) {
         )}
       </Card>
 
-      {/* Row 6: Forecasts & Insights */}
+          ),
+          /* Row 6: Forecasts & Insights */
+          forecastAndInsights: (
       <div className="grid gap-6 @3xl:grid-cols-2">
         <Card className="space-y-4">
           <div className="flex items-center justify-between">
@@ -926,6 +1045,211 @@ export function CommandCenterView(props: CommandCenterProps) {
           </ul>
         </Card>
       </div>
+          ),
+        };
+
+        const visibleOrder = prefs.dashboard.sectionOrder.filter(
+          (id) => !prefs.dashboard.hiddenSections.includes(id),
+        );
+
+        return (
+          <>
+            {visibleOrder.length === 0 ? (
+              <Card className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
+                All Gym Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
+              </Card>
+            ) : (
+              visibleOrder.map((id) => <React.Fragment key={id}>{sectionNodes[id]}</React.Fragment>)
+            )}
+
+            <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
+              <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
+                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-2xl">
+                  <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
+                    <div>
+                      <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
+                        Customize Gym Desk
+                      </Dialog.Title>
+                      <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                        Show, hide, and reorder dashboard sections and Quick Action shortcuts.
+                      </Dialog.Description>
+                    </div>
+                    <Dialog.Close asChild>
+                      <button
+                        type="button"
+                        aria-label="Close Gym Desk customizer"
+                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </Dialog.Close>
+                  </div>
+
+                  <div className="mt-4 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
+                    <div>
+                      <p className="mb-2 text-xs font-semibold text-[var(--color-text-primary)]">
+                        Sections &amp; order
+                      </p>
+                      <div className="space-y-1.5">
+                        {prefs.dashboard.sectionOrder.map((sectionId, idx) => {
+                          const meta = ALL_DASHBOARD_SECTIONS.find((s) => s.id === sectionId);
+                          if (!meta) return null;
+                          const visible = !prefs.dashboard.hiddenSections.includes(sectionId);
+                          return (
+                            <div
+                              key={sectionId}
+                              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-xs"
+                            >
+                              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  className="mt-0.5"
+                                  checked={visible}
+                                  onChange={(e) => {
+                                    updatePrefs((prev) => ({
+                                      ...prev,
+                                      dashboard: {
+                                        ...prev.dashboard,
+                                        hiddenSections: e.target.checked
+                                          ? prev.dashboard.hiddenSections.filter((s) => s !== sectionId)
+                                          : Array.from(new Set([...prev.dashboard.hiddenSections, sectionId])),
+                                      },
+                                    }));
+                                  }}
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[var(--color-text-primary)]">{meta.label}</p>
+                                  <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                                    {meta.description}
+                                  </p>
+                                </div>
+                              </label>
+                              <div className="flex shrink-0 items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  aria-label={`Move ${meta.label} up`}
+                                  onClick={() => moveSection(sectionId, -1)}
+                                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-35"
+                                >
+                                  <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === prefs.dashboard.sectionOrder.length - 1}
+                                  aria-label={`Move ${meta.label} down`}
+                                  onClick={() => moveSection(sectionId, 1)}
+                                  className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-1 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-35"
+                                >
+                                  <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="mb-2 text-xs font-semibold text-[var(--color-text-primary)]">
+                        Quick Actions shortcuts
+                      </p>
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {roleAllowedQuickActions.map((act) => {
+                          const enabled = prefs.dashboard.quickActionHrefs.includes(act.href);
+                          return (
+                            <label
+                              key={act.href}
+                              className="flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)]"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={enabled}
+                                onChange={(e) => {
+                                  updatePrefs((prev) => ({
+                                    ...prev,
+                                    dashboard: {
+                                      ...prev.dashboard,
+                                      quickActionHrefs: e.target.checked
+                                        ? Array.from(new Set([...prev.dashboard.quickActionHrefs, act.href]))
+                                        : prev.dashboard.quickActionHrefs.filter((h) => h !== act.href),
+                                    },
+                                  }));
+                                }}
+                              />
+                              <span className="truncate">{act.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {deskSavedMsg ? (
+                      <p role="status" className="text-xs font-medium text-[var(--color-success-text)]">
+                        {deskSavedMsg}
+                      </p>
+                    ) : null}
+                    {deskSavedErr ? (
+                      <p role="alert" className="text-xs font-medium text-[var(--color-danger-text)]">
+                        {deskSavedErr}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeskSavedMsg(null);
+                        setDeskSavedErr(null);
+                        const base = branchDefaults?.dashboard ?? {
+                          sectionOrder: ALL_DASHBOARD_SECTIONS.map((s) => s.id),
+                          hiddenSections: [],
+                          quickActionHrefs: [...DEFAULT_QUICK_ACTION_HREFS],
+                        };
+                        updatePrefs((prev) => ({ ...prev, dashboard: base }));
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Reset layout</span>
+                    </button>
+
+                    <div className="flex items-center gap-2">
+                      {!demo && user?.role === "owner" ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          loading={savingBranchDefaults}
+                          onClick={async () => {
+                            setDeskSavedMsg(null);
+                            setDeskSavedErr(null);
+                            try {
+                              await saveAsBranchDefaults();
+                              setDeskSavedMsg("Desk layout saved as default for all branch staff.");
+                            } catch (err) {
+                              setDeskSavedErr(err instanceof Error ? err.message : "Failed to save branch default.");
+                            }
+                          }}
+                        >
+                          Save for branch
+                        </Button>
+                      ) : null}
+                      <Dialog.Close asChild>
+                        <Button type="button">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Done</span>
+                        </Button>
+                      </Dialog.Close>
+                    </div>
+                  </div>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </>
+        );
+      })()}
     </div>
   );
 }

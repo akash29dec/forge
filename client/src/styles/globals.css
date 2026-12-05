@@ -103,6 +103,11 @@ html.dark {
     opacity: 0.78;
   }
 
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-accent);
+  }
+
   option {
     background-color: var(--color-bg-surface);
     color: var(--color-text-primary);
@@ -135,7 +140,8 @@ html.dark [class*="bg-[#ECFDF5]"] {
   border-color: rgba(52, 211, 153, 0.35) !important;
 }
 
-html.dark [class*="text-[#047857]"] {
+html.dark [class*="text-[#047857]"],
+html.dark [class*="text-[#15803D]"] {
   color: var(--color-success-text) !important;
 }
 

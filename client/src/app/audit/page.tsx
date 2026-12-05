@@ -5,7 +5,10 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
+import { cn } from "@/lib/utils";
 
 interface AuditRow {
   id: string;
@@ -46,8 +49,11 @@ function renderMetadataEntries(raw: string) {
 export default function AuditPage() {
   const demo = isDemoMode();
   const { authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const audView = prefs.views.audit;
   const [items, setItems] = useState<AuditRow[]>([]);
-  const [entityFilter, setEntityFilter] = useState("");
+  const [manualEntityFilter, setManualEntityFilter] = useState<string | null>(null);
+  const entityFilter = manualEntityFilter ?? (audView.defaultFilter === "all" ? "" : audView.defaultFilter);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,9 +62,11 @@ export default function AuditPage() {
       const qs = new URLSearchParams();
       if (entityFilter.trim()) qs.set("entity", entityFilter.trim());
       if (cursor) qs.set("cursor", cursor);
+      qs.set("limit", String(audView.pageSize));
       const { data } = await apiFetch<{ items: AuditRow[]; nextCursor: string | null }>(`/api/v1/audit?${qs.toString()}`);
       setItems((prev) => (cursor ? [...prev, ...data.items] : data.items));
       setNextCursor(data.nextCursor);
+      setError(null);
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to load audit log.");
     }
@@ -69,11 +77,13 @@ export default function AuditPage() {
     let active = true;
     const qs = new URLSearchParams();
     if (entityFilter.trim()) qs.set("entity", entityFilter.trim());
+    qs.set("limit", String(audView.pageSize));
     void apiFetch<{ items: AuditRow[]; nextCursor: string | null }>(`/api/v1/audit?${qs.toString()}`)
       .then(({ data }) => {
         if (!active) return;
         setItems(data.items);
         setNextCursor(data.nextCursor);
+        setError(null);
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Owner role.");
@@ -81,33 +91,67 @@ export default function AuditPage() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, demo, entityFilter]);
+  }, [apiFetch, audView.pageSize, authenticated, demo, entityFilter]);
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Audit Log (Demo)</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Append-only PostgreSQL audit logging is active in server mode.
-        </p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Immutable Audit Log" subtitle="Metadata-only operational audit events (zero PII/health data)" />
+        <Card>
+          <CardTitle>Audit Log (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+            Append-only PostgreSQL audit logging is active in server mode.
+          </p>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Immutable Audit Log" subtitle="Metadata-only operational audit events (zero PII/health data)" />
+      <PageHeader
+        title="Immutable Audit Log"
+        subtitle="Metadata-only operational audit events (zero PII/health data)"
+        actions={
+          <ViewCustomizer
+            sectionKey="audit"
+            title="Audit Log"
+            columns={[
+              { id: "actor", label: "Actor role" },
+              { id: "entity", label: "Entity reference" },
+              { id: "metadata", label: "Metadata JSON" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All entities" },
+              { value: "branch", label: "branch" },
+              { value: "user", label: "user" },
+              { value: "member", label: "member" },
+              { value: "membership", label: "membership" },
+              { value: "payment", label: "payment" },
+              { value: "refund", label: "refund" },
+              { value: "invoice", label: "invoice" },
+              { value: "attendance", label: "attendance" },
+              { value: "booking", label: "booking" },
+            ]}
+            onApplyFilter={(f) => setManualEntityFilter(f === "all" ? "" : f)}
+          />
+        }
+      />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-medium">
-            Entity filter:
+          <label className="inline-flex items-center gap-2 text-xs font-medium">
+            <span>Entity filter:</span>
             <select
               value={entityFilter}
-              onChange={(e) => setEntityFilter(e.target.value)}
-              className="ml-2 min-h-11 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm"
+              onChange={(e) => setManualEntityFilter(e.target.value)}
+              className="min-h-11 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm"
             >
               <option value="">All entities</option>
               <option value="branch">branch</option>
@@ -123,29 +167,58 @@ export default function AuditPage() {
           </label>
         </div>
 
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Immutable audit log table" className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <th className="py-2 pr-3">Occurred</th>
-                <th className="py-2 pr-3">Actor Role</th>
+                {!audView.hiddenColumns.includes("actor") ? <th className="py-2 pr-3">Actor Role</th> : null}
                 <th className="py-2 pr-3">Action</th>
-                <th className="py-2 pr-3">Entity</th>
-                <th className="py-2">Metadata</th>
+                {!audView.hiddenColumns.includes("entity") ? <th className="py-2 pr-3">Entity</th> : null}
+                {!audView.hiddenColumns.includes("metadata") ? <th className="py-2">Metadata</th> : null}
               </tr>
             </thead>
             <tbody>
-              {items.map((row) => (
-                <tr key={row.id} className="border-b border-[var(--color-border)]">
-                  <td className="py-2 pr-3 font-mono text-xs">{row.occurredAt.slice(0, 19).replace("T", " ")}</td>
-                  <td className="py-2 pr-3 capitalize">{row.actorRole}</td>
-                  <td className="py-2 pr-3 font-mono text-xs">{row.action}</td>
-                  <td className="py-2 pr-3">
-                    {row.entityType}:{row.entityId.slice(0, 10)}
+              {items.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={
+                      5 -
+                      [
+                        audView.hiddenColumns.includes("actor"),
+                        audView.hiddenColumns.includes("entity"),
+                        audView.hiddenColumns.includes("metadata"),
+                      ].filter(Boolean).length
+                    }
+                    className="py-6 text-center text-xs text-[var(--color-text-secondary)]"
+                  >
+                    No audit entries match the selected filter.
                   </td>
-                  <td className="py-2">{renderMetadataEntries(row.metadataJson)}</td>
                 </tr>
-              ))}
+              ) : (
+                items.map((row) => {
+                  const pad = audView.density === "compact" ? "py-1.5" : "py-2.5";
+                  return (
+                    <tr key={row.id} className="border-b border-[var(--color-border)]">
+                      <td className={cn("pr-3 font-mono text-xs whitespace-nowrap", pad)}>
+                        {row.occurredAt.slice(0, 19).replace("T", " ")}
+                      </td>
+                    {!audView.hiddenColumns.includes("actor") ? (
+                      <td className={cn("pr-3 capitalize", pad)}>{row.actorRole}</td>
+                    ) : null}
+                    <td className={cn("pr-3 font-mono text-xs", pad)}>{row.action}</td>
+                    {!audView.hiddenColumns.includes("entity") ? (
+                      <td className={cn("pr-3", pad)}>
+                        {row.entityType}:{row.entityId.slice(0, 10)}
+                      </td>
+                    ) : null}
+                    {!audView.hiddenColumns.includes("metadata") ? (
+                      <td className={pad}>{renderMetadataEntries(row.metadataJson)}</td>
+                    ) : null}
+                  </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

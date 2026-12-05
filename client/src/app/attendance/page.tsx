@@ -11,6 +11,8 @@ import type { DerivedMemberStatus } from "@/demo/types";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 
 interface ServerLookupMember {
@@ -41,11 +43,16 @@ interface ServerAttendanceRow {
 
 function ServerAttendanceView() {
   const { user, authenticated, apiFetch } = useSession();
+  const { getSectionView } = useCustomization();
+  const attView = getSectionView("attendance");
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<ServerLookupMember[]>([]);
   const [selected, setSelected] = useState<ServerMemberBalance | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "desk" | "manual_override">("all");
+  const [manualSourceFilter, setManualSourceFilter] = useState<"all" | "desk" | "manual_override" | null>(null);
+  const sourceFilter: "all" | "desk" | "manual_override" =
+    manualSourceFilter ??
+    (attView.defaultFilter === "desk" || attView.defaultFilter === "manual_override" ? attView.defaultFilter : "all");
   const [attendanceLog, setAttendanceLog] = useState<ServerAttendanceRow[]>([]);
   const [memberNames, setMemberNames] = useState<Record<string, string>>({});
   const [gymDay, setGymDay] = useState("");
@@ -55,7 +62,7 @@ function ServerAttendanceView() {
     if (!authenticated) return;
     const qs = new URLSearchParams();
     if (sourceFilter !== "all") qs.set("source", sourceFilter);
-    qs.set("limit", "30");
+    qs.set("limit", String(attView.pageSize));
     try {
       const [{ data }, memRes] = await Promise.all([
         apiFetch<{ items: ServerAttendanceRow[] }>(`/api/v1/attendance?${qs.toString()}`),
@@ -74,7 +81,7 @@ function ServerAttendanceView() {
     } catch {
       // ignore
     }
-  }, [apiFetch, authenticated, sourceFilter]);
+  }, [apiFetch, attView.pageSize, authenticated, sourceFilter]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -110,7 +117,7 @@ function ServerAttendanceView() {
   useEffect(() => {
     let active = true;
     if (!authenticated) return;
-    const qs = new URLSearchParams({ limit: "30" });
+    const qs = new URLSearchParams({ limit: String(attView.pageSize) });
     if (sourceFilter !== "all") qs.set("source", sourceFilter);
     Promise.all([
       apiFetch<{ items: ServerAttendanceRow[] }>(`/api/v1/attendance?${qs.toString()}`),
@@ -133,7 +140,7 @@ function ServerAttendanceView() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, sourceFilter]);
+  }, [apiFetch, attView.pageSize, authenticated, sourceFilter]);
 
   const selectMember = async (memberId: string) => {
     setFeedback(null);
@@ -185,6 +192,22 @@ function ServerAttendanceView() {
       <PageHeader
         title="Attendance"
         subtitle={gymDay ? `Check members in and monitor the front desk in real time · Gym day ${gymDay}` : "Check members in and monitor the front desk in real time."}
+        actions={
+          <ViewCustomizer
+            sectionKey="attendance"
+            title="Attendance"
+            columns={[
+              { id: "source", label: "Check-in source / override" },
+              { id: "gymDay", label: "Gym day date" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All activity" },
+              { value: "desk", label: "Desk check-ins only" },
+              { value: "manual_override", label: "Manual overrides only" },
+            ]}
+            onApplyFilter={(f) => setManualSourceFilter(f as "all" | "desk" | "manual_override")}
+          />
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -215,28 +238,34 @@ function ServerAttendanceView() {
               />
             </div>
 
-            <ul className="space-y-1.5">
-              {candidates.map((m) => (
-                <li key={m.id}>
-                  <button
-                    type="button"
-                    onClick={() => void selectMember(m.id)}
-                    className={cn(
-                      "flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-                      selected?.id === m.id
-                        ? "border-[var(--color-accent-text)] bg-[var(--color-accent-soft)]"
-                        : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
-                    )}
-                  >
-                    <span>
-                      <strong>{m.displayName}</strong>{" "}
-                      <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
-                    </span>
-                    <MemberStatusBadge status={m.accessStatus} />
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {query.trim().length > 0 && candidates.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+                No members matched &ldquo;{query.trim()}&rdquo;.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {candidates.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      type="button"
+                      onClick={() => void selectMember(m.id)}
+                      className={cn(
+                        "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                        selected?.id === m.id
+                          ? "border-[var(--color-accent-text)] bg-[var(--color-accent-soft)]"
+                          : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
+                      )}
+                    >
+                      <span className="min-w-0 truncate">
+                        <strong>{m.displayName}</strong>{" "}
+                        <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
+                      </span>
+                      <MemberStatusBadge status={m.accessStatus} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {selected ? (
               <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 text-sm">
@@ -315,39 +344,52 @@ function ServerAttendanceView() {
             <select
               aria-label="Filter attendance source"
               value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value as "all" | "desk" | "manual_override")}
+              onChange={(e) => setManualSourceFilter(e.target.value as "all" | "desk" | "manual_override")}
               className="min-h-11 rounded-lg border border-[var(--color-border)] px-2.5 text-xs"
             >
               <option value="all">All activity</option>
-              <option value="desk">Desk only</option>
+              <option value="desk">Desk</option>
               <option value="manual_override">Manual override</option>
             </select>
           </div>
 
-          <ul className="divide-y divide-[var(--color-border)] text-sm">
-            {attendanceLog.map((att) => (
-              <li key={att.id} className="flex items-center justify-between py-2.5">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "h-2 w-2 rounded-full",
-                      att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
-                    )}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-[var(--color-text-primary)]">
-                      {memberNames[att.memberId] ?? att.memberId}
-                    </p>
-                    <p className="text-xs text-[var(--color-text-secondary)]">
-                      {att.overrideReason ? `Override: ${att.overrideReason}` : `Checked in · ${att.source}`}
-                    </p>
+          {attendanceLog.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
+              No attendance activity matches this filter yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--color-border)] text-sm">
+              {attendanceLog.map((att) => (
+                <li
+                  key={att.id}
+                  className={cn("flex items-center justify-between gap-2", attView.density === "compact" ? "py-1.5" : "py-2.5")}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
+                      )}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">
+                        {memberNames[att.memberId] ?? att.memberId}
+                      </p>
+                      {!attView.hiddenColumns.includes("source") ? (
+                        <p className="truncate text-xs text-[var(--color-text-secondary)]">
+                          {att.overrideReason ? `Override: ${att.overrideReason}` : `Checked in · ${att.source}`}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
-                </div>
-                <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">{att.gymDay}</span>
-              </li>
-            ))}
-          </ul>
+                  {!attView.hiddenColumns.includes("gymDay") ? (
+                    <span className="tabular-nums shrink-0 text-xs text-[var(--color-text-secondary)]">{att.gymDay}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
     </div>
@@ -356,10 +398,15 @@ function ServerAttendanceView() {
 
 function DemoAttendanceView() {
   const { state, getDerivedMemberStatus, getMemberOutstandingMinor, checkInMember } = useDemoStore();
+  const { getSectionView } = useCustomization();
+  const attView = getSectionView("attendance");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [overrideReason, setOverrideReason] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "desk" | "manual_override">("all");
+  const [manualSourceFilter, setManualSourceFilter] = useState<"all" | "desk" | "manual_override" | null>(null);
+  const sourceFilter: "all" | "desk" | "manual_override" =
+    manualSourceFilter ??
+    (attView.defaultFilter === "desk" || attView.defaultFilter === "manual_override" ? attView.defaultFilter : "all");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const candidates = useMemo(() => {
@@ -386,6 +433,22 @@ function DemoAttendanceView() {
       <PageHeader
         title="Attendance"
         subtitle={`Check members in and monitor the front desk in real time · Gym day ${state.todayGymDay}`}
+        actions={
+          <ViewCustomizer
+            sectionKey="attendance"
+            title="Attendance"
+            columns={[
+              { id: "source", label: "Check-in source / override" },
+              { id: "gymDay", label: "Gym day date" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All activity" },
+              { value: "desk", label: "Desk check-ins only" },
+              { value: "manual_override", label: "Manual overrides only" },
+            ]}
+            onApplyFilter={(f) => setManualSourceFilter(f as "all" | "desk" | "manual_override")}
+          />
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -416,36 +479,42 @@ function DemoAttendanceView() {
               />
             </div>
 
-            <ul className="space-y-1.5">
-              {candidates.map((m) => {
-                const st = getDerivedMemberStatus(m.id);
-                return (
-                  <li key={m.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedId(m.id);
-                        setFeedback(null);
-                      }}
-                      className={cn(
-                        "flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm transition-colors",
-                        selectedId === m.id
-                          ? "border-[var(--color-accent-text)] bg-[var(--color-accent-soft)]"
-                          : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
-                      )}
-                    >
-                      <span>
-                        <strong>
-                          {m.firstName} {m.lastName}
-                        </strong>{" "}
-                        <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
-                      </span>
-                      <MemberStatusBadge status={st} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {query.trim().length > 0 && candidates.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
+                No members matched &ldquo;{query.trim()}&rdquo;.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {candidates.map((m) => {
+                  const st = getDerivedMemberStatus(m.id);
+                  return (
+                    <li key={m.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(m.id);
+                          setFeedback(null);
+                        }}
+                        className={cn(
+                          "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                          selectedId === m.id
+                            ? "border-[var(--color-accent-text)] bg-[var(--color-accent-soft)]"
+                            : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
+                        )}
+                      >
+                        <span className="min-w-0 truncate">
+                          <strong>
+                            {m.firstName} {m.lastName}
+                          </strong>{" "}
+                          <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
+                        </span>
+                        <MemberStatusBadge status={st} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
 
             {selectedMember && selectedStatus ? (
               <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 text-sm">
@@ -540,7 +609,7 @@ function DemoAttendanceView() {
             <select
               aria-label="Filter attendance source"
               value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value as "all" | "desk" | "manual_override")}
+              onChange={(e) => setManualSourceFilter(e.target.value as "all" | "desk" | "manual_override")}
               className="min-h-11 rounded-lg border border-[var(--color-border)] px-2.5 text-xs"
             >
               <option value="all">All activity</option>
@@ -549,33 +618,46 @@ function DemoAttendanceView() {
             </select>
           </div>
 
-          <ul className="divide-y divide-[var(--color-border)] text-sm">
-            {filteredLog.map((att) => {
-              const m = state.members.find((mem) => mem.id === att.memberId);
-              return (
-                <li key={att.id} className="flex items-center justify-between py-2.5">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={cn(
-                        "h-2 w-2 rounded-full",
-                        att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
-                      )}
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <p className="font-medium text-[var(--color-text-primary)]">
-                        {m ? `${m.firstName} ${m.lastName}` : att.memberId}
-                      </p>
-                      <p className="text-xs text-[var(--color-text-secondary)]">
-                        {att.overrideReason ? `Override: ${att.overrideReason}` : `Checked in · ${att.source}`}
-                      </p>
+          {filteredLog.length === 0 ? (
+            <p className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
+              No attendance activity matches this filter yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-[var(--color-border)] text-sm">
+              {filteredLog.slice(0, attView.pageSize).map((att) => {
+                const m = state.members.find((mem) => mem.id === att.memberId);
+                return (
+                  <li
+                    key={att.id}
+                    className={cn("flex items-center justify-between gap-2", attView.density === "compact" ? "py-1.5" : "py-2.5")}
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
+                          att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
+                        )}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[var(--color-text-primary)]">
+                          {m ? `${m.firstName} ${m.lastName}` : att.memberId}
+                        </p>
+                        {!attView.hiddenColumns.includes("source") ? (
+                          <p className="truncate text-xs text-[var(--color-text-secondary)]">
+                            {att.overrideReason ? `Override: ${att.overrideReason}` : `Checked in · ${att.source}`}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                  <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">{att.gymDay}</span>
-                </li>
-              );
-            })}
-          </ul>
+                    {!attView.hiddenColumns.includes("gymDay") ? (
+                      <span className="tabular-nums shrink-0 text-xs text-[var(--color-text-secondary)]">{att.gymDay}</span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       </div>
     </div>

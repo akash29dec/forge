@@ -10,6 +10,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
 import {
   getDeliveryBadgeTone,
   getDeliveryLabel,
@@ -77,11 +79,18 @@ const WEEKDAY_NAMES = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 function ClassesScheduleBoard({
   classes,
   todayIso,
+  manualViewMode,
+  onViewModeChange,
 }: {
   classes: ClassDisplayItem[];
   todayIso: string;
+  manualViewMode: "week" | "agenda" | null;
+  onViewModeChange: (mode: "week" | "agenda") => void;
 }) {
-  const [viewMode, setViewMode] = useState<"week" | "agenda">("week");
+  const { prefs } = useCustomization();
+  const clsView = prefs.views.classes;
+  const viewMode: "week" | "agenda" =
+    manualViewMode ?? (clsView.defaultFilter === "agenda" ? "agenda" : "week");
   const [weekOffset, setWeekOffset] = useState(0);
 
   const weekStart = useMemo(() => addDays(getMonday(todayIso), weekOffset * 7), [todayIso, weekOffset]);
@@ -126,7 +135,7 @@ function ClassesScheduleBoard({
         <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
           <button
             type="button"
-            onClick={() => setViewMode("week")}
+            onClick={() => onViewModeChange("week")}
             className={cn(
               "rounded-md px-3 py-1.5 transition-colors",
               viewMode === "week"
@@ -138,7 +147,7 @@ function ClassesScheduleBoard({
           </button>
           <button
             type="button"
-            onClick={() => setViewMode("agenda")}
+            onClick={() => onViewModeChange("agenda")}
             className={cn(
               "rounded-md px-3 py-1.5 transition-colors",
               viewMode === "agenda"
@@ -183,30 +192,40 @@ function ClassesScheduleBoard({
                     <Link
                       key={cls.id}
                       href={`/classes/${cls.id}`}
-                      className="block rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]"
+                      className={cn(
+                        "block rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]",
+                        clsView.density === "compact" ? "p-1.5" : "p-2.5",
+                      )}
                     >
                       <p className="tabular-nums text-[11px] text-[var(--color-text-secondary)]">
                         {cls.startsAt.slice(11, 16)}
                       </p>
                       <p className="mt-0.5 text-xs font-semibold text-[var(--color-text-primary)]">{cls.name}</p>
-                      <p className="text-[11px] text-[var(--color-text-secondary)]">{cls.trainerName}</p>
-                      <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
-                        {normalizeDeliveryMode(cls.deliveryMode) === "in_person" ? (
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <Video className="h-3 w-3 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
-                        )}
-                        <span className="truncate">
-                          {getDeliveryLabel(cls.deliveryMode)}
-                          {cls.location ? ` · ${cls.location}` : ""}
-                        </span>
-                      </p>
-                      <p className="tabular-nums mt-2 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
-                        <Users className="h-3 w-3" aria-hidden="true" />
-                        <span>
-                          {cls.bookedCount}/{cls.capacity} booked
-                        </span>
-                      </p>
+                      {!clsView.hiddenColumns.includes("trainer") ? (
+                        <p className="text-[11px] text-[var(--color-text-secondary)]">{cls.trainerName}</p>
+                      ) : null}
+                      {!clsView.hiddenColumns.includes("delivery") || (!clsView.hiddenColumns.includes("location") && cls.location) ? (
+                        <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
+                          {normalizeDeliveryMode(cls.deliveryMode) === "in_person" ? (
+                            <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Video className="h-3 w-3 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                          )}
+                          <span className="truncate">
+                            {!clsView.hiddenColumns.includes("delivery") ? getDeliveryLabel(cls.deliveryMode) : ""}
+                            {!clsView.hiddenColumns.includes("delivery") && cls.location && !clsView.hiddenColumns.includes("location") ? " · " : ""}
+                            {cls.location && !clsView.hiddenColumns.includes("location") ? cls.location : ""}
+                          </span>
+                        </p>
+                      ) : null}
+                      {!clsView.hiddenColumns.includes("capacity") ? (
+                        <p className="tabular-nums mt-2 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
+                          <Users className="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {cls.bookedCount}/{cls.capacity} booked
+                          </span>
+                        </p>
+                      ) : null}
                     </Link>
                   ))}
                 </div>
@@ -216,30 +235,35 @@ function ClassesScheduleBoard({
         </div>
       ) : null}
 
-      {viewMode === "agenda" || classes.length > 0 ? (
-        <div className={cn("grid gap-4 md:grid-cols-2", viewMode === "week" ? "lg:hidden" : "")}>
+      {viewMode === "agenda" ? (
+        <div className="grid gap-4 md:grid-cols-2">
           {classes.length === 0 ? (
             <Card>
               <p className="text-sm text-[var(--color-text-secondary)]">No classes scheduled yet.</p>
             </Card>
           ) : (
-            classes.map((cls) => (
-              <Card key={cls.id} className="space-y-3">
+            classes.slice(0, clsView.pageSize).map((cls) => (
+              <Card key={cls.id} className={clsView.density === "compact" ? "space-y-2 p-4" : "space-y-3"}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <Link href={`/classes/${cls.id}`} className="text-base font-semibold text-[var(--color-accent-text)] hover:underline">
                       {cls.name}
                     </Link>
-                    <p className="text-xs text-[var(--color-text-secondary)]">
-                      Trainer: {cls.trainerName}
-                      {cls.location ? ` · ${cls.location}` : ""}
-                    </p>
+                    {!clsView.hiddenColumns.includes("trainer") || (cls.location && !clsView.hiddenColumns.includes("location")) ? (
+                      <p className="text-xs text-[var(--color-text-secondary)]">
+                        {!clsView.hiddenColumns.includes("trainer") ? `Trainer: ${cls.trainerName}` : ""}
+                        {!clsView.hiddenColumns.includes("trainer") && cls.location && !clsView.hiddenColumns.includes("location") ? " · " : ""}
+                        {cls.location && !clsView.hiddenColumns.includes("location") ? cls.location : ""}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <StatusBadge
-                      tone={getDeliveryBadgeTone(cls.deliveryMode)}
-                      label={getDeliveryLabel(cls.deliveryMode)}
-                    />
+                    {!clsView.hiddenColumns.includes("delivery") ? (
+                      <StatusBadge
+                        tone={getDeliveryBadgeTone(cls.deliveryMode)}
+                        label={getDeliveryLabel(cls.deliveryMode)}
+                      />
+                    ) : null}
                     <StatusBadge
                       tone={cls.status === "cancelled" ? "danger" : "scheduled"}
                       label={cls.status === "cancelled" ? "Cancelled" : "Scheduled"}
@@ -251,9 +275,11 @@ function ClassesScheduleBoard({
                     {cls.startsAt.slice(0, 10)} · {cls.startsAt.slice(11, 16)}–{cls.endsAt.slice(11, 16)} UTC
                   </span>
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="tabular-nums font-medium text-[var(--color-text-primary)]">
-                      Booked {cls.bookedCount}/{cls.capacity} · Waitlist {cls.waitlistCount}
-                    </span>
+                    {!clsView.hiddenColumns.includes("capacity") ? (
+                      <span className="tabular-nums font-medium text-[var(--color-text-primary)]">
+                        Booked {cls.bookedCount}/{cls.capacity} · Waitlist {cls.waitlistCount}
+                      </span>
+                    ) : null}
                     {cls.status === "scheduled" && cls.meetingUrl ? (
                       <Button asChild size="sm" variant="secondary">
                         <a href={cls.meetingUrl} target="_blank" rel="noopener noreferrer">
@@ -278,6 +304,7 @@ function ServerClassesView() {
   const [classes, setClasses] = useState<ServerClassRow[]>([]);
   const [trainers, setTrainers] = useState<ServerTrainerOpt[]>([]);
   const [todayIso, setTodayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [manualViewMode, setManualViewMode] = useState<"week" | "agenda" | null>(null);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -322,12 +349,29 @@ function ServerClassesView() {
         title="Classes"
         subtitle="Plan your week and manage session bookings."
         actions={
-          <Button asChild>
-            <Link href="/classes/new">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Schedule class</span>
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewCustomizer
+              sectionKey="classes"
+              title="Classes"
+              columns={[
+                { id: "trainer", label: "Trainer" },
+                { id: "delivery", label: "Delivery mode" },
+                { id: "location", label: "Studio location" },
+                { id: "capacity", label: "Booked / capacity" },
+              ]}
+              filterOptions={[
+                { value: "week", label: "Week calendar view" },
+                { value: "agenda", label: "Agenda cards view" },
+              ]}
+              onApplyFilter={(f) => setManualViewMode(f === "agenda" ? "agenda" : "week")}
+            />
+            <Button asChild>
+              <Link href="/classes/new">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Schedule class</span>
+              </Link>
+            </Button>
+          </div>
         }
       />
 
@@ -336,7 +380,12 @@ function ServerClassesView() {
           <p className="text-sm text-[var(--color-text-secondary)]">No classes scheduled yet.</p>
         </Card>
       ) : (
-        <ClassesScheduleBoard classes={displayItems} todayIso={todayIso} />
+        <ClassesScheduleBoard
+          classes={displayItems}
+          todayIso={todayIso}
+          manualViewMode={manualViewMode}
+          onViewModeChange={setManualViewMode}
+        />
       )}
     </div>
   );
@@ -344,6 +393,7 @@ function ServerClassesView() {
 
 function DemoClassesView() {
   const { state } = useDemoStore();
+  const [manualViewMode, setManualViewMode] = useState<"week" | "agenda" | null>(null);
 
   const displayItems: ClassDisplayItem[] = state.classes.map((cls) => ({
     id: cls.id,
@@ -366,16 +416,44 @@ function DemoClassesView() {
         title="Classes"
         subtitle="Plan your week and manage session bookings."
         actions={
-          <Button asChild>
-            <Link href="/classes/new">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Schedule class</span>
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewCustomizer
+              sectionKey="classes"
+              title="Classes"
+              columns={[
+                { id: "trainer", label: "Trainer" },
+                { id: "delivery", label: "Delivery mode" },
+                { id: "location", label: "Studio location" },
+                { id: "capacity", label: "Booked / capacity" },
+              ]}
+              filterOptions={[
+                { value: "week", label: "Week calendar view" },
+                { value: "agenda", label: "Agenda cards view" },
+              ]}
+              onApplyFilter={(f) => setManualViewMode(f === "agenda" ? "agenda" : "week")}
+            />
+            <Button asChild>
+              <Link href="/classes/new">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Schedule class</span>
+              </Link>
+            </Button>
+          </div>
         }
       />
 
-      <ClassesScheduleBoard classes={displayItems} todayIso={state.todayGymDay} />
+      {displayItems.length === 0 ? (
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">No classes scheduled yet.</p>
+        </Card>
+      ) : (
+        <ClassesScheduleBoard
+          classes={displayItems}
+          todayIso={state.todayGymDay}
+          manualViewMode={manualViewMode}
+          onViewModeChange={setManualViewMode}
+        />
+      )}
     </div>
   );
 }

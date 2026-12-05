@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
+import { cn } from "@/lib/utils";
 
 interface LeadRow {
   id: string;
@@ -29,13 +33,22 @@ const STAGE_TONE: Record<string, "active" | "warning" | "danger" | "neutral" | "
   lost: "danger",
 };
 
-export default function LeadsPage() {
+function LeadsPageContent() {
   const demo = isDemoMode();
+  const searchParams = useSearchParams();
+  const initialFollowUpDue = searchParams.get("followUpDue") === "true";
   const { authenticated, apiFetch } = useSession();
+  const { prefs } = useCustomization();
+  const leadView = prefs.views.leads;
+  const defaultStageFilter = leadView.defaultFilter;
   const [leads, setLeads] = useState<LeadRow[]>([]);
   const [funnel, setFunnel] = useState<Record<string, number>>({});
-  const [stageFilter, setStageFilter] = useState("");
-  const [followUpDue, setFollowUpDue] = useState(false);
+  const [manualStageFilter, setManualStageFilter] = useState<string | null>(null);
+  const stageFilter = useMemo(
+    () => manualStageFilter ?? (defaultStageFilter === "all" ? "" : defaultStageFilter),
+    [manualStageFilter, defaultStageFilter],
+  );
+  const [followUpDue, setFollowUpDue] = useState(initialFollowUpDue);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -48,7 +61,7 @@ export default function LeadsPage() {
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ limit: String(leadView.pageSize) });
     if (stageFilter) qs.set("stage", stageFilter);
     if (followUpDue) qs.set("followUpDue", "true");
     try {
@@ -59,12 +72,12 @@ export default function LeadsPage() {
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to load leads.");
     }
-  }, [apiFetch, authenticated, demo, followUpDue, stageFilter]);
+  }, [apiFetch, authenticated, demo, followUpDue, leadView.pageSize, stageFilter]);
 
   useEffect(() => {
     if (demo || !authenticated) return;
     let active = true;
-    const qs = new URLSearchParams();
+    const qs = new URLSearchParams({ limit: String(leadView.pageSize) });
     if (stageFilter) qs.set("stage", stageFilter);
     if (followUpDue) qs.set("followUpDue", "true");
     void apiFetch<{ items: LeadRow[]; funnel: Record<string, number> }>(`/api/v1/leads?${qs.toString()}`)
@@ -80,7 +93,7 @@ export default function LeadsPage() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, demo, followUpDue, stageFilter]);
+  }, [apiFetch, authenticated, demo, followUpDue, leadView.pageSize, stageFilter]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -112,26 +125,52 @@ export default function LeadsPage() {
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Leads & Funnel (Demo)</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Lead CRM, stage transitions, and atomic conversion are available in server mode.
-        </p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Leads & Funnel" subtitle="Track prospective members from inquiry to atomic conversion" />
+        <Card>
+          <CardTitle>Leads CRM (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+            Lead CRM, stage transitions, and atomic conversion are available in server mode.
+          </p>
+        </Card>
+      </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Leads & Funnel" subtitle="Track prospective members from inquiry to atomic conversion" />
+      <PageHeader
+        title="Leads & Funnel"
+        subtitle="Track prospective members from inquiry to atomic conversion"
+        actions={
+          <ViewCustomizer
+            sectionKey="leads"
+            title="Leads"
+            columns={[
+              { id: "phone", label: "Phone" },
+              { id: "source", label: "Source" },
+              { id: "followUpOn", label: "Follow-up date" },
+            ]}
+            filterOptions={[
+              { value: "all", label: "All stages" },
+              { value: "new", label: "New leads" },
+              { value: "contacted", label: "Contacted" },
+              { value: "trial_booked", label: "Trial booked" },
+              { value: "won", label: "Won" },
+              { value: "lost", label: "Lost" },
+            ]}
+            onApplyFilter={(f) => setManualStageFilter(f === "all" ? "" : f)}
+          />
+        }
+      />
 
       {error ? (
-        <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
           {error}
         </p>
       ) : null}
       {feedback ? (
-        <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
           {feedback}
         </p>
       ) : null}
@@ -235,12 +274,12 @@ export default function LeadsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CardTitle>Pipeline</CardTitle>
             <div className="flex flex-wrap items-center gap-3">
-              <label className="text-xs font-medium">
-                Stage
+              <label className="inline-flex items-center gap-2 text-xs font-medium">
+                <span>Stage</span>
                 <select
                   value={stageFilter}
-                  onChange={(e) => setStageFilter(e.target.value)}
-                  className="ml-2 min-h-11 rounded-md border border-[var(--color-border)] px-2.5 py-1.5 text-sm"
+                  onChange={(e) => setManualStageFilter(e.target.value)}
+                  className="min-h-11 rounded-md border border-[var(--color-border)] px-2.5 py-1.5 text-sm"
                 >
                   <option value="">All stages</option>
                   <option value="new">New</option>
@@ -265,33 +304,42 @@ export default function LeadsPage() {
           {leads.length === 0 ? (
             <p className="text-sm text-[var(--color-text-secondary)]">No leads match the selected filters.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Leads pipeline table" className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                     <th className="py-2 pr-3">Name</th>
-                    <th className="py-2 pr-3">Phone</th>
-                    <th className="py-2 pr-3">Source</th>
+                    {!leadView.hiddenColumns.includes("phone") ? <th className="py-2 pr-3">Phone</th> : null}
+                    {!leadView.hiddenColumns.includes("source") ? <th className="py-2 pr-3">Source</th> : null}
                     <th className="py-2 pr-3">Stage</th>
-                    <th className="py-2">Follow-up</th>
+                    {!leadView.hiddenColumns.includes("followUpOn") ? <th className="py-2">Follow-up</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {leads.map((l) => (
-                    <tr key={l.id} className="border-b border-[var(--color-border)]">
-                      <td className="py-2.5 pr-3">
-                        <Link href={`/leads/${l.id}`} className="font-semibold text-[var(--color-accent)] hover:underline">
-                          {l.firstName} {l.lastName}
-                        </Link>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-xs">{l.phone}</td>
-                      <td className="py-2.5 pr-3 capitalize">{l.source.replaceAll("_", " ")}</td>
-                      <td className="py-2.5 pr-3">
-                        <StatusBadge tone={STAGE_TONE[l.stage] ?? "neutral"} label={l.stage.replaceAll("_", " ")} />
-                      </td>
-                      <td className="py-2.5 text-xs">{l.followUpOn ?? "—"}</td>
-                    </tr>
-                  ))}
+                  {leads.slice(0, leadView.pageSize).map((l) => {
+                    const pad = leadView.density === "compact" ? "py-1.5" : "py-2.5";
+                    return (
+                      <tr key={l.id} className="border-b border-[var(--color-border)]">
+                        <td className={cn("pr-3", pad)}>
+                          <Link href={`/leads/${l.id}`} className="font-semibold text-[var(--color-accent-text)] hover:underline">
+                            {l.firstName} {l.lastName}
+                          </Link>
+                        </td>
+                        {!leadView.hiddenColumns.includes("phone") ? (
+                          <td className={cn("pr-3 font-mono text-xs", pad)}>{l.phone}</td>
+                        ) : null}
+                        {!leadView.hiddenColumns.includes("source") ? (
+                          <td className={cn("pr-3 capitalize", pad)}>{l.source.replaceAll("_", " ")}</td>
+                        ) : null}
+                        <td className={cn("pr-3", pad)}>
+                          <StatusBadge tone={STAGE_TONE[l.stage] ?? "neutral"} label={l.stage.replaceAll("_", " ")} />
+                        </td>
+                        {!leadView.hiddenColumns.includes("followUpOn") ? (
+                          <td className={cn("text-xs", pad)}>{l.followUpOn ?? "—"}</td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -299,5 +347,13 @@ export default function LeadsPage() {
         </Card>
       </div>
     </div>
+  );
+}
+
+export default function LeadsPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading leads...</p>}>
+      <LeadsPageContent />
+    </Suspense>
   );
 }

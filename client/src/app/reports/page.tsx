@@ -38,17 +38,22 @@ export default function ReportsPage() {
   });
   const [toDay, setToDay] = useState(() => new Date().toISOString().slice(0, 10));
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const runReport = useCallback(async () => {
     if (demo || !authenticated) return;
+    setLoadingReport(true);
     try {
       const qs = new URLSearchParams({ from: fromDay, to: toDay, format: "json" });
       const { data } = await apiFetch<Record<string, unknown>>(`/api/v1/reports/${reportName}?${qs.toString()}`);
       setResult(data);
       setError(null);
     } catch (err) {
+      setResult(null);
       setError(err instanceof ApiProblemError ? err.message : "Failed to generate report.");
+    } finally {
+      setLoadingReport(false);
     }
   }, [apiFetch, authenticated, demo, fromDay, reportName, toDay]);
 
@@ -64,7 +69,10 @@ export default function ReportsPage() {
         }
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to generate report.");
+        if (active) {
+          setResult(null);
+          setError(err instanceof ApiProblemError ? err.message : "Failed to generate report.");
+        }
       });
     return () => {
       active = false;
@@ -73,22 +81,30 @@ export default function ReportsPage() {
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Reports & Exports (Demo)</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Audited SQL-reconciled reports and CSV exports run in server mode.</p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Reports & Exports" subtitle="Filterable branch-scoped reports with audited CSV exports" />
+        <Card>
+          <CardTitle>Reports & Exports (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Audited SQL-reconciled reports and CSV exports run in server mode.</p>
+        </Card>
+      </div>
     );
   }
 
   const csvUrl = `/api/v1/reports/${reportName}?from=${encodeURIComponent(fromDay)}&to=${encodeURIComponent(toDay)}&format=csv`;
   const rows = Array.isArray(result?.rows) ? (result.rows as Record<string, unknown>[]) : null;
   const columns = rows && rows.length > 0 ? Object.keys(rows[0]!) : [];
+  const reportCurrency = typeof result?.currency === "string" ? result.currency : "INR";
 
   return (
     <div className="space-y-6">
       <PageHeader title="Reports & Exports" subtitle="Filterable branch-scoped reports with audited CSV exports" />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
 
       <Card>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -135,7 +151,7 @@ export default function ReportsPage() {
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" onClick={() => void runReport()}>
+          <Button type="button" loading={loadingReport} onClick={() => void runReport()}>
             Refresh report
           </Button>
           <Button asChild variant="secondary">
@@ -146,20 +162,24 @@ export default function ReportsPage() {
         </div>
       </Card>
 
-      {result ? (
+      {!result && !error ? (
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">Generating report...</p>
+        </Card>
+      ) : result ? (
         <Card className="space-y-3">
           <CardTitle>{REPORT_OPTIONS.find((x) => x.id === reportName)?.label ?? reportName}</CardTitle>
           {rows ? (
             rows.length === 0 ? (
               <p className="text-sm text-[var(--color-text-secondary)]">No rows matched the selected period.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div tabIndex={0} role="region" aria-label="Report data table" className="overflow-x-auto">
                 <table className="w-full text-left text-xs sm:text-sm">
                   <thead>
                     <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                       {columns.map((c) => (
-                        <th key={c} className="py-2 pr-3 font-mono">
-                          {c}
+                        <th key={c} className="py-2 pr-3 font-medium">
+                          {humanizeReportKey(c)}
                         </th>
                       ))}
                     </tr>
@@ -167,11 +187,19 @@ export default function ReportsPage() {
                   <tbody>
                     {rows.map((row, i) => (
                       <tr key={i} className="border-b border-[var(--color-border)]">
-                        {columns.map((c) => (
-                          <td key={c} className="py-2 pr-3 font-mono text-xs">
-                            {String(row[c] ?? "—")}
-                          </td>
-                        ))}
+                        {columns.map((c) => {
+                          const rawVal = row[c];
+                          const rowCurrency = typeof row.currency === "string" ? row.currency : reportCurrency;
+                          const formatted =
+                            c.endsWith("Minor") && typeof rawVal === "number"
+                              ? formatMoneyMinor(rawVal, rowCurrency)
+                              : String(rawVal ?? "—");
+                          return (
+                            <td key={c} className="tabular-nums py-2 pr-3 text-xs">
+                              {formatted}
+                            </td>
+                          );
+                        })}
                       </tr>
                     ))}
                   </tbody>

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -36,6 +37,8 @@ function ServerEnrollContent() {
   const { authenticated, apiFetch } = useSession();
 
   const [plans, setPlans] = useState<ServerPlan[]>([]);
+  const [plansLoaded, setPlansLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [members, setMembers] = useState<ServerMemberOpt[]>([]);
   const [trainers, setTrainers] = useState<ServerTrainerOpt[]>([]);
   const [mode, setMode] = useState<"new" | "existing">(initialMemberId ? "existing" : "new");
@@ -55,7 +58,7 @@ function ServerEnrollContent() {
     let active = true;
     Promise.all([
       apiFetch<{ items: ServerPlan[] }>("/api/v1/plans"),
-      apiFetch<{ items: ServerMemberOpt[] }>("/api/v1/members?limit=50"),
+      apiFetch<{ items: ServerMemberOpt[] }>("/api/v1/members?limit=100"),
       apiFetch<{ items: ServerTrainerOpt[] }>("/api/v1/trainers"),
       apiFetch<{ gymDay: string }>("/api/v1/overview"),
     ])
@@ -70,8 +73,15 @@ function ServerEnrollContent() {
           const latest = activePlans[0].versions.at(-1);
           if (latest) setPlanVersionId(latest.id);
         }
+        setLoadError(null);
+        setPlansLoaded(true);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load enrollment options.");
+          setPlansLoaded(true);
+        }
+      });
     return () => {
       active = false;
     };
@@ -123,18 +133,51 @@ function ServerEnrollContent() {
       <div className="grid gap-5 xl:grid-cols-12">
         <Card className="xl:col-span-8">
           <form onSubmit={handleSubmit} className="space-y-5">
+          {loadError ? (
+            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
+              {loadError}
+            </p>
+          ) : plansLoaded && plans.length === 0 ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3.5 text-xs"
+            >
+              <div>
+                <p className="font-semibold text-[var(--color-warning-text)]">No active membership plans found</p>
+                <p className="mt-0.5 text-[var(--color-text-secondary)]">
+                  Create a membership plan first to enroll with an invoice, or add a basic member profile now.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/plans"
+                  className="inline-flex min-h-9 items-center rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-accent-ink)]"
+                >
+                  Create plan →
+                </Link>
+                <Link
+                  href="/members/new"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)]"
+                >
+                  Add member only
+                </Link>
+              </div>
+            </div>
+          ) : null}
           <div className="flex gap-3">
             <button
               type="button"
+              aria-pressed={mode === "new"}
               onClick={() => setMode("new")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"}`}
+              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
             >
               New member
             </button>
             <button
               type="button"
+              aria-pressed={mode === "existing"}
               onClick={() => setMode("existing")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"}`}
+              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
             >
               Existing member
             </button>
@@ -226,15 +269,21 @@ function ServerEnrollContent() {
                 onChange={(e) => setPlanVersionId(e.target.value)}
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
               >
-                {plans.map((p) => {
-                  const v = p.versions.at(-1);
-                  if (!v) return null;
-                  return (
-                    <option key={v.id} value={v.id}>
-                      {p.name} — {formatMoneyMinor(v.priceMinor, v.currency)}
-                    </option>
-                  );
-                })}
+                {plans.length === 0 ? (
+                  <option value="">
+                    {plansLoaded ? "No active plans — create one in Plans first" : "Loading active plans..."}
+                  </option>
+                ) : (
+                  plans.map((p) => {
+                    const v = p.versions.at(-1);
+                    if (!v) return null;
+                    return (
+                      <option key={v.id} value={v.id}>
+                        {p.name} — {formatMoneyMinor(v.priceMinor, v.currency)}
+                      </option>
+                    );
+                  })
+                )}
               </select>
             </div>
             <div>
@@ -272,7 +321,7 @@ function ServerEnrollContent() {
           </div>
 
           {error ? (
-            <p role="alert" className="rounded bg-[#FEF2F2] p-2.5 text-xs text-[#B91C1C]">
+            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
               {error}
             </p>
           ) : null}
@@ -344,7 +393,15 @@ function DemoEnrollContent() {
     e.preventDefault();
     const res = enrollMember({
       memberId: mode === "existing" ? memberId : null,
-      newMember: mode === "new" ? { firstName, lastName, phone: phone || null, email: email || null, notes: null } : undefined,
+      newMember: mode === "new"
+        ? {
+            firstName: firstName.trim(),
+            lastName: lastName.trim(),
+            phone: phone.trim() || null,
+            email: email.trim() || null,
+            notes: null,
+          }
+        : undefined,
       planVersionId,
       startDate,
       trainerId: trainerId || null,
@@ -363,18 +420,47 @@ function DemoEnrollContent() {
       <div className="grid gap-5 xl:grid-cols-12">
         <Card className="xl:col-span-8">
           <form onSubmit={handleSubmit} className="space-y-5">
+          {activePlans.length === 0 ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 p-3.5 text-xs"
+            >
+              <div>
+                <p className="font-semibold text-[var(--color-warning-text)]">No active membership plans found</p>
+                <p className="mt-0.5 text-[var(--color-text-secondary)]">
+                  Create a membership plan first to enroll with an invoice, or add a basic member profile now.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href="/plans"
+                  className="inline-flex min-h-9 items-center rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-accent-ink)]"
+                >
+                  Create plan →
+                </Link>
+                <Link
+                  href="/members/new"
+                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)]"
+                >
+                  Add member only
+                </Link>
+              </div>
+            </div>
+          ) : null}
           <div className="flex gap-3">
             <button
               type="button"
+              aria-pressed={mode === "new"}
               onClick={() => setMode("new")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"}`}
+              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
             >
               New member
             </button>
             <button
               type="button"
+              aria-pressed={mode === "existing"}
               onClick={() => setMode("existing")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"}`}
+              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
             >
               Existing member
             </button>
@@ -466,14 +552,18 @@ function DemoEnrollContent() {
                 onChange={(e) => setPlanVersionId(e.target.value)}
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
               >
-                {activePlans.map((p) => {
-                  const v = p.versions.find((ver) => ver.id === p.currentVersionId);
-                  return (
-                    <option key={p.id} value={p.currentVersionId}>
-                      {p.name} — {v ? formatMoneyMinor(v.priceMinor, v.currency) : ""}
-                    </option>
-                  );
-                })}
+                {activePlans.length === 0 ? (
+                  <option value="">No active plans — create one in Plans first</option>
+                ) : (
+                  activePlans.map((p) => {
+                    const v = p.versions.find((ver) => ver.id === p.currentVersionId);
+                    return (
+                      <option key={p.id} value={p.currentVersionId}>
+                        {p.name} — {v ? formatMoneyMinor(v.priceMinor, v.currency) : ""}
+                      </option>
+                    );
+                  })
+                )}
               </select>
             </div>
             <div>
@@ -513,12 +603,12 @@ function DemoEnrollContent() {
           </div>
 
           {error ? (
-            <p role="alert" className="rounded bg-[#FEF2F2] p-2.5 text-xs text-[#B91C1C]">
+            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
               {error}
             </p>
           ) : null}
 
-          <Button type="submit" className="w-full">
+          <Button type="submit" disabled={!planVersionId} className="w-full">
             Confirm enrollment &amp; create invoice
           </Button>
         </form>
@@ -532,11 +622,15 @@ function DemoEnrollContent() {
               <dt className="text-[var(--color-text-secondary)]">Inclusive end date</dt>
               <dd className="font-semibold text-[var(--color-text-primary)] tabular-nums">{previewEndDate}</dd>
             </div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
               <dt className="text-[var(--color-text-secondary)]">Open invoice total</dt>
               <dd className="font-semibold text-[var(--color-accent-text)] tabular-nums">
                 {selectedVersion ? formatMoneyMinor(selectedVersion.priceMinor, selectedVersion.currency) : "—"}
               </dd>
+            </div>
+            <div className="flex items-center justify-between">
+              <dt className="text-[var(--color-text-secondary)]">Billing mode</dt>
+              <dd className="text-[var(--color-text-primary)]">Instant open invoice</dd>
             </div>
           </dl>
         </Card>

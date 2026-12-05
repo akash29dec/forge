@@ -9,6 +9,9 @@ import { useDemoStore } from "@/demo/demo-store";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { ViewCustomizer } from "@/components/ui/section-customizer";
+import { useCustomization } from "@/lib/customization/preferences";
+import { cn } from "@/lib/utils";
 
 interface ServerPlanItem {
   id: string;
@@ -29,6 +32,8 @@ interface ServerPlanItem {
 
 function ServerPlansView() {
   const { user, authenticated, apiFetch } = useSession();
+  const { getSectionView } = useCustomization();
+  const planView = getSectionView("plans");
   const [plans, setPlans] = useState<ServerPlanItem[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -103,33 +108,52 @@ function ServerPlansView() {
       <PageHeader
         title="Membership Plans"
         subtitle="Price changes create new immutable plan versions without altering past invoices"
+        actions={
+          <ViewCustomizer
+            sectionKey="plans"
+            title="Plans"
+            columns={[
+              { id: "description", label: "Description" },
+              { id: "freezeRule", label: "Version & freeze limit" },
+            ]}
+          />
+        }
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {plans.map((plan) => {
+      {plans.length === 0 ? (
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">No membership plans created yet.</p>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-3">
+          {plans.slice(0, planView.pageSize).map((plan) => {
           const current = plan.versions[plan.versions.length - 1];
           return (
-            <Card key={plan.id} className="flex flex-col justify-between space-y-4">
+            <Card key={plan.id} className={cn("flex flex-col justify-between", planView.density === "compact" ? "space-y-2 p-4" : "space-y-4")}>
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle>{plan.name}</CardTitle>
                   <StatusBadge tone={plan.active ? "active" : "neutral"} label={plan.active ? "Active" : "Archived"} />
                 </div>
-                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{plan.description}</p>
+                {!planView.hiddenColumns.includes("description") ? (
+                  <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{plan.description}</p>
+                ) : null}
                 {current ? (
                   <p className="tabular-nums mt-3 text-lg font-bold">
                     {formatMoneyMinor(current.priceMinor, current.currency)} · {current.durationDays} days
                   </p>
                 ) : null}
-                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                  Version v{current?.versionNo} · Max freeze: {current?.freezeAllowed ? `${current.maxFreezeDays}d` : "None"}
-                </p>
+                {!planView.hiddenColumns.includes("freezeRule") ? (
+                  <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                    Version v{current?.versionNo} · Max freeze: {current?.freezeAllowed ? `${current.maxFreezeDays}d` : "None"}
+                  </p>
+                ) : null}
               </div>
 
               {user?.role === "owner" && plan.active && current ? (
@@ -156,7 +180,7 @@ function ServerPlansView() {
                         .catch((err) => setFeedback(err instanceof ApiProblemError ? err.message : "Failed."));
                     }}
                   >
-                    +100 new version
+                    +100 {current.currency} new version
                   </Button>
                   <Button
                     type="button"
@@ -177,12 +201,13 @@ function ServerPlansView() {
             </Card>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {user?.role === "owner" ? (
         <Card>
           <CardTitle>Create new plan</CardTitle>
-          <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-5">
+          <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div>
               <label htmlFor="plan-name" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
                 Plan name
@@ -238,7 +263,7 @@ function ServerPlansView() {
                 className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
               />
             </div>
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
               <div className="flex-1">
                 <label htmlFor="plan-freeze" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
                   Max freeze days
@@ -251,7 +276,7 @@ function ServerPlansView() {
                   max={30}
                   value={maxFreezeDays}
                   onChange={(e) => setMaxFreezeDays(Number(e.target.value))}
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-2 text-sm"
+                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
                 />
               </div>
               <Button type="submit">Create</Button>
@@ -265,6 +290,8 @@ function ServerPlansView() {
 
 function DemoPlansView() {
   const { state, createPlan, createPlanVersion, archivePlan } = useDemoStore();
+  const { prefs } = useCustomization();
+  const planView = prefs.views.plans;
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [durationDays, setDurationDays] = useState(30);
@@ -294,33 +321,52 @@ function DemoPlansView() {
       <PageHeader
         title="Membership Plans"
         subtitle="Price changes create new immutable plan versions without altering past invoices"
+        actions={
+          <ViewCustomizer
+            sectionKey="plans"
+            title="Plans"
+            columns={[
+              { id: "description", label: "Description" },
+              { id: "freezeRule", label: "Version & freeze limit" },
+            ]}
+          />
+        }
       />
 
       {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-white p-3 text-sm">
+        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-sm text-[var(--color-text-primary)]">
           {feedback}
         </p>
       ) : null}
 
-      <div className="grid gap-4 md:grid-cols-3">
-        {state.plans.map((plan) => {
+      {state.plans.length === 0 ? (
+        <Card>
+          <p className="text-sm text-[var(--color-text-secondary)]">No membership plans created yet.</p>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-3">
+          {state.plans.slice(0, planView.pageSize).map((plan) => {
           const current = plan.versions.find((v) => v.id === plan.currentVersionId);
           return (
-            <Card key={plan.id} className="flex flex-col justify-between space-y-4">
+            <Card key={plan.id} className={cn("flex flex-col justify-between", planView.density === "compact" ? "space-y-2 p-4" : "space-y-4")}>
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle>{plan.name}</CardTitle>
                   <StatusBadge tone={plan.active ? "active" : "neutral"} label={plan.active ? "Active" : "Archived"} />
                 </div>
-                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{plan.description}</p>
+                {!planView.hiddenColumns.includes("description") ? (
+                  <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{plan.description}</p>
+                ) : null}
                 {current ? (
                   <p className="tabular-nums mt-3 text-lg font-bold">
                     {formatMoneyMinor(current.priceMinor, current.currency)} · {current.durationDays} days
                   </p>
                 ) : null}
-                <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-                  Version v{current?.versionNo} · Max freeze: {current?.freezeAllowed ? `${current.maxFreezeDays}d` : "None"}
-                </p>
+                {!planView.hiddenColumns.includes("freezeRule") ? (
+                  <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                    Version v{current?.versionNo} · Max freeze: {current?.freezeAllowed ? `${current.maxFreezeDays}d` : "None"}
+                  </p>
+                ) : null}
               </div>
 
               {state.activeRole === "owner" && plan.active && current ? (
@@ -356,12 +402,13 @@ function DemoPlansView() {
             </Card>
           );
         })}
-      </div>
+        </div>
+      )}
 
       {state.activeRole === "owner" ? (
         <Card>
           <CardTitle>Create new plan</CardTitle>
-          <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-5">
+          <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <div>
               <label htmlFor="demo-plan-name" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
                 Plan name
@@ -417,7 +464,7 @@ function DemoPlansView() {
                 className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
               />
             </div>
-            <div className="flex items-end gap-2">
+            <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-2">
               <div className="flex-1">
                 <label htmlFor="demo-plan-freeze" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
                   Max freeze days
@@ -430,7 +477,7 @@ function DemoPlansView() {
                   max={30}
                   value={maxFreezeDays}
                   onChange={(e) => setMaxFreezeDays(Number(e.target.value))}
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-2 text-sm"
+                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
                 />
               </div>
               <Button type="submit">Create</Button>

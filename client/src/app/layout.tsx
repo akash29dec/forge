@@ -13,6 +13,7 @@ import { SessionProvider } from "@/lib/auth/session-context";
 import { AppShell } from "@/components/ui/app-shell";
 import { DemoStoreProvider } from "@/demo/demo-store";
 import { ThemeProvider } from "@/lib/theme/theme-context";
+import { CustomizationProvider } from "@/lib/customization/preferences";
 
 export const metadata: Metadata = {
   title: {
@@ -60,7 +61,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <SessionProvider>
             <DemoStoreProvider>
-              <AppShell>{children}</AppShell>
+              <CustomizationProvider>
+                <AppShell>{children}</AppShell>
+              </CustomizationProvider>
             </DemoStoreProvider>
           </SessionProvider>
         </ThemeProvider>

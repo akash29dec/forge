@@ -355,6 +355,40 @@
         }
       }
     },
+    "/api/v1/preferences": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetWorkspacePreferences",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpdateWorkspacePreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -4755,6 +4789,18 @@
         },
         "additionalProperties": false
       },
+      "UpdatePreferencesRequest": {
+        "required": [
+          "preferencesJson"
+        ],
+        "type": "object",
+        "properties": {
+          "preferencesJson": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "UpdateSettingsRequest": {
         "required": [
           "name",
@@ -4800,6 +4846,12 @@
             "format": "int16"
           },
           "policiesJson": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "preferencesJson": {
             "type": [
               "null",
               "string"

@@ -165,12 +165,15 @@ export default function AccountsPage() {
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Staff Accounts</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          User credential and session management is available in server mode. Use the demo banner role switcher to test roles.
-        </p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Accounts & Roles" subtitle="Provision staff accounts, manage roles, and revoke active sessions" />
+        <Card>
+          <CardTitle>Staff Accounts</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
+            User credential and session management is available in server mode. Use the demo banner role switcher to test roles.
+          </p>
+        </Card>
+      </div>
     );
   }
 
@@ -179,8 +182,8 @@ export default function AccountsPage() {
       <PageHeader title="Accounts & Roles" subtitle="Provision staff accounts, manage roles, and revoke active sessions" />
 
       {revealedPassword ? (
-        <div role="status" className="rounded-lg border border-[#1D4ED8]/40 bg-[#EFF6FF] p-4 text-sm">
-          <p className="font-semibold text-[var(--color-accent)]">One-time temporary password ({revealedPassword.label})</p>
+        <div role="status" className="rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-info-bg)] p-4 text-sm">
+          <p className="font-semibold text-[var(--color-accent-text)]">One-time temporary password ({revealedPassword.label})</p>
           <p className="mt-1 font-mono text-base font-bold text-[var(--color-text-primary)]">{revealedPassword.password}</p>
           <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
             Share securely once. The user must change it immediately upon sign-in.
@@ -189,7 +192,7 @@ export default function AccountsPage() {
       ) : null}
 
       {error ? (
-        <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
           {error}
         </p>
       ) : null}
@@ -309,57 +312,67 @@ export default function AccountsPage() {
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id} className="border-b border-[var(--color-border)]">
-                    <td className="py-2.5 pr-3">
-                      <p className="font-medium">{u.displayName}</p>
-                      <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
-                    </td>
-                    <td className="py-2.5 pr-3 capitalize">{u.role}</td>
-                    <td className="py-2.5 pr-3">
-                      <div className="flex flex-wrap gap-1">
-                        {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
-                          <span
-                            key={bid}
-                            className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
-                          >
-                            {branchNameById.get(bid) ?? bid}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
-                    </td>
-                    <td className="flex flex-wrap gap-2 py-2">
-                      <Button type="button" variant="secondary" onClick={() => void handleResetPassword(u)}>
-                        Reset password
-                      </Button>
-                      <Button type="button" variant="secondary" onClick={() => void handleToggleStatus(u)}>
-                        {u.status === "active" ? "Disable" : "Enable"}
-                      </Button>
-                      {currentUser?.role === "owner" ? (
-                        <>
-                          {branches.length > 1 ? (
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              onClick={() => {
-                                setEditingBranchUser(u);
-                                setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
-                              }}
-                            >
-                              Branches
-                            </Button>
-                          ) : null}
-                          <Button type="button" variant="secondary" allowOffline onClick={() => void handleLoadSessions(u)}>
-                            Sessions
-                          </Button>
-                        </>
-                      ) : null}
+                {users.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
+                      No staff or member accounts found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  users.map((u) => (
+                    <tr key={u.id} className="border-b border-[var(--color-border)]">
+                      <td className="py-2.5 pr-3">
+                        <p className="font-medium">{u.displayName}</p>
+                        <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
+                      </td>
+                      <td className="py-2.5 pr-3 capitalize">{u.role}</td>
+                      <td className="py-2.5 pr-3">
+                        <div className="flex flex-wrap gap-1">
+                          {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
+                            <span
+                              key={bid}
+                              className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
+                            >
+                              {branchNameById.get(bid) ?? bid}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
+                      </td>
+                      <td className="py-2">
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" variant="secondary" onClick={() => void handleResetPassword(u)}>
+                            Reset password
+                          </Button>
+                          <Button type="button" variant="secondary" onClick={() => void handleToggleStatus(u)}>
+                            {u.status === "active" ? "Disable" : "Enable"}
+                          </Button>
+                          {currentUser?.role === "owner" ? (
+                            <>
+                              {branches.length > 1 ? (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setEditingBranchUser(u);
+                                    setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
+                                  }}
+                                >
+                                  Branches
+                                </Button>
+                              ) : null}
+                              <Button type="button" variant="secondary" allowOffline onClick={() => void handleLoadSessions(u)}>
+                                Sessions
+                              </Button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -381,7 +394,7 @@ export default function AccountsPage() {
                 return (
                   <label
                     key={b.id}
-                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
                       checked
                         ? "border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 text-[var(--color-text-primary)]"
                         : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
@@ -390,6 +403,7 @@ export default function AccountsPage() {
                     <input
                       type="checkbox"
                       checked={checked}
+                      disabled={checked && editBranchIds.length <= 1}
                       onChange={(e) => {
                         if (e.target.checked) {
                           setEditBranchIds((prev) => Array.from(new Set([...prev, b.id])));
@@ -403,6 +417,9 @@ export default function AccountsPage() {
                 );
               })}
             </div>
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
+              At least one branch must remain assigned per account.
+            </p>
             <div className="flex items-center gap-2">
               <Button type="submit">Save branch access</Button>
             </div>
@@ -412,7 +429,12 @@ export default function AccountsPage() {
 
       {selectedSessionsUser ? (
         <Card className="space-y-3">
-          <CardTitle>Active sessions for {selectedSessionsUser.displayName}</CardTitle>
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>Active sessions for {selectedSessionsUser.displayName}</CardTitle>
+            <Button type="button" variant="ghost" onClick={() => setSelectedSessionsUser(null)}>
+              Close
+            </Button>
+          </div>
           {sessions.length === 0 ? (
             <p className="text-sm text-[var(--color-text-secondary)]">No active sessions.</p>
           ) : (

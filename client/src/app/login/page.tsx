@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { HelpCircle, KeyRound, Lock, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, HelpCircle, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -21,6 +21,7 @@ export default function LoginPage() {
   const redirectingRef = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
   const [showForgotHelp, setShowForgotHelp] = useState(false);
@@ -129,6 +130,14 @@ export default function LoginPage() {
     }
   };
 
+  if (mode === "server" && loading) {
+    return (
+      <div className="mx-auto w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-6 text-center text-sm text-[var(--color-text-secondary)]">
+        Checking active session...
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
       <div className="space-y-1 text-center">
@@ -168,37 +177,56 @@ export default function LoginPage() {
 
         {!mfaChallengeToken ? (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                Email (required)
-              </label>
-              <input
-                id="login-email"
-                type="email"
-                required={mode !== "demo"}
-                autoComplete="email"
-                placeholder="name@company.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
+            {mode !== "demo" ? (
+              <>
+                <div>
+                  <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
+                    Email (required)
+                  </label>
+                  <input
+                    id="login-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="name@company.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
+                  />
+                </div>
 
-            <div>
-              <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                Password (required)
-              </label>
-              <input
-                id="login-password"
-                type="password"
-                required={mode !== "demo"}
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
+                <div>
+                  <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
+                    Password (required)
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="login-password"
+                      type={showPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      placeholder="Enter your password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-11 pl-3 text-sm"
+                    />
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={showPassword ? "Hide characters" : "Reveal characters"}
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute top-1/2 right-1 inline-flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
+                Running in local Demo Mode with fictional gym data. No sign-in credentials are required.
+              </p>
+            )}
 
             {error ? (
               <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
@@ -206,7 +234,7 @@ export default function LoginPage() {
               </p>
             ) : null}
 
-            <Button type="submit" disabled={submitting} className="w-full">
+            <Button type="submit" allowOffline={mode === "demo"} disabled={submitting} className="w-full">
               {submitting ? "Signing in..." : mode === "demo" ? "Open Demo Overview" : "Sign in"}
             </Button>
           </form>
@@ -226,6 +254,8 @@ export default function LoginPage() {
                   id="mfa-code"
                   type="text"
                   inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   required
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
@@ -287,29 +317,31 @@ export default function LoginPage() {
           </form>
         )}
 
-        <div className="border-t border-[var(--color-border)] pt-3">
-          <button
-            type="button"
-            aria-expanded={showForgotHelp}
-            onClick={() => setShowForgotHelp((v) => !v)}
-            className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[var(--color-accent-text)] hover:underline"
-          >
-            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Forgot password?</span>
-          </button>
+        {mode !== "demo" ? (
+          <div className="border-t border-[var(--color-border)] pt-3">
+            <button
+              type="button"
+              aria-expanded={showForgotHelp}
+              onClick={() => setShowForgotHelp((v) => !v)}
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[var(--color-accent-text)] hover:underline"
+            >
+              <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Forgot password?</span>
+            </button>
 
-          {showForgotHelp ? (
-            <div className="mt-2 space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
-              <p className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
-                <KeyRound className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
-                <span>Password recovery</span>
-              </p>
-              <p>
-                Contact your gym Owner or Manager to issue a temporary password reset, or reach out to your workspace administrator.
-              </p>
-            </div>
-          ) : null}
-        </div>
+            {showForgotHelp ? (
+              <div className="mt-2 space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
+                <p className="flex items-center gap-1.5 font-semibold text-[var(--color-text-primary)]">
+                  <KeyRound className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
+                  <span>Password recovery</span>
+                </p>
+                <p>
+                  Contact your gym Owner or Manager to issue a temporary password reset, or reach out to your workspace administrator.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Card>
     </div>
   );

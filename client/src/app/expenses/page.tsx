@@ -34,6 +34,7 @@ export default function ExpensesPage() {
   const [reference, setReference] = useState("");
   const [voidTarget, setVoidTarget] = useState<ExpenseRow | null>(null);
   const [voidReason, setVoidReason] = useState("");
+  const [voidError, setVoidError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -92,7 +93,12 @@ export default function ExpensesPage() {
 
   const handleVoid = async () => {
     if (!voidTarget) return;
+    if (!voidReason.trim()) {
+      setVoidError("Please enter a reversal reason before voiding.");
+      return;
+    }
     setError(null);
+    setVoidError(null);
     setFeedback(null);
     try {
       await apiFetch(`/api/v1/expenses/${voidTarget.id}/void`, {
@@ -104,16 +110,19 @@ export default function ExpensesPage() {
       setFeedback("Negative reversal entry recorded.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to void expense.");
+      setVoidError(err instanceof ApiProblemError ? err.message : "Failed to void expense.");
     }
   };
 
   if (demo) {
     return (
-      <Card>
-        <CardTitle>Expenses (Demo)</CardTitle>
-        <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Append-only expense tracking and reversals run in server mode.</p>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader title="Expenses" subtitle="Append-only expense ledger" />
+        <Card>
+          <CardTitle>Expenses (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Append-only expense tracking and reversals run in server mode.</p>
+        </Card>
+      </div>
     );
   }
 
@@ -127,8 +136,16 @@ export default function ExpensesPage() {
         subtitle={`Append-only expense ledger · Net total: ${formatMoneyMinor(netTotalMinor, currency)}`}
       />
 
-      {error ? <p role="alert" className="rounded-md bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
-      {feedback ? <p role="status" className="rounded-md bg-[#ECFDF5] p-3 text-sm text-[#047857]">{feedback}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
+          {error}
+        </p>
+      ) : null}
+      {feedback ? (
+        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
+          {feedback}
+        </p>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
@@ -212,7 +229,7 @@ export default function ExpensesPage() {
           {items.length === 0 ? (
             <p className="text-sm text-[var(--color-text-secondary)]">No expenses recorded.</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div tabIndex={0} role="region" aria-label="Expense entries table" className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead>
                   <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
@@ -228,7 +245,7 @@ export default function ExpensesPage() {
                     const alreadyReversed = reversedIds.has(e.id);
                     return (
                       <tr key={e.id} className="border-b border-[var(--color-border)]">
-                        <td className="py-2.5 pr-3 font-mono text-xs">{e.expenseDate}</td>
+                        <td className="py-2.5 pr-3 font-mono text-xs whitespace-nowrap">{e.expenseDate}</td>
                         <td className="py-2.5 pr-3">
                           <p className="font-medium">{e.category} · {e.supplier}</p>
                           <p className="text-xs text-[var(--color-text-secondary)]">
@@ -265,6 +282,7 @@ export default function ExpensesPage() {
           if (!o) {
             setVoidTarget(null);
             setVoidReason("");
+            setVoidError(null);
           }
         }}
         title="Void expense entry"
@@ -286,9 +304,17 @@ export default function ExpensesPage() {
           id="void-exp-reason"
           required
           value={voidReason}
-          onChange={(e) => setVoidReason(e.target.value)}
+          onChange={(e) => {
+            setVoidReason(e.target.value);
+            if (voidError) setVoidError(null);
+          }}
           className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
         />
+        {voidError ? (
+          <p role="alert" className="mt-2 text-xs font-medium text-[var(--color-danger-text)]">
+            {voidError}
+          </p>
+        ) : null}
       </ConfirmDialog>
     </div>
   );

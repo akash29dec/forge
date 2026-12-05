@@ -136,6 +136,7 @@ function ServerOverviewView() {
   const nowMs = useHydratedNowMs();
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [quickQueryError, setQuickQueryError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -203,6 +204,7 @@ function ServerOverviewView() {
       }>(`/api/v1/members?q=${encodeURIComponent(normalizedQuickQuery)}&limit=5`)
         .then(({ data }) => {
           if (!active) return;
+          setQuickQueryError(null);
           setQuickMatches(
             data.items.map((m) => ({
               id: m.id,
@@ -213,7 +215,9 @@ function ServerOverviewView() {
             })),
           );
         })
-        .catch(() => {});
+        .catch(() => {
+          if (active) setQuickQueryError("Unable to search members right now.");
+        });
     }, 180);
     return () => {
       active = false;
@@ -429,7 +433,7 @@ function ServerOverviewView() {
       onQuickCheckInQueryChange={setQuickQuery}
       quickCheckInMatches={normalizedQuickQuery.length >= 2 ? quickMatches : []}
       onQuickCheckInSubmit={handleQuickCheckInSubmit}
-      error={error}
+      error={error ?? quickQueryError}
       loading={loading}
     />
   );
