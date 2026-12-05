@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    command: ["postgres", "-c", "max_connections=200"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-forge}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      FORGE_MIGRATOR_PASSWORD: ${FORGE_MIGRATOR_PASSWORD:?Set FORGE_MIGRATOR_PASSWORD in .env}
+      FORGE_APP_PASSWORD: ${FORGE_APP_PASSWORD:?Set FORGE_APP_PASSWORD in .env}
+    volumes:
+      - forge_pg_prod_data:/var/lib/postgresql/data
+      - ../scripts/db/001_init_roles.sh:/docker-entrypoint-initdb.d/001_init_roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-forge}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - forge_internal
+
+  forge-api:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:5000
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-forge};Username=forge_app;Password=${FORGE_APP_PASSWORD}"
+      Forge__RequireOwnerMfa: "true"
+    networks:
+      - forge_internal
+      - forge_proxy
+
+  forge-web:
+    build:
+      context: ..
+      dockerfile: client/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - forge-api
+    environment:
+      NEXT_PUBLIC_FORGE_MODE: server
+      FORGE_INTERNAL_API_BASE_URL: http://forge-api:5000
+    networks:
+      - forge_proxy
+
+  caddy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    depends_on:
+      - forge-web
+      - forge-api
+    environment:
+      FORGE_DOMAIN: ${FORGE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - forge_caddy_data:/data
+      - forge_caddy_config:/config
+    networks:
+      - forge_proxy
+
+networks:
+  forge_internal:
+    internal: true
+  forge_proxy:
+    driver: bridge
+
+volumes:
+  forge_pg_prod_data:
+  forge_caddy_data:
+  forge_caddy_config:

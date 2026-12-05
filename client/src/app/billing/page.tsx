@@ -1,0 +1,712 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Download, FileText, Search } from "lucide-react";
+import { PageHeader } from "@/components/ui/page-header";
+import { Card, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useDemoStore } from "@/demo/demo-store";
+import type { DemoPayment } from "@/demo/types";
+import { formatMoneyMinor } from "@/lib/format";
+import { isDemoMode } from "@/lib/data/mode";
+import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { cn } from "@/lib/utils";
+
+interface ServerInvoiceRow {
+  id: string;
+  number: string;
+  memberId: string;
+  issueDate: string;
+  dueDate: string;
+  status: string;
+  totalMinor: number;
+  allocatedMinor: number;
+  outstandingMinor: number;
+  currency: string;
+}
+
+interface ServerPaymentRow {
+  id: string;
+  memberId: string;
+  amountMinor: number;
+  refundedMinor: number;
+  allocatedMinor: number;
+  unallocatedMinor: number;
+  currency: string;
+  method: string;
+  externalReference: string | null;
+}
+
+interface ServerMemberOpt {
+  id: string;
+  memberCode: string;
+  displayName: string;
+}
+
+type InvoiceTab = "outstanding" | "paid" | "all";
+
+function InvoiceTone(status: string) {
+  if (status === "paid") return "active" as const;
+  if (status === "partially_paid") return "warning" as const;
+  if (status === "void") return "neutral" as const;
+  return "danger" as const;
+}
+
+function ServerBillingView() {
+  const { authenticated, apiFetch } = useSession();
+  const [members, setMembers] = useState<ServerMemberOpt[]>([]);
+  const [invoices, setInvoices] = useState<ServerInvoiceRow[]>([]);
+  const [payments, setPayments] = useState<ServerPaymentRow[]>([]);
+  const [currency, setCurrency] = useState("INR");
+  const [memberId, setMemberId] = useState("");
+  const [amountRupees, setAmountRupees] = useState("1000");
+  const [method, setMethod] = useState<DemoPayment["method"]>("upi_manual");
+  const [extRef, setExtRef] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [tab, setTab] = useState<InvoiceTab>("outstanding");
+  const [searchInv, setSearchInv] = useState("");
+
+  const loadBilling = useCallback(async () => {
+    try {
+      const [m, i, p, ov] = await Promise.all([
+        apiFetch<{ items: ServerMemberOpt[] }>("/api/v1/members?limit=50"),
+        apiFetch<{ items: ServerInvoiceRow[] }>("/api/v1/invoices?limit=50"),
+        apiFetch<{ items: ServerPaymentRow[] }>("/api/v1/payments?limit=50"),
+        apiFetch<{ currency: string }>("/api/v1/overview"),
+      ]);
+      setMembers(m.data.items);
+      const firstMem = m.data.items[0];
+      if (firstMem) setMemberId((prev) => prev || firstMem.id);
+      setInvoices(i.data.items);
+      setPayments(p.data.items);
+      setCurrency(ov.data.currency);
+    } catch {
+      // ignore
+    }
+  }, [apiFetch]);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let active = true;
+    Promise.all([
+      apiFetch<{ items: ServerMemberOpt[] }>("/api/v1/members?limit=50"),
+      apiFetch<{ items: ServerInvoiceRow[] }>("/api/v1/invoices?limit=50"),
+      apiFetch<{ items: ServerPaymentRow[] }>("/api/v1/payments?limit=50"),
+      apiFetch<{ currency: string }>("/api/v1/overview"),
+    ])
+      .then(([m, i, p, ov]) => {
+        if (!active) return;
+        setMembers(m.data.items);
+        const firstMem = m.data.items[0];
+        if (firstMem) setMemberId(firstMem.id);
+        setInvoices(i.data.items);
+        setPayments(p.data.items);
+        setCurrency(ov.data.currency);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [apiFetch, authenticated]);
+
+  const handleRecordPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback(null);
+    const amountMinor = Math.round(Number(amountRupees) * 100);
+    try {
+      const { data } = await apiFetch<{ payment: { amountMinor: number; currency: string; unallocatedMinor: number } }>(
+        "/api/v1/payments",
+        {
+          method: "POST",
+          idempotencyKey: crypto.randomUUID(),
+          body: {
+            memberId,
+            amountMinor,
+            currency,
+            method,
+            receivedAt: null,
+            externalReference: extRef.trim() || null,
+            allocations: null,
+          },
+        },
+      );
+      setExtRef("");
+      setFeedback(
+        `Recorded payment (${formatMoneyMinor(data.payment.amountMinor, data.payment.currency)}). Unallocated credit: ${formatMoneyMinor(data.payment.unallocatedMinor, data.payment.currency)}.`,
+      );
+      await loadBilling();
+    } catch (err) {
+      setFeedback(err instanceof ApiProblemError ? err.message : "Payment failed.");
+    }
+  };
+
+  const outstandingInvoices = invoices.filter((i) => i.status !== "void" && i.outstandingMinor > 0);
+  const outstandingMinor = outstandingInvoices.reduce((s, i) => s + i.outstandingMinor, 0);
+  const paymentsReceivedMinor = payments.reduce((s, p) => s + (p.amountMinor - p.refundedMinor), 0);
+  const totalBilledMinor = invoices.filter((i) => i.status !== "void").reduce((s, i) => s + i.totalMinor, 0);
+  const collectionPct = totalBilledMinor > 0 ? Math.min(100, Math.round((paymentsReceivedMinor / totalBilledMinor) * 100)) : 0;
+
+  const filteredInvoices = useMemo(() => {
+    const q = searchInv.trim().toLowerCase();
+    return invoices
+      .filter((inv) => {
+        if (tab === "outstanding") return inv.status !== "void" && inv.outstandingMinor > 0;
+        if (tab === "paid") return inv.status === "paid";
+        return true;
+      })
+      .filter((inv) => {
+        if (!q) return true;
+        const memberName = members.find((m) => m.id === inv.memberId)?.displayName.toLowerCase() ?? "";
+        return inv.number.toLowerCase().includes(q) || memberName.includes(q);
+      });
+  }, [invoices, members, searchInv, tab]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Billing"
+        subtitle="Track what is owed and reconcile payments received. Recorded manually. Not verified by a bank or payment provider."
+        actions={
+          <Button asChild variant="secondary">
+            <Link href="/reports">
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Export invoices</span>
+            </Link>
+          </Button>
+        }
+      />
+
+      {/* Unified 3-column KPI strip */}
+      <section
+        aria-label="Billing summary"
+        className="grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      >
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Outstanding balance</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {formatMoneyMinor(outstandingMinor, currency)}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+            {outstandingInvoices.length} unpaid invoices
+          </p>
+        </div>
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Payments received</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {formatMoneyMinor(paymentsReceivedMinor, currency)}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">All recorded payments</p>
+        </div>
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Collection rate</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {collectionPct}%
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">By invoice amount</p>
+        </div>
+      </section>
+
+      {/* Invoices Card */}
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
+            {(
+              [
+                { id: "outstanding", label: "Outstanding" },
+                { id: "paid", label: "Paid" },
+                { id: "all", label: "All invoices" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTab(opt.id)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 transition-colors",
+                  tab === opt.id
+                    ? "bg-[var(--color-bg-surface)] font-semibold text-[var(--color-text-primary)] shadow-xs"
+                    : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-secondary)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              aria-label="Search invoices by member"
+              value={searchInv}
+              onChange={(e) => setSearchInv(e.target.value)}
+              placeholder="Search invoices by member"
+              className="h-10 w-full rounded-lg border border-[var(--color-border)] py-1.5 pr-3 pl-8 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+                <th className="py-2.5 pr-4 font-medium">Invoice</th>
+                <th className="py-2.5 pr-4 font-medium">Member</th>
+                <th className="py-2.5 pr-4 font-medium">Issue date</th>
+                <th className="py-2.5 pr-4 font-medium">Status</th>
+                <th className="py-2.5 pr-4 text-right font-medium">Amount</th>
+                <th className="py-2.5 text-right font-medium" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--color-border)]">
+              {filteredInvoices.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
+                    No invoices match this filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredInvoices.map((inv) => {
+                  const memberName = members.find((m) => m.id === inv.memberId)?.displayName ?? inv.memberId;
+                  return (
+                    <tr key={inv.id} className="hover:bg-[var(--color-bg-subtle)]/50">
+                      <td className="py-3 pr-4">
+                        <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-text-primary)]">
+                          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          </span>
+                          {inv.number}
+                        </span>
+                      </td>
+                      <td className="py-3 pr-4 font-medium text-[var(--color-text-primary)]">{memberName}</td>
+                      <td className="tabular-nums py-3 pr-4 text-xs text-[var(--color-text-secondary)]">
+                        {inv.issueDate}
+                      </td>
+                      <td className="py-3 pr-4">
+                        <StatusBadge
+                          tone={InvoiceTone(inv.status)}
+                          label={inv.status === "open" ? "Pending" : inv.status.replace("_", " ")}
+                        />
+                      </td>
+                      <td className="tabular-nums py-3 pr-4 text-right font-semibold text-[var(--color-text-primary)]">
+                        {formatMoneyMinor(
+                          inv.outstandingMinor > 0 ? inv.outstandingMinor : inv.totalMinor,
+                          inv.currency,
+                        )}
+                      </td>
+                      <td className="py-3 text-right">
+                        <Link
+                          href={`/billing/invoices/${inv.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)] hover:underline"
+                        >
+                          <span>View invoice</span>
+                          <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* Record Manual Payment + Payments Log */}
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="space-y-4 lg:col-span-3">
+          <div>
+            <CardTitle>Record manual payment</CardTitle>
+            <p className="mt-1 text-xs font-medium text-[var(--color-warning-text)]">
+              Recorded manually. Not verified by a bank or payment provider.
+            </p>
+          </div>
+
+          <form onSubmit={handleRecordPayment} className="grid gap-3 sm:grid-cols-2">
+            <select
+              aria-label="Member"
+              required
+              value={memberId}
+              onChange={(e) => setMemberId(e.target.value)}
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            >
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.displayName} ({m.memberCode})
+                </option>
+              ))}
+            </select>
+
+            <input
+              aria-label={`Amount in ${currency}`}
+              type="number"
+              min="1"
+              step="0.01"
+              required
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              placeholder={`Amount (${currency})`}
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            />
+
+            <select
+              aria-label="Payment method"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as DemoPayment["method"])}
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            >
+              <option value="cash">Cash</option>
+              <option value="upi_manual">UPI (manual)</option>
+              <option value="card_manual">Card (manual)</option>
+              <option value="bank_transfer">Bank transfer</option>
+              <option value="other">Other</option>
+            </select>
+
+            <div className="flex gap-2">
+              <input
+                aria-label="External reference"
+                value={extRef}
+                onChange={(e) => setExtRef(e.target.value)}
+                placeholder="Ref (optional)"
+                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+              />
+              <Button type="submit">Record</Button>
+            </div>
+          </form>
+
+          {feedback ? (
+            <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 text-xs">
+              {feedback}
+            </p>
+          ) : null}
+        </Card>
+
+        <Card className="space-y-3 lg:col-span-2">
+          <CardTitle>Manual Payments ({payments.length})</CardTitle>
+          <ul className="divide-y divide-[var(--color-border)] text-sm">
+            {payments.slice(0, 6).map((pay) => (
+              <li key={pay.id} className="flex items-center justify-between py-2.5">
+                <div className="min-w-0">
+                  <Link href={`/billing/payments/${pay.id}`} className="font-semibold text-[var(--color-accent-text)] hover:underline">
+                    {pay.id.slice(0, 14)}...
+                  </Link>
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    {pay.method} · {pay.externalReference ?? "No ref"}
+                  </p>
+                </div>
+                <div className="text-right text-xs">
+                  <p className="tabular-nums font-semibold">{formatMoneyMinor(pay.amountMinor, pay.currency)}</p>
+                  <p className="tabular-nums text-[var(--color-text-secondary)]">
+                    Unalloc: {formatMoneyMinor(pay.unallocatedMinor, pay.currency)}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function DemoBillingView() {
+  const { state, getInvoiceOutstandingMinor, getPaymentUnallocatedMinor, recordPayment } = useDemoStore();
+
+  const [memberId, setMemberId] = useState(state.members[5]?.id ?? "");
+  const [amountRupees, setAmountRupees] = useState("1000");
+  const [method, setMethod] = useState<DemoPayment["method"]>("upi_manual");
+  const [extRef, setExtRef] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [tab, setTab] = useState<InvoiceTab>("outstanding");
+  const [searchInv, setSearchInv] = useState("");
+
+  const handleRecordPayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountMinor = Math.round(Number(amountRupees) * 100);
+    const res = recordPayment({
+      memberId,
+      amountMinor,
+      method,
+      externalReference: extRef || null,
+    });
+    setFeedback(
+      res.ok && res.data
+        ? `Recorded demo payment (${formatMoneyMinor(res.data.amountMinor, res.data.currency)}). Auto-allocated to oldest open invoice(s).`
+        : res.error ?? "Payment failed.",
+    );
+    if (res.ok) setExtRef("");
+  };
+
+  const outstandingInvoices = state.invoices.filter(
+    (inv) => inv.status !== "void" && getInvoiceOutstandingMinor(inv.id) > 0,
+  );
+  const outstandingMinor = outstandingInvoices.reduce((s, inv) => s + getInvoiceOutstandingMinor(inv.id), 0);
+  const paymentsReceivedMinor =
+    state.payments.reduce((s, p) => s + p.amountMinor, 0) -
+    state.refunds.reduce((s, r) => s + r.amountMinor, 0);
+  const totalBilledMinor = state.invoices
+    .filter((i) => i.status !== "void")
+    .reduce((s, i) => s + i.totalMinor, 0);
+  const collectionPct = totalBilledMinor > 0 ? Math.min(100, Math.round((paymentsReceivedMinor / totalBilledMinor) * 100)) : 0;
+
+  const filteredInvoices = useMemo(() => {
+    const q = searchInv.trim().toLowerCase();
+    return state.invoices
+      .filter((inv) => {
+        const out = getInvoiceOutstandingMinor(inv.id);
+        if (tab === "outstanding") return inv.status !== "void" && out > 0;
+        if (tab === "paid") return inv.status === "paid";
+        return true;
+      })
+      .filter((inv) => {
+        if (!q) return true;
+        const member = state.members.find((m) => m.id === inv.memberId);
+        const name = member ? `${member.firstName} ${member.lastName}`.toLowerCase() : "";
+        return inv.number.toLowerCase().includes(q) || name.includes(q);
+      });
+  }, [getInvoiceOutstandingMinor, searchInv, state.invoices, state.members, tab]);
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Billing"
+        subtitle="Track what is owed and reconcile payments received. Demo payment — not verified by a bank or payment provider."
+      />
+
+      <section
+        aria-label="Billing summary"
+        className="grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+      >
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Outstanding balance</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {formatMoneyMinor(outstandingMinor, state.branch.currency)}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
+            {outstandingInvoices.length} unpaid invoices
+          </p>
+        </div>
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Payments received</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {formatMoneyMinor(paymentsReceivedMinor, state.branch.currency)}
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">All recorded payments</p>
+        </div>
+        <div className="p-5">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">Collection rate</p>
+          <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[var(--color-text-primary)]">
+            {collectionPct}%
+          </p>
+          <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">By invoice amount</p>
+        </div>
+      </section>
+
+      <Card className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
+            {(
+              [
+                { id: "outstanding", label: "Outstanding" },
+                { id: "paid", label: "Paid" },
+                { id: "all", label: "All invoices" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setTab(opt.id)}
+                className={cn(
+                  "rounded-md px-3 py-1.5 transition-colors",
+                  tab === opt.id
+                    ? "bg-[var(--color-bg-surface)] font-semibold text-[var(--color-text-primary)] shadow-xs"
+                    : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-secondary)]"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              aria-label="Search invoices by member"
+              value={searchInv}
+              onChange={(e) => setSearchInv(e.target.value)}
+              placeholder="Search invoices by member"
+              className="h-10 w-full rounded-lg border border-[var(--color-border)] py-1.5 pr-3 pl-8 text-xs"
+            />
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+                <th className="py-2.5 pr-4 font-medium">Invoice</th>
+                <th className="py-2.5 pr-4 font-medium">Member</th>
+                <th className="py-2.5 pr-4 font-medium">Issue date</th>
+                <th className="py-2.5 pr-4 font-medium">Status</th>
+                <th className="py-2.5 pr-4 text-right font-medium">Amount</th>
+                <th className="py-2.5 text-right font-medium" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--color-border)]">
+              {filteredInvoices.map((inv) => {
+                const member = state.members.find((m) => m.id === inv.memberId);
+                const outstanding = getInvoiceOutstandingMinor(inv.id);
+                return (
+                  <tr key={inv.id} className="hover:bg-[var(--color-bg-subtle)]/50">
+                    <td className="py-3 pr-4">
+                      <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-text-primary)]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                        {inv.number}
+                      </span>
+                    </td>
+                    <td className="py-3 pr-4 font-medium text-[var(--color-text-primary)]">
+                      {member ? `${member.firstName} ${member.lastName}` : inv.memberId}
+                    </td>
+                    <td className="tabular-nums py-3 pr-4 text-xs text-[var(--color-text-secondary)]">
+                      {inv.issueDate}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <StatusBadge
+                        tone={InvoiceTone(inv.status)}
+                        label={inv.status === "open" ? "Pending" : inv.status.replace("_", " ")}
+                      />
+                    </td>
+                    <td className="tabular-nums py-3 pr-4 text-right font-semibold text-[var(--color-text-primary)]">
+                      {formatMoneyMinor(outstanding > 0 ? outstanding : inv.totalMinor, inv.currency)}
+                    </td>
+                    <td className="py-3 text-right">
+                      <Link
+                        href={`/billing/invoices/${inv.id}`}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-accent-text)] hover:underline"
+                      >
+                        <span>View invoice</span>
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="space-y-4 lg:col-span-3">
+          <div>
+            <CardTitle>Record manual payment (Demo)</CardTitle>
+            <p className="mt-1 text-xs font-medium text-[var(--color-warning-text)]">
+              Demo payment — not a real transaction. Recorded manually. Not verified by a bank or payment provider.
+            </p>
+          </div>
+
+          <form onSubmit={handleRecordPayment} className="grid gap-3 sm:grid-cols-2">
+            <select
+              aria-label="Member"
+              required
+              value={memberId}
+              onChange={(e) => setMemberId(e.target.value)}
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            >
+              {state.members.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.firstName} {m.lastName}
+                </option>
+              ))}
+            </select>
+
+            <input
+              aria-label="Amount in INR"
+              type="number"
+              min="1"
+              step="0.01"
+              required
+              value={amountRupees}
+              onChange={(e) => setAmountRupees(e.target.value)}
+              placeholder="Amount (INR)"
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            />
+
+            <select
+              aria-label="Payment method"
+              value={method}
+              onChange={(e) => setMethod(e.target.value as DemoPayment["method"])}
+              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+            >
+              <option value="cash">Cash</option>
+              <option value="upi_manual">UPI (manual)</option>
+              <option value="card_manual">Card (manual)</option>
+              <option value="bank_transfer">Bank transfer</option>
+              <option value="other">Other</option>
+            </select>
+
+            <div className="flex gap-2">
+              <input
+                aria-label="External reference"
+                value={extRef}
+                onChange={(e) => setExtRef(e.target.value)}
+                placeholder="Ref (optional)"
+                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+              />
+              <Button type="submit">Record</Button>
+            </div>
+          </form>
+
+          {feedback ? (
+            <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 text-xs">
+              {feedback}
+            </p>
+          ) : null}
+        </Card>
+
+        <Card className="space-y-3 lg:col-span-2">
+          <CardTitle>Manual Payments ({state.payments.length})</CardTitle>
+          <ul className="divide-y divide-[var(--color-border)] text-sm">
+            {state.payments.map((pay) => {
+              const member = state.members.find((m) => m.id === pay.memberId);
+              const unalloc = getPaymentUnallocatedMinor(pay.id);
+              return (
+                <li key={pay.id} className="flex items-center justify-between py-2.5">
+                  <div>
+                    <Link href={`/billing/payments/${pay.id}`} className="font-semibold text-[var(--color-accent-text)] hover:underline">
+                      {member ? `${member.firstName} ${member.lastName}` : pay.memberId}
+                    </Link>
+                    <p className="text-xs text-[var(--color-text-secondary)]">
+                      {pay.method} · {pay.externalReference ?? "No ref"}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs">
+                    <p className="tabular-nums font-semibold">{formatMoneyMinor(pay.amountMinor, pay.currency)}</p>
+                    <p className="tabular-nums text-[var(--color-text-secondary)]">
+                      Unalloc: {formatMoneyMinor(unalloc, pay.currency)}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export default function BillingPage() {
+  return isDemoMode() ? <DemoBillingView /> : <ServerBillingView />;
+}

@@ -1,0 +1,26 @@
+{
+  "name": "forge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Forge gym business-management application",
+  "engines": {
+    "node": ">=24.0.0 <25.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode server",
+    "start:server": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode server",
+    "start:demo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode demo",
+    "stop": "docker compose -f deploy/docker-compose.yml --env-file .env down",
+    "dev:client": "npm --prefix client run dev",
+    "build:client": "npm --prefix client run build",
+    "lint:client": "npm --prefix client run lint",
+    "typecheck:client": "npm --prefix client run typecheck",
+    "test:client": "npm --prefix client run test",
+    "verify:client": "npm --prefix client run lint && npm --prefix client run typecheck && npm --prefix client run test && npm --prefix client run build",
+    "build:server": "dotnet build server/Forge.sln",
+    "test:server:domain": "dotnet test server/tests/Forge.Domain.Tests",
+    "test:server:api": "dotnet test server/tests/Forge.Api.Tests",
+    "test:server:db": "dotnet test server/tests/Forge.Database.Tests"
+  }
+}

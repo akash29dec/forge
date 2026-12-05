@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:18.1-alpine
+    container_name: forge-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-forge}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      FORGE_MIGRATOR_PASSWORD: ${FORGE_MIGRATOR_PASSWORD:?Set FORGE_MIGRATOR_PASSWORD in .env}
+      FORGE_APP_PASSWORD: ${FORGE_APP_PASSWORD:?Set FORGE_APP_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - forge_pg_data:/var/lib/postgresql/data
+      - ../scripts/db/001_init_roles.sh:/docker-entrypoint-initdb.d/001_init_roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-forge}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - forge_internal
+
+networks:
+  forge_internal:
+    driver: bridge
+
+volumes:
+  forge_pg_data:

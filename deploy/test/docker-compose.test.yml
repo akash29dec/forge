@@ -1,0 +1,18 @@
+services:
+  postgres-test:
+    image: postgres:18.1-alpine
+    environment:
+      POSTGRES_DB: forge_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: test_postgres_password
+      FORGE_MIGRATOR_PASSWORD: test_migrator_password
+      FORGE_APP_PASSWORD: test_app_password
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ../../scripts/db/001_init_roles.sh:/docker-entrypoint-initdb.d/001_init_roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d forge_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 10

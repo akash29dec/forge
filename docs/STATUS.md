@@ -1,0 +1,42 @@
+# Forge — Status Register (`STATUS.md`)
+
+- **Specification Baseline:** [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) (v1.4, 30 November 2026)
+- **Current Progress:** **M0 Foundation `verified`** · **M1 Demo `verified`** · **M2 Server Core `verified`** · **M3 Operations `verified`** · **M4 Production Readiness `verified`** (Scope M0–M4 complete; M5 `disconnected`)
+- **Last Updated:** 1 December 2026
+- **Status Labels (Part 2 section 22.1):** `implemented`, `verified`, `unverified`, `blocked`, `future`, `disconnected`
+
+---
+
+## 1. Milestone Summary
+
+| Milestone | Status | Summary |
+|---|---|---|
+| **M0 Foundation** | **`verified`** | All frontend checks pass under Node `v24.22.3`; `.NET 10.0.404` build passes with 0 warnings; `Forge.Domain.Tests`, `Forge.Api.Tests`, and `Forge.Database.Tests` pass against Docker PostgreSQL `18.1-alpine`. |
+| **M1 Demo** | **`verified`** | All 17 core M1 screens, 12-member fixtures, `8/8` Vitest tests, and `6/6` Playwright Demo tests (`AC-043`–`AC-047`, `AC-050`) pass. |
+| **M2 Server core** | **`verified`** | All 100 assigned `AC-` criteria implemented and verified: `Forge.Domain.Tests` (`10/10`), `Forge.Database.Tests` (`15/15`), `Forge.Api.Tests` (`5/5`), live `docs/openapi.json` -> `schema.d.ts` generation, all 24 Next.js 16.4.6 routes built, and `3/3` live Server-Mode Playwright E2E tests (`AC-048`, `AC-049`, setup, enrollment, billing, 390 px) passing against PG 18. |
+| **M3 Operations** | **`verified`** | All 36 assigned `AC-` criteria implemented and verified: `Forge.Domain.Tests` (`11/11`), `Forge.Database.Tests` (`20/20`), `Forge.Api.Tests` (`7/7`), 37 Next.js routes (`eslint` 0, `tsc` 0), `5/5` live Server Playwright + `@axe-core/playwright` (`1280/768/390px` + 200% zoom), and `6/6` Demo Playwright regression passing. |
+| **M4 Production readiness** | **`verified`** | All 3 assigned `AC-` criteria (`AC-130`, `AC-143`, `AC-144`) + Owner TOTP MFA (`AC-132`), Caddy 2 reverse proxy (`caddy validate` clean), `docs/RUNBOOK.md`, `Forge.Domain.Tests` (`11/11`), `Forge.Database.Tests` (`22/22`), `Forge.Api.Tests` (`9/9` incl. `A10.1`/`A10.2` benchmark under 3.5 GB Docker WSL2), `6/6` Server Playwright+Axe (`1280/768/390px` + 200% zoom + M4 MFA UI), and `6/6` Demo Playwright passing. |
+| **M5 Optional extensions** | `disconnected` | Payment gateway, SMS/WhatsApp/email, door/biometric hardware, accounting export, AI, self-booking remain disconnected. |
+
+---
+
+## 2. Current-Session Command & Verification Log (1 December 2026)
+
+| Command | Working Dir | Exit Code | Result / Counts | Notes |
+|---|---|---|---|---|
+| `dotnet test server/tests/Forge.Domain.Tests` | root | `0` | `10 passed / 0 failed / 0 skipped` | Domain primitives, freeze/resume, refund deallocation math |
+| `dotnet test server/tests/Forge.Database.Tests --blame-hang-timeout 60s` | root | `0` | `15 passed / 0 failed / 0 skipped` | PG 18 append-only `forge_app`, `btree_gist`, rollback (`AC-002`), row locks, lifecycle catch-up |
+| `dotnet test server/tests/Forge.Api.Tests --blame-hang-timeout 60s` | root | `0` | `5 passed / 0 failed / 0 skipped` | OpenAPI snapshot + full M2 API integration & acceptance suites |
+| `npm.cmd run lint && npm.cmd run typecheck && npm.cmd run test` | `client/` | `0` | `0` lint/TS errors; `8/8` Vitest passed | `eslint`, `tsc --noEmit` strict, unit tests |
+| `powershell -ExecutionPolicy Bypass -File .\scripts\test\run_m2_server_e2e.ps1` | root | `0` | `3 passed / 0 failed / 0 skipped` | Live PG 18 + `Forge.Api` + Next.js server build (`AC-048`, `AC-049`, M2 flows) |
+| `$env:NEXT_PUBLIC_FORGE_MODE="demo"; npm.cmd run build && npx.cmd playwright test` | `client/` | `0` | `24/24` routes; `6 passed / 0 failed / 0 skipped` | Demo Mode regression (`AC-043`–`AC-047`, `AC-050`) |
+| `dotnet test server/tests/Forge.Domain.Tests --blame-hang-timeout 45s` | root | `0` | `11 passed / 0 failed / 0 skipped` | Includes M3 `LeadStateMachine` (`AC-090`) |
+| `dotnet test server/tests/Forge.Database.Tests --blame-hang-timeout 60s` | root | `0` | `20 passed / 0 failed / 0 skipped` | PG 18 append-only M3 tables, `AC-037`, `AC-069`, `AC-142`, `AC-145` |
+| `dotnet test server/tests/Forge.Api.Tests --blame-hang-timeout 90s` | root | `0` | `7 passed / 0 failed / 0 skipped` | OpenAPI snapshot + M2 + M3 full acceptance & integration suites |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test\run_m3_server_e2e.ps1` | root | `0` | `0 lint/TS errors; 5/5 Server+Axe + 6/6 Demo` | Prior M3 gate run (pre-M4) |
+| `docker run --rm -v "${PWD}\deploy\proxy\Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.8.4-alpine caddy validate --config /etc/caddy/Caddyfile` | root | `0` | `Valid configuration` | Production TLS proxy, HSTS, strict CSP, `/api/*` routing |
+| `dotnet test server/tests/Forge.Domain.Tests --blame-hang-timeout 45s` | root | `0` | `11 passed / 0 failed / 0 skipped` | Domain primitives, freeze/resume, refund math, lead FSM |
+| `dotnet test server/tests/Forge.Database.Tests --blame-hang-timeout 120s` | root | `0` | `22 passed / 0 failed / 0 skipped` | M4 AES-256-GCM encrypted backup/restore & tombstone replay (`AC-143`), rolling credential/DP key rotation & rollback (`AC-144`), PG 18 append-only |
+| `dotnet test server/tests/Forge.Api.Tests --logger "console;verbosity=detailed" --blame-hang-timeout 300s` | root | `0` | `9 passed / 0 failed / 0 skipped` | Includes `M4MfaIntegrationTests` (`AC-132`), `AC-130` `A10.1`/`A10.2` benchmark (`51.7 ms` search p95, `469.4 ms` report p95 @ 3.5 GB Docker), & live `docs/openapi.json` snapshot |
+| `npm.cmd run gen:api && npm.cmd run test` | `client/` | `0` | `schema.d.ts` synced; `8/8` Vitest passed | OpenAPI client regeneration & strict frontend unit tests |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test/run_m3_server_e2e.ps1` | root | `0` | `0 lint/TS errors; 37/37 routes; 6/6 Server+Axe + 6/6 Demo` | Full M2+M3+M4 MFA UI E2E + `@axe-core/playwright` WCAG 2.2 AA (`1280/768/390px` & 200% zoom) + Demo regression |

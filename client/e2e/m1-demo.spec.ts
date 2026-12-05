@@ -1,0 +1,126 @@
+import { test, expect } from "@playwright/test";
+
+const M1_ROUTES = [
+  "/overview",
+  "/members",
+  "/members/new",
+  "/members/m_01",
+  "/members/m_01/history",
+  "/enroll",
+  "/attendance",
+  "/classes",
+  "/classes/new",
+  "/classes/cls_02",
+  "/renewals",
+  "/billing",
+  "/billing/invoices/inv_06",
+  "/billing/payments/pay_09",
+  "/plans",
+  "/trainers",
+  "/trainers/tr_01",
+];
+
+test.describe("Milestone M1 Demo Acceptance Tests", () => {
+  test("AC-043: Browser refresh reloads cleanly on every implemented M1 route", async ({ page }) => {
+    for (const route of M1_ROUTES) {
+      const response = await page.goto(route);
+      expect(response?.status(), `Expected 200 on ${route}`).toBeLessThan(400);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    }
+  });
+
+  test("AC-044: Predictable browser Back/Forward across list and detail views", async ({ page }) => {
+    await page.goto("/members");
+    await page.getByRole("link", { name: "Rohan Deshmukh" }).click();
+    await expect(page).toHaveURL(/\/members\/m_01$/);
+    await expect(page.getByRole("heading", { name: "Rohan Deshmukh" })).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/members$/);
+
+    await page.goForward();
+    await expect(page).toHaveURL(/\/members\/m_01$/);
+  });
+
+  test("AC-045: Closing route-backed drawer restores parent list URL", async ({ page }) => {
+    await page.goto("/members?status=active");
+    await page.getByRole("button", { name: "Quick view" }).first().click();
+    await expect(page).toHaveURL(/preview=/);
+    await expect(page.getByRole("dialog")).toBeVisible();
+
+    await page.getByRole("button", { name: "Close drawer" }).click();
+    await expect(page).toHaveURL(/\/members\?status=active$/);
+  });
+
+  test("AC-046: Unknown route opens 404 page with links to Overview/Portal", async ({ page }) => {
+    await page.goto("/this-route-does-not-exist");
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Overview" }).first()).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: "Portal" })).toBeVisible();
+  });
+
+  test("AC-047: Zero horizontal page overflow at 390 px width on main M1 pages", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const route of ["/overview", "/members", "/attendance", "/classes", "/billing", "/plans", "/trainers"]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(overflow, `Horizontal overflow detected at 390px on ${route}`).toBe(false);
+    }
+  });
+
+  test("AC-050: Core workflows in demo mode send zero write requests to server", async ({ page }) => {
+    const serverWrites: string[] = [];
+    page.on("request", (req) => {
+      if (["POST", "PATCH", "PUT", "DELETE"].includes(req.method()) && req.url().includes("/api/")) {
+        serverWrites.push(`${req.method()} ${req.url()}`);
+      }
+    });
+
+    await page.goto("/overview");
+    await expect(page.getByText("Demo — fictional data. Nothing here is saved to a real system.")).toBeVisible();
+
+    // 1. Enroll new member
+    await page.goto("/enroll");
+    await page.getByLabel("First name (required)").fill("Demo");
+    await page.getByLabel("Last name (required)").fill("Tester");
+    await page.getByRole("button", { name: /Confirm enrollment/i }).click();
+    await expect(page.getByRole("heading", { name: "Demo Tester" })).toBeVisible();
+
+    // 2. Search & check in active member
+    await page.goto("/attendance");
+    await page.getByLabel("Lookup member for check-in").fill("Kabir");
+    await page.getByRole("button", { name: /Kabir Malhotra/i }).first().click();
+    await page.getByRole("button", { name: "Confirm check-in" }).click();
+    await expect(page.getByText(/Checked in Kabir Malhotra/i)).toBeVisible();
+
+    // 3. Record manual payment
+    await page.goto("/billing");
+    await page.getByRole("button", { name: "Record" }).click();
+    await expect(page.getByText(/Recorded demo payment/i)).toBeVisible();
+
+    expect(serverWrites).toEqual([]);
+  });
+
+  test("Online classes support Google Meet and Zoom links in Demo mode", async ({ page }) => {
+    await page.goto("/classes/new");
+    await page.getByLabel("Class name (required)").fill("Live Stretch via Meet");
+    await page.getByLabel("Class format").selectOption("google_meet");
+    await page.getByLabel("Meeting link (required)").fill("https://meet.google.com/for-geui-tst");
+    await page.getByRole("button", { name: "Save class" }).click();
+
+    await expect(page).toHaveURL(/\/classes\/cls_/);
+    await expect(page.getByRole("link", { name: "Join Google Meet" })).toHaveAttribute(
+      "href",
+      "https://meet.google.com/for-geui-tst",
+    );
+
+    await page.goto("/classes");
+    await page.getByRole("button", { name: "Agenda" }).click();
+    await expect(page.getByRole("link", { name: "Join Zoom" }).first()).toBeVisible();
+  });
+});
