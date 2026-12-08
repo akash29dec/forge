@@ -554,7 +554,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isAuthLayout) {
     return (
-      <div className="flex min-h-screen flex-col bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
+      <div className="flex min-h-screen flex-col text-[var(--color-text-primary)]">
         {!online ? (
           <div
             role="alert"
@@ -565,7 +565,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         ) : null}
 
-        <header className="border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)]/95 px-4 py-3 backdrop-blur sm:px-6">
+        <header className="border-b border-[var(--color-border)] glass-navigation px-4 py-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
             <Link href={authenticated ? homeHref : "/login"} className="flex items-center gap-2.5">
               <span className="font-display flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-base font-extrabold text-[var(--color-text-primary)]">
@@ -614,7 +614,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--color-bg-canvas)] text-[var(--color-text-primary)]">
+    <div className="flex min-h-screen flex-col text-[var(--color-text-primary)]">
       {!online ? (
         <div
           role="alert"
@@ -643,7 +643,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex min-h-0 w-full min-w-0 flex-1">
         {/* Receded Desktop Left Sidebar */}
-        <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] px-3 py-4 lg:sticky lg:top-0 lg:flex lg:max-h-screen xl:w-[260px]">
+        <aside className="hidden w-60 shrink-0 flex-col border-r border-[var(--color-border)] glass-navigation px-3 py-4 lg:sticky lg:top-0 lg:flex lg:max-h-screen xl:w-[260px]">
           <div className="px-2.5 pb-3">
             <Link
               href={homeHref}
@@ -684,7 +684,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Desktop 60px Top Navigation Bar */}
           <header
             ref={headerMenusRef}
-            className="sticky top-0 z-20 hidden min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)]/95 px-5 py-1.5 backdrop-blur lg:flex"
+            className="sticky top-0 z-20 hidden min-h-[60px] flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] glass-navigation px-5 py-1.5 lg:flex"
           >
             {/* LEFT: Workspace Selector */}
             <div className="relative flex shrink-0 items-center gap-2">
@@ -727,7 +727,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {workspaceOpen ? (
                 <div
-                  className="absolute top-full left-0 mt-2 max-h-[calc(100vh-5rem)] w-80 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
+                  className="absolute top-full left-0 mt-2 max-h-[calc(100vh-5rem)] w-80 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-2.5 shadow-2xl"
                 >
                   <div className="flex items-center justify-between px-2 py-1.5">
                     <div>
@@ -887,14 +887,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
                   {attentionCount > 0 ? (
-                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-solid)] px-1 text-[10px] font-bold text-white">
+                    <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-solid)] px-1 text-[10px] font-bold text-[var(--color-danger-ink)]">
                       {attentionCount}
                     </span>
                   ) : null}
                 </button>
 
                 {notifOpen ? (
-                  <div className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 shadow-2xl">
+                  <div className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-3 shadow-2xl">
                     <div className="mb-2 flex items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--color-text-primary)]">Notifications</p>
                       <span className="text-[11px] text-[var(--color-text-secondary)]">
@@ -1006,7 +1006,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                 {avatarOpen ? (
                   <div
-                    className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5 shadow-2xl"
+                    className="absolute right-0 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-2.5 shadow-2xl"
                   >
                     <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2">
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -1230,7 +1230,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ) : null}
 
           {/* Mobile Sticky Top Header */}
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-bg-sidebar)] px-4 lg:hidden">
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] glass-navigation px-4 lg:hidden">
             <div className="flex min-w-0 items-center gap-2">
               <Link href={homeHref} className="font-display text-lg font-extrabold tracking-tight text-[var(--color-text-primary)]">
                 forge<span className="text-[var(--color-accent-text)]">.</span>
@@ -1267,10 +1267,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </button>
                 </Dialog.Trigger>
                 <Dialog.Portal>
-                  <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
+                  <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--color-scrim)]/60" />
                   <Dialog.Content
                     aria-label="Navigation menu"
-                    className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-[var(--color-border)] bg-[var(--color-bg-sidebar)] p-4 shadow-xl"
+                    className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r border-[var(--color-border)] glass-navigation p-4 shadow-xl"
                   >
                     <Dialog.Description className="sr-only">
                       Primary navigation links and branch switcher.
@@ -1396,8 +1396,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Linear-style Universal Command Palette */}
       <Dialog.Root open={searchOpen} onOpenChange={setSearchOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
-          <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 shadow-2xl sm:top-20">
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
+          <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-4 shadow-2xl sm:top-20">
             <Dialog.Description className="sr-only">
               Search destinations across Forge or find members by name, phone, or code.
             </Dialog.Description>
@@ -1471,7 +1471,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label="Mobile shortcuts"
-        className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-[var(--color-border)] glass-navigation lg:hidden"
       >
         {(
           !demo && (user?.role === "member" || user?.role === "trainer")

@@ -21,11 +21,11 @@ function StatusIcon({ tone }: { tone: ForgeStatusTone }) {
   const iconClass = "h-3 w-3 shrink-0";
   switch (tone) {
     case "active":
-      return <CheckCircle2 className={iconClass} aria-hidden="true" />;
+      return <CheckCircle2 className={cn(iconClass, "text-[var(--color-success)]")} aria-hidden="true" />;
     case "warning":
-      return <PauseCircle className={iconClass} aria-hidden="true" />;
+      return <PauseCircle className={cn(iconClass, "text-[var(--color-warning)]")} aria-hidden="true" />;
     case "danger":
-      return <XCircle className={iconClass} aria-hidden="true" />;
+      return <XCircle className={cn(iconClass, "text-[var(--color-danger)]")} aria-hidden="true" />;
     case "scheduled":
       return <Clock className={iconClass} aria-hidden="true" />;
     default:

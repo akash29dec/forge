@@ -322,7 +322,7 @@ function ServerMembersContent() {
         </Card>
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
+          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
@@ -416,10 +416,10 @@ function ServerMembersContent() {
 
       <Dialog.Root open={Boolean(previewId)} onOpenChange={(open) => !open && closePreview()}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-900/40" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--color-scrim)]/40" />
           <Dialog.Content
             aria-label="Member quick view"
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 text-[var(--color-text-primary)] shadow-xl"
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] glass-popover p-5 text-[var(--color-text-primary)] shadow-xl"
           >
             <Dialog.Description className="sr-only">
               Member quick view showing profile status, membership details, and balance summary.
@@ -723,7 +723,7 @@ function DemoMembersContent() {
         </Card>
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] md:block">
+          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
@@ -841,10 +841,10 @@ function DemoMembersContent() {
 
       <Dialog.Root open={Boolean(previewId)} onOpenChange={(open) => !open && closePreview()}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-slate-900/40" />
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--color-scrim)]/40" />
           <Dialog.Content
             aria-label="Member quick view"
-            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 text-[var(--color-text-primary)] shadow-xl"
+            className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] glass-popover p-5 text-[var(--color-text-primary)] shadow-xl"
           >
             <Dialog.Description className="sr-only">
               Member quick view showing profile status, membership details, and balance summary.

@@ -220,8 +220,8 @@ export default function AccountsPage() {
       />
 
       {revealedPassword ? (
-        <div role="status" className="rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-info-bg)] p-4 text-sm">
-          <p className="font-semibold text-[var(--color-accent-text)]">One-time temporary password ({revealedPassword.label})</p>
+        <div role="status" className="rounded-lg border border-[var(--color-info)]/40 bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info-text)]">
+          <p className="font-semibold">One-time temporary password ({revealedPassword.label})</p>
           <p className="mt-1 font-mono text-base font-bold text-[var(--color-text-primary)]">{revealedPassword.password}</p>
           <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
             Share securely once. The user must change it immediately upon sign-in.

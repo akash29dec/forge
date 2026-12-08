@@ -35,7 +35,7 @@ function ServerMemberHistoryView({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <PageHeader title="Membership & Event History" subtitle={id} backHref={`/members/${id}`} backLabel="Member profile" />
-      {error ? <p role="alert" className="rounded bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">{error}</p> : null}
+      {error ? <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
 
       <Card>
         <CardTitle>Memberships</CardTitle>

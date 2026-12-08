@@ -173,7 +173,7 @@ function getSeverityDotClass(severity: AttentionItem["severity"]) {
     case "warning":
       return "bg-[var(--color-warning)]";
     case "info":
-      return "bg-[#60A5FA]";
+      return "bg-[var(--color-info)]";
     case "success":
       return "bg-[var(--color-success)]";
   }
@@ -447,7 +447,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               <Link
                 key={kpi.id}
                 href={kpi.href}
-                className="group flex min-h-[106px] flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]/35"
+                className="glass-panel group flex min-h-[106px] flex-col justify-between rounded-2xl border border-[var(--color-border)] p-4 transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]/55"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]">
@@ -810,8 +810,8 @@ export function CommandCenterView(props: CommandCenterProps) {
                 >
                   <defs>
                     <linearGradient id="forgeRevFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.02" />
+                      <stop offset="0%" stopColor="var(--color-chart)" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="var(--color-chart)" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
                   {[48, 95, 142].map((yPos) => (
@@ -827,7 +827,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     />
                   ))}
                   <path d={chartCoords.areaPath} fill="url(#forgeRevFill)" />
-                  <path d={chartCoords.linePath} fill="none" stroke="var(--color-accent)" strokeWidth="2.25" />
+                  <path d={chartCoords.linePath} fill="none" stroke="var(--color-chart)" strokeWidth="2.25" />
                   {chartCoords.points.map((pt, idx) => (
                     <g key={pt.label}>
                       <rect
@@ -854,7 +854,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                             cx={pt.x}
                             cy={pt.y}
                             r="4.5"
-                            fill="var(--color-accent)"
+                            fill="var(--color-chart)"
                             stroke="var(--color-bg-surface)"
                             strokeWidth="2"
                           />
@@ -1033,7 +1033,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     />
                     <div
                       title={`${day.dayLabel} current: ${day.current}`}
-                      className="w-2.5 rounded-t bg-[var(--color-accent)]"
+                      className="w-2.5 rounded-t bg-[var(--color-chart)]"
                       style={{ height: day.current > 0 ? `${Math.max(8, curPct)}%` : "2px", opacity: day.current > 0 ? 1 : 0.35 }}
                     />
                   </div>
@@ -1049,7 +1049,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           /* Row 4: Quick Actions Strip */
           quickActions: (
       <section aria-label="Quick actions">
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3">
+        <div className="glass-panel flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] px-4 py-3">
           <span className="pr-1 text-xs font-semibold text-[var(--color-text-secondary)]">Quick actions</span>
           {activeQuickActions.length === 0 ? (
             <span className="text-xs text-[var(--color-text-secondary)]">No quick actions enabled.</span>
@@ -1194,8 +1194,8 @@ export function CommandCenterView(props: CommandCenterProps) {
 
             <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
               <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
-                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-2xl">
+                <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
+                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-5 shadow-2xl">
                   <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
                     <div>
                       <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">

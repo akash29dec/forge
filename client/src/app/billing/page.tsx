@@ -204,7 +204,7 @@ function ServerBillingView() {
       {/* Unified 3-column KPI strip */}
       <section
         aria-label="Billing summary"
-        className="grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        className="glass-panel grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         <div className="p-5">
           <p className="text-xs font-medium text-[var(--color-text-secondary)]">Outstanding balance</p>
@@ -559,7 +559,7 @@ function DemoBillingView() {
 
       <section
         aria-label="Billing summary"
-        className="grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        className="glass-panel grid grid-cols-1 divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         <div className="p-5">
           <p className="text-xs font-medium text-[var(--color-text-secondary)]">Outstanding balance</p>

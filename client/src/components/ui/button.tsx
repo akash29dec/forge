@@ -16,7 +16,7 @@ const buttonVariants = cva(
           "bg-[var(--color-accent)] text-[var(--color-accent-ink)] hover:bg-[var(--color-accent-hover)]",
         secondary:
           "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover)]",
-        danger: "bg-[var(--color-danger-solid)] text-white hover:opacity-90",
+        danger: "bg-[var(--color-danger-solid)] text-[var(--color-danger-ink)] hover:opacity-90",
         ghost:
           "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]",
       },

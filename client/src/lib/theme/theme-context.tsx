@@ -1,9 +1,10 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from "react";
+import type { ResolvedForgeTheme } from "./appearance";
 
 export type ForgeThemeMode = "system" | "light" | "dark";
-export type ResolvedForgeTheme = "light" | "dark";
+export type { ResolvedForgeTheme } from "./appearance";
 
 interface ThemeContextValue {
   mode: ForgeThemeMode;

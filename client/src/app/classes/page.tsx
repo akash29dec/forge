@@ -161,7 +161,7 @@ function ClassesScheduleBoard({
       </div>
 
       {viewMode === "week" ? (
-        <div className="grid grid-cols-1 divide-y divide-[var(--color-border)] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] lg:grid-cols-7 lg:divide-x lg:divide-y-0">
+        <div className="glass-panel grid grid-cols-1 divide-y divide-[var(--color-border)] overflow-hidden rounded-xl border border-[var(--color-border)] lg:grid-cols-7 lg:divide-x lg:divide-y-0">
           {weekDays.map((dayDate, idx) => {
             const iso = toIsoDate(dayDate);
             const isToday = iso === todayIso;

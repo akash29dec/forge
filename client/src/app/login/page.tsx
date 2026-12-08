@@ -141,7 +141,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
       <div className="space-y-1 text-center">
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[#8B7FE8]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
+        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
           <Lock className="h-5 w-5" aria-hidden="true" />
         </div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
@@ -155,7 +155,7 @@ export default function LoginPage() {
       {setupRequired ? (
         <div
           role="status"
-          className="rounded-xl border border-[var(--color-accent-text)]/35 bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-text-primary)]"
+          className="rounded-xl border border-[var(--color-info)]/35 bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info-text)]"
         >
           <p className="font-semibold">First-run setup is required.</p>
           <p className="mt-1 text-xs text-[var(--color-text-secondary)]">

@@ -220,7 +220,7 @@ export default function WorkoutsPage() {
         }
       />
 
-      <div role="note" className="rounded-lg border border-[var(--color-accent)]/35 bg-[var(--color-info-bg)] p-3 text-xs font-medium text-[var(--color-text-primary)]">
+      <div role="note" className="rounded-lg border border-[var(--color-info)]/35 bg-[var(--color-info-bg)] p-3 text-xs font-medium text-[var(--color-info-text)]">
         {disclaimer}
       </div>
 

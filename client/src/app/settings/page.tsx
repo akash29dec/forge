@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Building2,
-  Check,
   LayoutGrid,
   Layers,
   MapPin,
@@ -24,17 +23,16 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { AccountSecurityPanels } from "@/components/settings/account-security-panels";
+import { ThemeControls } from "@/components/settings/theme-controls";
 import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
-import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
+import { useTheme } from "@/lib/theme/theme-context";
 import {
-  ACCENT_PRESET_TOKENS,
   ALL_DASHBOARD_SECTIONS,
   DEFAULT_QUICK_ACTION_HREFS,
   ROLE_PRESETS,
   useCustomization,
-  type AccentPreset,
   type RolePresetId,
 } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
@@ -157,7 +155,7 @@ function SettingsHubContent() {
     switchBranch,
     createBranch,
   } = useSession();
-  const { mode: themeMode, setMode: setThemeMode } = useTheme();
+  const { setMode: setThemeMode } = useTheme();
   const {
     prefs,
     branchDefaults,
@@ -311,7 +309,7 @@ function SettingsHubContent() {
     branch: "branch identity name timezone currency country financial year policy rules freeze grace duplicate check-in renewal booking horizon json",
     locations: "locations branches switch create add gym multi-branch currency",
     desk: "gym desk layout dashboard sections order kpi overview active members attendance revenue outstanding quick actions shortcuts",
-    appearance: "appearance branding theme color mode dark light system obsidian studio accent palette tagline add member role presets sidebar modules pins navigation menu reset branch default",
+    appearance: "appearance branding theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add member role presets sidebar modules pins navigation menu reset branch default",
     integrations: "integrations payments sms whatsapp email biometric access control accounting xero quickbooks not connected",
     team: "team compliance staff accounts roles csv import audit log retention privacy gdpr reconciliation",
     account: "account security password passphrase totp mfa two-factor recovery codes sign out session",
@@ -388,7 +386,7 @@ function SettingsHubContent() {
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
         {/* Left Settings Rail (Desktop) + Horizontal Pills (Mobile/Tablet) */}
         <aside className="shrink-0 lg:sticky lg:top-20 lg:w-64" aria-label="Settings sections">
-          <div className="space-y-3 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-2.5">
+          <div className="glass-panel space-y-3 rounded-2xl border border-[var(--color-border)] p-2.5">
             <div className="relative">
               <Search
                 className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-secondary)]"
@@ -959,23 +957,9 @@ function SettingsHubContent() {
                 </button>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="pref-theme" className="mb-1 block text-xs font-medium">
-                    Color mode
-                  </label>
-                  <select
-                    id="pref-theme"
-                    value={themeMode}
-                    onChange={(e) => setThemeMode(e.target.value as ForgeThemeMode)}
-                    className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                  >
-                    <option value="dark">Obsidian Dark</option>
-                    <option value="light">Studio Light</option>
-                    <option value="system">System Preference</option>
-                  </select>
-                </div>
+              <ThemeControls />
 
+              <div className="grid gap-4 sm:grid-cols-2">
                 {isStaff ? (
                   <div>
                     <label htmlFor="pref-add-route" className="mb-1 block text-xs font-medium">
@@ -1046,36 +1030,6 @@ function SettingsHubContent() {
                   </div>
                 </div>
               ) : null}
-
-              <div>
-                <p className="mb-2 text-xs font-semibold text-[var(--color-text-primary)]">Accent theme palette</p>
-                <div className="flex flex-wrap gap-2">
-                  {(Object.keys(ACCENT_PRESET_TOKENS) as AccentPreset[]).map((presetKey) => {
-                    const preset = ACCENT_PRESET_TOKENS[presetKey];
-                    const active = prefs.accentPreset === presetKey;
-                    return (
-                      <button
-                        key={presetKey}
-                        type="button"
-                        onClick={() => updatePrefs((prev) => ({ ...prev, accentPreset: presetKey }))}
-                        className={`inline-flex min-h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-colors ${
-                          active
-                            ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)] text-[var(--color-text-primary)]"
-                            : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                        }`}
-                      >
-                        <span
-                          className="h-3.5 w-3.5 rounded-full border border-[var(--color-border-strong)]"
-                          style={{ backgroundColor: preset.swatch }}
-                          aria-hidden="true"
-                        />
-                        <span>{preset.label.split(" ")[0]}</span>
-                        {active ? <Check className="h-3 w-3 text-[var(--color-accent-text)]" aria-hidden="true" /> : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
               <div>
                 <div className="mb-2 flex items-center justify-between gap-2">
