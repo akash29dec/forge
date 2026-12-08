@@ -8,19 +8,21 @@
     "npm": ">=10.0.0"
   },
   "scripts": {
-    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode server",
-    "start:server": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode server",
-    "start:demo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1 -Mode demo",
-    "stop": "docker compose -f deploy/docker-compose.yml --env-file .env down",
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "supabase:setup": "npm --prefix client run supabase:setup --",
+    "cf:build": "npm --prefix client run cf:build",
+    "cf:preview": "npm --prefix client run cf:preview",
+    "cf:verify": "npm --prefix client run cf:verify",
+    "cf:deploy": "npm --prefix client run cf:deploy",
+    "start": "npm --prefix client run start",
+    "start:server": "npm --prefix client run dev",
+    "start:demo": "npm --prefix client run dev:demo --",
     "dev:client": "npm --prefix client run dev",
     "build:client": "npm --prefix client run build",
     "lint:client": "npm --prefix client run lint",
     "typecheck:client": "npm --prefix client run typecheck",
     "test:client": "npm --prefix client run test",
-    "verify:client": "npm --prefix client run lint && npm --prefix client run typecheck && npm --prefix client run test && npm --prefix client run build",
-    "build:server": "dotnet build server/Forge.sln",
-    "test:server:domain": "dotnet test server/tests/Forge.Domain.Tests",
-    "test:server:api": "dotnet test server/tests/Forge.Api.Tests",
-    "test:server:db": "dotnet test server/tests/Forge.Database.Tests"
+    "verify:client": "npm --prefix client run lint && npm --prefix client run typecheck && npm --prefix client run test && npm --prefix client run build"
   }
 }

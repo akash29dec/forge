@@ -1,5 +1,7 @@
 # Forge — Complete Specification
 
+> Current deployment and server architecture are documented in the [architecture](ARCHITECTURE.md) and [deployment guide](SUPABASE_CLOUDFLARE.md). The implementation references below describe the original project baseline.
+
 - **Document:** Single source of truth for building Forge
 - **Version:** 1.4 (modernized implementation-ready unified specification)
 - **Prepared:** 30 November 2026

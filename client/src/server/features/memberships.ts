@@ -1,0 +1,240 @@
+import { branch, type Branch } from "./branches";
+import { desk, management } from "../domain/access";
+import { recordInvoice } from "./billing";
+import { addDays, gymDay } from "../domain/dates";
+import { audit } from "../services/audit";
+import { conflict, invalid, missing, Problem } from "../api/problem";
+import { created, identify, type Context, type Route } from "../api/context";
+import { day, json, object, optional, string } from "../api/input";
+import { id } from "../platform/crypto";
+import { insert } from "../platform/postgres";
+import { idempotent } from "../services/idempotency";
+import { assignTrainer, createMemberRecord, member } from "./members";
+
+type Membership = {
+  id: string; member_id: string; plan_version_id: string; start_date: string; end_date: string;
+  status: string; cancel_effective_date: string | null;
+};
+type PlanVersion = {
+  id: string; plan_name: string; version_no: number; duration_days: number; price_minor: string; currency: string;
+};
+
+export async function reconcileMember(context: Context, b: Branch, memberId: string, today: string) {
+  await context.db.rows("SELECT forge.reconcile_member($1,$2,$3,$4)", [b.id, memberId, today, b.timeZone]);
+}
+
+async function lockedMembership(context: Context, b: Branch, today: string): Promise<Membership> {
+  const current = await context.db.one<Membership>("SELECT * FROM forge.memberships WHERE id=$1 AND branch_id=$2", [context.params.id, b.id]);
+  if (!current) missing("Membership not found.");
+  await reconcileMember(context, b, current.member_id, today);
+  const m = await context.db.one<Membership>("SELECT * FROM forge.memberships WHERE id=$1 AND branch_id=$2 FOR UPDATE", [current.id, b.id]);
+  if (!m) missing("Membership not found.");
+  return m;
+}
+
+async function planVersion(context: Context, planVersionId: string): Promise<PlanVersion> {
+  const item = await context.db.one<PlanVersion & { active: boolean }>(`
+    SELECT v.id,v.version_no,v.duration_days,v.price_minor,v.currency,p.name AS plan_name,p.active
+    FROM forge.plan_versions v JOIN forge.plans p ON p.id=v.plan_id
+    WHERE p.branch_id=$1 AND v.id=$2 FOR SHARE OF p
+  `, [identify(context).branchId, planVersionId]);
+  if (!item) missing("Plan version not found.");
+  if (!item.active) invalid("Archived plans cannot be selected.");
+  return item;
+}
+
+async function event(context: Context, membershipId: string, type: string, on: string, payload: Record<string, unknown> = {}) {
+  const s = identify(context);
+  await context.db.rows("SELECT forge.append_membership_event($1,$2,$3,$4,$5,$6::jsonb)", [
+    s.branchId, membershipId, type, on, s.userId, JSON.stringify(payload),
+  ]);
+}
+
+export async function createMembership(
+  context: Context, b: Branch, memberId: string, versionId: string, startDate: string, today: string,
+  previousMembershipId: string | null = null,
+) {
+  const a = identify(context);
+  const plan = await planVersion(context, versionId);
+  const endDate = addDays(startDate, plan.duration_days - 1);
+  const conflicting = await context.db.one(`
+    SELECT 1 FROM forge.memberships m WHERE m.branch_id=$1 AND m.member_id=$2 AND m.status<>'cancelled'
+      AND (m.start_date<=$4 AND m.end_date>=$3 OR EXISTS
+        (SELECT 1 FROM forge.freezes f WHERE f.membership_id=m.id AND f.status IN ('scheduled','active')))
+    LIMIT 1
+  `, [b.id, memberId, startDate, endDate]);
+  if (conflicting) conflict("Membership overlaps an existing membership or freeze.", "membership-overlap");
+  const membership = { id: id("ms"), startDate, endDate, status: startDate > today ? "scheduled" : "active" };
+  await insert(context.db, "memberships", {
+    id: membership.id, branch_id: b.id, member_id: memberId, plan_version_id: plan.id,
+    start_date: startDate, end_date: endDate, status: membership.status, price_minor: plan.price_minor,
+    currency: plan.currency, previous_membership_id: previousMembershipId, created_by: a.userId, created_at: new Date(),
+  });
+  const invoice = await recordInvoice(context, b, memberId, today, addDays(today, 7), [{
+    description: `${previousMembershipId ? "Renewal: " : ""}${plan.plan_name} (v${plan.version_no})`,
+    quantity: 1, unitPriceMinor: Number(plan.price_minor), planVersionId: plan.id,
+  }], membership.id, plan.currency);
+  await event(context, membership.id, previousMembershipId ? "renewed" : "created", startDate);
+  await audit(context, previousMembershipId ? "membership.renewed" : "enrollment.created", "membership", membership.id,
+    { memberId, invoiceNumber: invoice.number, ...(previousMembershipId ? { previousMembershipId } : {}) });
+  return { membership, invoice };
+}
+
+async function enroll(context: Context) {
+  const input = await json(context);
+  const b = await branch(context);
+  const memberId = optional(input.memberId, "memberId", 64);
+  const trainerId = optional(input.trainerId, "trainerId", 64);
+  const versionId = string(input.planVersionId, "planVersionId", 64);
+  const startDate = day(input.startDate, "startDate");
+  if (Boolean(memberId) === Boolean(input.member)) invalid("Select an existing member or enter the new member's details.");
+  const today = gymDay(b.timeZone);
+  return idempotent(context, input, async () => {
+    const m = memberId ? await member(context, memberId, { lock: true }) : await createMemberRecord(context, object(input.member));
+    if (m.status === "anonymized") conflict("Anonymized members cannot be enrolled.");
+    if (memberId) await reconcileMember(context, b, memberId, today);
+    const result = await createMembership(context, b, m.id, versionId, startDate, today);
+    if (trainerId) await assignTrainer(context, m.id, trainerId, today);
+    return { status: 201, location: `/members/${m.id}`, body: { member: { id: m.id, memberCode: m.memberCode }, ...result } };
+  });
+}
+
+async function renew(context: Context) {
+  const input = await json(context);
+  const b = await branch(context);
+  const today = gymDay(b.timeZone);
+  const versionId = string(input.planVersionId, "planVersionId", 64);
+  return idempotent(context, input, async () => {
+    const previous = await lockedMembership(context, b, today);
+    const m = await member(context, previous.member_id, { active: true });
+    const existing = await context.db.one<{ membership: unknown; invoice: unknown }>(`
+      SELECT jsonb_build_object('id',s.id,'startDate',s.start_date,'endDate',s.end_date,'status',s.status) AS membership,
+        jsonb_build_object('id',i.id,'number',i.number,'totalMinor',i.total_minor,'currency',i.currency,'status',i.status) AS invoice
+      FROM forge.memberships s JOIN forge.invoices i ON i.membership_id=s.id
+      WHERE s.branch_id=$1 AND s.previous_membership_id=$2
+    `, [b.id, previous.id]);
+    if (existing) return { status: 201, location: `/members/${m.id}`, body: existing };
+    if (!["active", "expired"].includes(previous.status) || previous.cancel_effective_date || await context.db.one(`
+      SELECT 1 FROM forge.memberships WHERE branch_id=$1 AND member_id=$2 AND status<>'cancelled' AND start_date>$3 LIMIT 1
+    `, [b.id, m.id, previous.start_date])) {
+      conflict("Only the latest active or expired membership without scheduled cancellation can be renewed.", "renewal-not-allowed");
+    }
+    const earliest = previous.end_date >= today ? addDays(previous.end_date, 1) : today;
+    const startDate = input.startDate ? day(input.startDate, "startDate") : earliest;
+    if (startDate < earliest) invalid(`Renewal startDate cannot precede ${earliest}.`);
+    const result = await createMembership(context, b, m.id, versionId, startDate, today, previous.id);
+    return { status: 201, location: `/members/${m.id}`, body: result };
+  });
+}
+
+function daysBetween(from: string, to: string) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+}
+
+async function freeze(context: Context) {
+  const input = await json(context);
+  const startDate = day(input.startDate, "startDate");
+  const plannedResumeDate = day(input.plannedResumeDate, "plannedResumeDate");
+  const reason = string(input.reason, "reason", 300);
+  const b = await branch(context);
+  const a = identify(context);
+  const today = gymDay(b.timeZone);
+  return context.db.transaction(async () => {
+    const m = await lockedMembership(context, b, today);
+    if (m.status !== "active" || m.cancel_effective_date) conflict("Cannot freeze this membership.", "freeze-not-allowed");
+    if (startDate < today || startDate > m.end_date || plannedResumeDate <= startDate) invalid("Invalid freeze date range.");
+    const p = await context.db.one<{ freeze_allowed: boolean; max_freeze_days: number; branch_max: number }>(`
+      SELECT v.freeze_allowed,v.max_freeze_days,coalesce((settings.value->>'maxFreezeDays')::int,30) AS branch_max
+      FROM forge.plan_versions v LEFT JOIN forge.settings settings ON settings.branch_id=$2 AND settings.key='policies' WHERE v.id=$1
+    `, [m.plan_version_id, b.id]);
+    if (!p?.freeze_allowed) throw new Problem(422, "freeze-not-allowed", "Plan version does not allow freezing.");
+    const cap = Math.min(p.max_freeze_days, p.branch_max);
+    if (daysBetween(startDate, plannedResumeDate) > cap) throw new Problem(422, "freeze-limit-exceeded", `Maximum freeze length is ${cap} days.`);
+    if (await context.db.one("SELECT 1 FROM forge.memberships WHERE branch_id=$1 AND member_id=$2 AND status<>'cancelled' AND start_date>$3", [b.id, m.member_id, m.end_date])) {
+      conflict("Cannot freeze a membership with a later membership.", "freeze-not-allowed");
+    }
+    const freezes = await context.db.rows<{ status: string; start_date: string }>("SELECT status,start_date FROM forge.freezes WHERE membership_id=$1 AND branch_id=$2", [m.id, b.id]);
+    if (freezes.some(item => ["active", "scheduled"].includes(item.status))) conflict("Membership already has a pending freeze.", "freeze-conflict");
+    if (freezes.filter(item => item.status !== "cancelled" && item.start_date >= addDays(startDate, -364) && item.start_date <= startDate).length >= 2) {
+      throw new Problem(422, "freeze-limit-exceeded", "Maximum of two freezes per rolling 365 days.");
+    }
+    const immediate = startDate === today;
+    const data = {
+      id: id("frz"), status: immediate ? "active" : "scheduled", startDate, plannedResumeDate,
+      remainingDays: immediate ? daysBetween(startDate, m.end_date) + 1 : 0,
+    };
+    await insert(context.db, "freezes", {
+      id: data.id, branch_id: b.id, membership_id: m.id, start_date: startDate, planned_resume_date: plannedResumeDate,
+      remaining_days: data.remainingDays, status: data.status, reason, created_by: a.userId, created_at: new Date(),
+    });
+    if (immediate) await context.db.rows("UPDATE forge.memberships SET status='frozen' WHERE id=$1", [m.id]);
+    await event(context, m.id, immediate ? "frozen" : "freeze_scheduled", startDate);
+    await audit(context, "membership.freeze", "membership", m.id);
+    return created(context, `/members/${m.member_id}`, data);
+  });
+}
+
+async function resume(context: Context) {
+  const b = await branch(context);
+  const today = gymDay(b.timeZone);
+  return context.db.transaction(async () => {
+    const m = await lockedMembership(context, b, today);
+    const f = await context.db.one<{ id: string; remaining_days: number }>("SELECT id,remaining_days FROM forge.freezes WHERE branch_id=$1 AND membership_id=$2 AND status='active' FOR UPDATE", [b.id, m.id]);
+    if (m.status !== "frozen" || !f) conflict("Membership does not have an active freeze to resume.");
+    const endDate = addDays(today, f.remaining_days - 1);
+    await context.db.rows("UPDATE forge.freezes SET status='resumed',resumed_on=$2,new_end_date=$3 WHERE id=$1", [f.id, today, endDate]);
+    await context.db.rows("UPDATE forge.memberships SET status='active',end_date=$2 WHERE id=$1", [m.id, endDate]);
+    await event(context, m.id, "resumed", today, { oldEndDate: m.end_date, newEndDate: endDate });
+    await audit(context, "membership.resumed", "membership", m.id);
+    return { membership: { id: m.id, status: "active", endDate }, freeze: { id: f.id, status: "resumed", resumedOn: today, newEndDate: endDate } };
+  });
+}
+
+async function cancelFreeze(context: Context) {
+  const b = await branch(context);
+  return context.db.transaction(async () => {
+    const m = await lockedMembership(context, b, gymDay(b.timeZone));
+    const f = await context.db.one<{ id: string; status: string; start_date: string }>(`
+      SELECT id,status,start_date FROM forge.freezes WHERE id=$1 AND membership_id=$2 AND branch_id=$3 FOR UPDATE
+    `, [context.params.freezeId, m.id, b.id]);
+    if (!f) missing("Freeze not found.");
+    if (f.status !== "scheduled") conflict("Only scheduled freezes can be cancelled.");
+    await context.db.rows("UPDATE forge.freezes SET status='cancelled' WHERE id=$1", [f.id]);
+    await event(context, m.id, "freeze_cancelled", f.start_date);
+    await audit(context, "freeze.cancelled", "freeze", f.id);
+    return { id: f.id, status: "cancelled" };
+  });
+}
+
+async function cancelMembership(context: Context) {
+  const input = await json(context);
+  const b = await branch(context);
+  const a = identify(context);
+  const today = gymDay(b.timeZone);
+  const effective = input.effectiveDate ? day(input.effectiveDate, "effectiveDate") : today;
+  return context.db.transaction(async () => {
+    const m = await lockedMembership(context, b, today);
+    if (["cancelled", "expired"].includes(m.status)) conflict("Membership is already terminal.");
+    const immediate = effective <= today;
+    let endDate = m.end_date;
+    if (immediate) {
+      const result = await context.db.one<{ end_date: string }>(
+        "SELECT forge.cancel_membership($1,$2,$3,now(),$4) AS end_date", [b.id, m.id, effective, a.userId]);
+      endDate = result?.end_date ?? endDate;
+    } else {
+      await context.db.rows("UPDATE forge.memberships SET cancel_effective_date=$2 WHERE id=$1", [m.id, effective]);
+      await event(context, m.id, "cancel_scheduled", effective);
+    }
+    await audit(context, "membership.cancel", "membership", m.id);
+    return { id: m.id, status: immediate ? "cancelled" : m.status, endDate, cancelEffectiveDate: immediate ? m.cancel_effective_date : effective };
+  });
+}
+
+export const membershipRoutes: Route[] = [
+  { method: "POST", path: "/enrollments", access: desk, handler: enroll },
+  { method: "POST", path: "/memberships/{id}/renew", access: desk, handler: renew },
+  { method: "POST", path: "/memberships/{id}/freeze", access: desk, handler: freeze },
+  { method: "POST", path: "/memberships/{id}/resume", access: desk, handler: resume },
+  { method: "POST", path: "/memberships/{id}/freezes/{freezeId}/cancel", access: desk, handler: cancelFreeze },
+  { method: "POST", path: "/memberships/{id}/cancel", access: management, handler: cancelMembership },
+];

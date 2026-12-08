@@ -1,0 +1,160 @@
+import "server-only";
+import { identify, type Context } from "../../api/context";
+import { json, string } from "../../api/input";
+import { apiPrefix } from "../../api/paths";
+import { forbidden, missing, Problem } from "../../api/problem";
+import { roles, type Role, type Session } from "../../domain/access";
+import { hash, safeEqual, signature, token } from "../../platform/crypto";
+import { insert } from "../../platform/postgres";
+import { authClient } from "../../platform/supabase-auth";
+import { audit } from "../../services/audit";
+
+export const sessionCookie = "forge_session";
+const csrfCookie = "forge_csrf";
+
+const permissions: Record<Role, string[]> = {
+  owner: ["overview", "members", "billing", "refunds", "plans", "classes", "trainers", "accounts", "settings", "audit", "retention", "reconciliation", "reports"],
+  manager: ["overview", "members", "billing", "plans", "classes", "trainers", "accounts_limited", "settings_read", "reports"],
+  reception: ["overview", "members", "checkin", "billing_record", "classes"],
+  trainer: ["portal", "classes_own", "workouts", "assessments", "maintenance"],
+  member: ["portal", "classes_read"],
+};
+
+export function refreshCsrf(context: Context, rotate = false): void {
+  const current = context.request.cookies.get(csrfCookie)?.value;
+  const raw = !rotate && current && /^[\w-]{43}$/.test(current) ? current : token();
+  if (raw !== current) context.cookie(csrfCookie, raw);
+  context.csrfToken = signature(`csrf:${raw}`);
+}
+
+export function csrf(context: Context): void {
+  if (["GET", "HEAD", "OPTIONS"].includes(context.request.method)) {
+    if (context.request.nextUrl.pathname === `${apiPrefix}/session`) refreshCsrf(context);
+    return;
+  }
+  const origin = context.request.headers.get("origin");
+  const host = context.request.headers.get("host");
+  const fetchSite = context.request.headers.get("sec-fetch-site");
+  const supplied = context.request.headers.get("x-csrf-token") ?? "";
+  const sameOrigin = !origin || origin === context.request.nextUrl.origin
+    || (host && (origin === `http://${host}` || origin === `https://${host}`));
+  const current = context.request.cookies.get(csrfCookie)?.value;
+  if (fetchSite === "cross-site" || !sameOrigin || !current || !/^[\w-]{43}$/.test(current)
+    || !safeEqual(supplied, signature(`csrf:${current}`))) {
+    throw new Problem(403, "csrf-validation-failed", "The security token is missing or invalid. Refresh and retry.");
+  }
+  context.csrfToken = supplied;
+}
+
+function seconds(name: string, number: number, multiplier: number): number {
+  const value = Number(process.env[name] ?? number);
+  if (!Number.isSafeInteger(value) || value < 1 || !Number.isSafeInteger(value * multiplier)) throw new Error(`Invalid ${name}`);
+  return value * multiplier;
+}
+
+function idleSeconds() { return seconds("FORGE_SESSION_IDLE_MINUTES", 30, 60); }
+function absoluteSeconds() { return seconds("FORGE_SESSION_ABSOLUTE_HOURS", 12, 3600); }
+
+export async function authenticate(context: Context): Promise<void> {
+  const raw = context.request.cookies.get(sessionCookie)?.value;
+  if (!raw || !/^[\w-]{43}$/.test(raw)) return;
+  const userSession = await context.db.one<Session>(`
+    SELECT s.id, u.id AS "userId", u.role, b.id AS "branchId", b.name AS "branchName",
+      u.display_name AS "displayName", u.email, u.must_change_password AS "mustChangePassword",
+      u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
+      s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt"
+    FROM forge.sessions s
+    JOIN forge.users u ON u.id=s.user_id
+    JOIN LATERAL (
+      SELECT b.id, b.name FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
+      WHERE ub.user_id=u.id ORDER BY (b.id=s.active_branch_id) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
+    ) b ON true
+    WHERE s.id=$1 AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+      AND u.status='active' AND NOT u.auth_change_pending AND u.auth_user_id IS NOT NULL
+  `, [hash(raw)]);
+  if (userSession && roles.includes(userSession.role)) {
+    const { data, error } = await authClient(context).getClaims();
+    if (!error && data?.claims.sub === userSession.authUserId && data.claims.session_id === userSession.authSessionId) {
+      await context.db.rows(`
+        UPDATE forge.sessions SET last_seen_at=now(), idle_expires_at=least(absolute_expires_at,now()+make_interval(secs=>$2))
+        WHERE id=$1 AND revoked_at IS NULL AND last_seen_at <= now()-interval '60 seconds'
+      `, [userSession.id, idleSeconds()]);
+      context.session = userSession;
+      return;
+    }
+  }
+  context.cookie(sessionCookie, "", 0);
+}
+
+export function sessionUser(id: string, displayName: string, role: Role) {
+  return { id, displayName, role, permissions: permissions[role] };
+}
+
+export type User = {
+  id: string;
+  display_name: string;
+  role: Role;
+  auth_user_id: string;
+  email: string;
+  mfa_enabled: boolean;
+  must_change_password: boolean;
+  status: string;
+  auth_change_pending: boolean;
+  auth_password_version: string | null;
+  auth_self_change: string | null;
+  locked_until: Date | null;
+};
+
+export async function issue(context: Context, user: User, authSessionId: string, preferredBranch?: string) {
+  const branch = await context.db.one<{ id: string }>(`
+    SELECT b.id FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id WHERE ub.user_id=$1
+    ORDER BY (b.id=$2) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
+  `, [user.id, preferredBranch ?? null]);
+  if (!branch) forbidden("This account has no branch assignment.");
+  const raw = token();
+  const createdAt = new Date();
+  const expiresAt = new Date(+createdAt + absoluteSeconds() * 1000);
+  await insert(context.db, "sessions", {
+    id: hash(raw), user_id: user.id, active_branch_id: branch.id, auth_session_id: authSessionId,
+    created_at: createdAt, last_seen_at: createdAt, absolute_expires_at: expiresAt,
+    idle_expires_at: new Date(Math.min(+expiresAt, +createdAt + idleSeconds() * 1000)),
+    client_summary: (context.request.headers.get("user-agent") ?? "").slice(0, 180),
+  });
+  context.cookie(sessionCookie, raw, absoluteSeconds());
+  refreshCsrf(context, true);
+  return {
+    user: sessionUser(user.id, user.display_name, user.role),
+    mustChangePassword: user.must_change_password, expiresAt, csrfToken: context.csrfToken,
+  };
+}
+
+export async function logout(context: Context) {
+  const user = identify(context);
+  await context.db.rows("UPDATE forge.sessions SET revoked_at=now(),revoke_reason='logout' WHERE id=$1 AND revoked_at IS NULL", [user.id]);
+  await authClient(context).signOut({ scope: "local" });
+  context.cookie(sessionCookie, "", 0);
+  refreshCsrf(context, true);
+  return { csrfToken: context.csrfToken };
+}
+
+export async function switchBranch(context: Context) {
+  const session = identify(context);
+  const { branchId } = await json(context);
+  const branch = await context.db.one<{ id: string; name: string; currency: string; time_zone: string }>(
+    "SELECT id,name,currency,time_zone FROM forge.branches WHERE id=$1", [string(branchId, "branchId", 64)],
+  );
+  if (!branch) missing("Branch not found.");
+  return context.db.transaction(async () => {
+    if (session.role === "owner") {
+      await context.db.rows("INSERT INTO forge.user_branches (user_id,branch_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [session.userId, branch.id]);
+    }
+    if (!await context.db.one("SELECT 1 FROM forge.user_branches WHERE user_id=$1 AND branch_id=$2 FOR SHARE", [session.userId, branch.id])) {
+      forbidden("You do not have access to the selected branch.");
+    }
+    if (!await context.db.one("UPDATE forge.sessions SET active_branch_id=$2 WHERE id=$1 AND revoked_at IS NULL RETURNING id", [session.id, branch.id])) {
+      missing("Active session not found.");
+    }
+    await audit(context, "auth.branch_switched", "branch", branch.id, { branchName: branch.name }, { ...session, branchId: branch.id });
+    return { branchId: branch.id, branchName: branch.name, currency: branch.currency, timeZone: branch.time_zone };
+  });
+}

@@ -6,9 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
-  frontend:
-    name: Frontend (Next.js 16 / Node 24 LTS)
+  app:
+    name: Next.js checks and Cloudflare build
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -37,10 +40,13 @@ jobs:
         run: npm run typecheck
       - name: Unit tests (Vitest)
         run: npm run test
-      - name: Production build
+      - name: Production build and Cloudflare bundle
         env:
           NEXT_PUBLIC_FORGE_MODE: server
-        run: npm run build
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm run cf:build
+          npm run cf:verify
       - name: Secret scan on NEXT_PUBLIC_* env usage
         run: |
           if grep -rnE "NEXT_PUBLIC_.*(SECRET|PASSWORD|KEY|TOKEN|CONNECTION)" src/; then
@@ -48,9 +54,10 @@ jobs:
             exit 1
           fi
 
-  backend:
-    name: Backend (.NET 10 / PostgreSQL 18)
+  browser-acceptance:
+    name: Browser acceptance with local Supabase
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository (SHA-256)
         working-directory: ${{ github.workspace }}
@@ -62,16 +69,47 @@ jobs:
           git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
           git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
           git checkout --force FETCH_HEAD
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-node@v4
         with:
-          global-json-file: global.json
-      - name: Restore & Build
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - name: Install application and browser dependencies
         run: |
-          dotnet restore server/Forge.sln
-          dotnet build server/Forge.sln --no-restore --configuration Release
-      - name: Domain Unit Tests
-        run: dotnet test server/tests/Forge.Domain.Tests --no-build --configuration Release
-      - name: API Integration Tests
-        run: dotnet test server/tests/Forge.Api.Tests --no-build --configuration Release
-      - name: Database Migration & Role Tests
-        run: dotnet test server/tests/Forge.Database.Tests --no-build --configuration Release
+          npm ci --prefix client
+          cd client
+          npx playwright install --with-deps chromium
+      - name: Run server-mode browser tests
+        env:
+          NEXT_PUBLIC_FORGE_MODE: server
+          NEXT_TELEMETRY_DISABLED: "1"
+          SUPABASE_TELEMETRY_DISABLED: "1"
+        run: |
+          export FORGE_APP_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
+          export FORGE_RUNTIME_PASSWORD="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
+          export FORGE_IMPORT_ROLE_PASSWORD="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
+          export FORGE_IMPORT_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("base64url")')"
+          umask 077
+          printf 'FORGE_IMPORT_SECRET=%s\nFORGE_IMPORT_DATABASE_URL=postgresql://forge_importer:%s@supabase_db_forge:5432/postgres\n' \
+            "$FORGE_IMPORT_SECRET" "$FORGE_IMPORT_ROLE_PASSWORD" > supabase/functions/.env
+          npx --yes supabase@3.5.0 start --exclude studio,logflare,vector > "$RUNNER_TEMP/forge-supabase.log" 2>&1
+          npx --yes supabase@3.5.0 status -o env > "$RUNNER_TEMP/forge-supabase.env"
+          source "$RUNNER_TEMP/forge-supabase.env"
+          export SUPABASE_URL="$API_URL" SUPABASE_PUBLISHABLE_KEY="${PUBLISHABLE_KEY:-$ANON_KEY}"
+          export SUPABASE_SECRET_KEY="${SECRET_KEY:-$SERVICE_ROLE_KEY}" FORGE_MIGRATION_DATABASE_URL="$DB_URL"
+          export FORGE_DATABASE_URL="postgresql://forge_runtime:$FORGE_RUNTIME_PASSWORD@127.0.0.1:54322/postgres"
+          setup_output="$(node client/scripts/supabase-setup.mjs --configure-runtime --configure-import)"
+          export FORGE_E2E_SETUP_TOKEN="${setup_output##* }"
+          [[ "$FORGE_E2E_SETUP_TOKEN" =~ ^[A-Za-z0-9_-]{43}$ ]]
+          npm run build
+          node client/node_modules/next/dist/bin/next start client -p 3005 -H 127.0.0.1 > "$RUNNER_TEMP/forge-next.log" 2>&1 &
+          trap 'kill "$!" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3005/api/v1/health
+          npm --prefix client run test:e2e:server
+      - name: Run demo browser tests
+        env:
+          NEXT_PUBLIC_FORGE_MODE: demo
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build
+          npm --prefix client run test:e2e

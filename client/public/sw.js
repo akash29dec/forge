@@ -5,7 +5,7 @@
  * - Activates updates cleanly on next navigation without disrupting active forms.
  */
 
-const CACHE_NAME = "forge-static-shell-v4";
+const CACHE_NAME = "forge-static-shell-v5";
 const STATIC_ASSETS = [
   "/offline",
   "/manifest.webmanifest",
@@ -40,7 +40,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith("forge-static-shell-") && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     ).then(() => self.clients.claim())
@@ -59,14 +59,12 @@ self.addEventListener("fetch", (event) => {
   const hasRscHeader = request.headers.has("RSC");
 
   if (request.mode === "navigate") {
-    // Always fetch navigation documents from network; fallback to /offline only when offline.
+    // The navigation request itself determines whether the network is reachable.
     event.respondWith(
       fetch(request).catch(async (err) => {
-        if (self.navigator && self.navigator.onLine === false) {
-          const cache = await caches.open(CACHE_NAME);
-          const offline = await cache.match("/offline");
-          if (offline) return offline;
-        }
+        const cache = await caches.open(CACHE_NAME);
+        const offline = await cache.match("/offline");
+        if (offline) return offline;
         throw err;
       })
     );

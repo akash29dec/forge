@@ -1,5 +1,7 @@
 # Forge — Status Register (`STATUS.md`)
 
+> Current deployment and server architecture are documented in the [architecture](ARCHITECTURE.md) and [deployment guide](SUPABASE_CLOUDFLARE.md). The implementation references below describe the original project baseline.
+
 - **Specification Baseline:** [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) (v1.4, 30 November 2026)
 - **Current Progress:** **M0 Foundation `verified`** · **M1 Demo `verified`** · **M2 Server Core `verified`** · **M3 Operations `verified`** · **M4 Production Readiness `verified`** · **Customization Phase 3 `verified`** (Scope M0–M4 + Workspace Customization complete; M5 `disconnected`)
 - **Last Updated:** 5 December 2026

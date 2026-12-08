@@ -127,7 +127,7 @@ export default function SetupPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="setup-token" className="mb-1 block text-sm font-medium">
-                One-time setup token (required — printed in Forge.Api startup logs)
+                One-time setup token (required)
               </label>
               <input
                 id="setup-token"
