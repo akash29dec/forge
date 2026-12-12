@@ -15,6 +15,8 @@ export interface Session {
   trainerId: string | null;
   authUserId: string;
   authSessionId: string;
+  /** Sections a non-owner may open; null means the role's defaults. */
+  sectionAccess?: string[] | null;
 }
 
 export const management = ["owner", "manager"] as const;

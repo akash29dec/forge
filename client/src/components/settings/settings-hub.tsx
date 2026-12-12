@@ -29,6 +29,7 @@ import { AccountSecurityPanels } from "@/components/settings/account-security-pa
 import { BiometricSettingsPanel } from "@/components/settings/biometric-settings-panel";
 import { M5ProvidersPanel } from "@/components/settings/m5-providers-panel";
 import { ThemeControls } from "@/components/settings/theme-controls";
+import { BrandSettingsPanel } from "@/components/settings/brand-settings-panel";
 import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
 import type { SettingsSectionId } from "@/components/settings/sections";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -363,7 +364,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
     locations: "locations branches switch create add gym multi-branch currency",
     desk: "gym desk layout dashboard sections order kpi overview active members attendance revenue outstanding quick actions shortcuts",
     appearance:
-      "appearance branding theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add member role presets sidebar modules pins navigation menu reset branch default",
+      "appearance branding brand name academy logo upload logo colours colors theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add member role presets sidebar modules pins navigation menu reset branch default",
     integrations: "integrations payments sms whatsapp email biometric access control accounting xero quickbooks not connected",
     team: "team compliance staff accounts roles csv import audit log retention privacy gdpr reconciliation",
     account: "account security password passphrase totp mfa two-factor recovery codes sign out session",
@@ -1171,6 +1172,8 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   <span>Reset UI defaults</span>
                 </button>
               </div>
+
+              <BrandSettingsPanel canEdit={effectiveRole === "owner"} />
 
               <ThemeControls />
 

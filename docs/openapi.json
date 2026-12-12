@@ -3069,77 +3069,431 @@
       }
     },
     "/api/v1/integrations/biometrics": {
-      "get": { "tags": ["Forge.Api"], "operationId": "GetBiometricState", "responses": { "200": { "description": "OK" } } },
-      "put": { "tags": ["Forge.Api"], "operationId": "UpsertBiometricConnector", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetBiometricState",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpsertBiometricConnector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/sync": {
-      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDevices", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "SyncBiometricDevices",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/sync-time": {
-      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDeviceTime", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "SyncBiometricDeviceTime",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/pull-logs": {
-      "post": { "tags": ["Forge.Api"], "operationId": "PullBiometricDeviceLogs", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "PullBiometricDeviceLogs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/revoke": {
-      "post": { "tags": ["Forge.Api"], "operationId": "RevokeBiometricDevice", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "RevokeBiometricDevice",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/reinstate": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReinstateBiometricDevice", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReinstateBiometricDevice",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/reconcile-all": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReconcileAllBiometricMappings", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReconcileAllBiometricMappings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/commands": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricCommands", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricCommands",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricMappings", "responses": { "200": { "description": "OK" } } },
-      "post": { "tags": ["Forge.Api"], "operationId": "CreateBiometricMapping", "responses": { "201": { "description": "Created" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricMappings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "CreateBiometricMapping",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings/{id}": {
-      "delete": { "tags": ["Forge.Api"], "operationId": "DeleteBiometricMapping", "responses": { "200": { "description": "OK" } } }
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "DeleteBiometricMapping",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings/{id}/resync": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ResyncBiometricMapping", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ResyncBiometricMapping",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/device-users": {
-      "post": { "tags": ["Forge.Api"], "operationId": "LookupBiometricDeviceUsers", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "LookupBiometricDeviceUsers",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricPunches", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricPunches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches/ingest": {
-      "post": { "tags": ["Forge.Api"], "operationId": "IngestBiometricPunches", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "IngestBiometricPunches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches/{id}/resolve": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ResolveBiometricPunch", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ResolveBiometricPunch",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/providers": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListProviders", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListProviders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/providers/{category}": {
-      "put": { "tags": ["Forge.Api"], "operationId": "UpsertProvider", "responses": { "200": { "description": "OK" } } }
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpsertProvider",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/members/{id}/messaging-consent": {
-      "get": { "tags": ["Forge.Api"], "operationId": "GetMemberMessagingConsent", "responses": { "200": { "description": "OK" } } },
-      "put": { "tags": ["Forge.Api"], "operationId": "UpdateMemberMessagingConsent", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetMemberMessagingConsent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpdateMemberMessagingConsent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/reminders": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListReminders", "responses": { "200": { "description": "OK" } } },
-      "post": { "tags": ["Forge.Api"], "operationId": "EnqueueReminder", "responses": { "201": { "description": "Created" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListReminders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "EnqueueReminder",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
     },
     "/api/v1/integrations/reminders/dispatch": {
-      "post": { "tags": ["Forge.Api"], "operationId": "DispatchDueReminders", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "DispatchDueReminders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/webhooks/payments/{branchId}": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReceivePaymentWebhook", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReceivePaymentWebhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/payments/webhooks": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListPaymentWebhooks", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListPaymentWebhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/accounting/export": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ExportAccountingJournal", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ExportAccountingJournal",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/branding": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Academy brand (public)",
+        "operationId": "GetBranding",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Update academy brand (owner only, If-Match)",
+        "operationId": "UpdateBranding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/sections": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Choose which sections a staff account can open (owner only, If-Match)",
+        "operationId": "UpdateUserSections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserSectionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4902,6 +5256,16 @@
             "items": {
               "type": "string"
             }
+          },
+          "sectionAccess": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Sections a non-owner may open; null means the role's defaults."
           }
         },
         "additionalProperties": false
@@ -5109,6 +5473,101 @@
         "properties": {
           "reason": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BrandDto": {
+        "required": [
+          "name",
+          "shortName",
+          "tagline",
+          "logoDataUrl",
+          "palette",
+          "version",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Small browser-compressed PNG/JPEG/WebP data URL"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to three hex seed colours taken from the logo"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateBrandRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "shortName": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateUserSectionsRequest": {
+        "required": [
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Section keys the account may open, or null for the role defaults"
           }
         },
         "additionalProperties": false

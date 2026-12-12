@@ -14,8 +14,18 @@ import {
   type ThemeColor,
   type ThemeColors,
 } from "@/lib/theme/appearance";
+import { logoThemeTokens } from "@/lib/theme/logo-palette";
+import { useBrand } from "@/lib/brand/brand-context";
 
-export type AccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+export type StaticAccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+/** "logo" presets take their colours from the academy logo (seed 1, 2 or 3). */
+export type LogoAccentPreset = "logo" | "logo-2" | "logo-3";
+export type AccentPreset = StaticAccentPreset | LogoAccentPreset;
+export const LOGO_ACCENT_PRESETS: readonly LogoAccentPreset[] = ["logo", "logo-2", "logo-3"];
+
+export function isLogoPreset(preset: AccentPreset): preset is LogoAccentPreset {
+  return (LOGO_ACCENT_PRESETS as readonly string[]).includes(preset);
+}
 
 export type DashboardSectionId =
   | "kpis"
@@ -123,9 +133,10 @@ export const DEFAULT_QUICK_ACTION_HREFS = [
 export function createDefaultPreferences(): WorkspacePreferences {
   return {
     version: 1,
-    accentPreset: "violet",
+    // Follows the academy logo once one is uploaded; violet until then.
+    accentPreset: "logo",
     theme: createDefaultThemeAppearance(),
-    brandTagline: "BUSINESS, IN MOTION",
+    brandTagline: "",
     primaryAddRoute: "/enroll",
     nav: {
       hiddenHrefs: [],
@@ -311,7 +322,7 @@ export const ROLE_PRESETS: Record<
 };
 
 export const ACCENT_PRESET_TOKENS: Record<
-  AccentPreset,
+  StaticAccentPreset,
   {
     label: string;
     swatch: string;
@@ -403,8 +414,17 @@ export function resolveThemeOverrides(
   preset: AccentPreset,
   mode: ResolvedForgeTheme,
   custom: ThemeColors,
+  logoPalette: readonly string[] = [],
 ): ThemeColors {
-  const base = ACCENT_PRESET_TOKENS[preset][mode];
+  let base: ThemeColors;
+  if (isLogoPreset(preset)) {
+    const index = LOGO_ACCENT_PRESETS.indexOf(preset);
+    const seed = logoPalette[index] ?? logoPalette[0];
+    const secondary = logoPalette.find((color) => color !== seed);
+    base = seed ? logoThemeTokens(seed, mode, secondary) : {};
+  } else {
+    base = ACCENT_PRESET_TOKENS[preset][mode];
+  }
   const chart = custom.accent ?? base.accent;
   return { ...base, ...accentColors(custom), ...(chart ? { chart } : {}), ...custom };
 }
@@ -419,7 +439,9 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
 
   const rawAccent = obj.accentPreset;
   const accentPreset: AccentPreset =
-    typeof rawAccent === "string" && Object.hasOwn(ACCENT_PRESET_TOKENS, rawAccent) ? rawAccent : base.accentPreset;
+    typeof rawAccent === "string" && (Object.hasOwn(ACCENT_PRESET_TOKENS, rawAccent) || isLogoPreset(rawAccent as AccentPreset))
+      ? (rawAccent as AccentPreset)
+      : base.accentPreset;
 
   const brandTagline =
     typeof obj.brandTagline === "string"
@@ -547,6 +569,8 @@ const CustomizationContext = createContext<CustomizationContextValue | null>(nul
 export function CustomizationProvider({ children }: { children: React.ReactNode }) {
   const { authenticated, branchId, user, apiFetch } = useSession();
   const { resolved: resolvedTheme } = useTheme();
+  const { brand } = useBrand();
+  const logoPalette = brand.palette;
   const demo = isDemoMode();
 
   const [branchDefaultsState, setBranchDefaultsState] = useState<{ key: string; prefs: WorkspacePreferences } | null>(null);
@@ -646,7 +670,7 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
   const appearance = effectivePrefs.theme[resolvedTheme];
   const accentPreset = effectivePrefs.accentPreset;
   useEffect(() => {
-    const palette = resolveThemeOverrides(accentPreset, resolvedTheme, appearance.colors);
+    const palette = resolveThemeOverrides(accentPreset, resolvedTheme, appearance.colors, logoPalette);
     const root = document.documentElement;
     const properties = Object.entries(palette) as [ThemeColor, string][];
     for (const [color, value] of properties) {
@@ -661,7 +685,7 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
       root.style.removeProperty("--glass-transparency");
       root.removeAttribute("data-custom-glass-transparency");
     };
-  }, [accentPreset, appearance, resolvedTheme]);
+  }, [accentPreset, appearance, logoPalette, resolvedTheme]);
 
   const persistServer = useCallback(
     (next: WorkspacePreferences, expectedKey: string) => {

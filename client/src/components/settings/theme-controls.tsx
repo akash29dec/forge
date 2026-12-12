@@ -5,9 +5,9 @@ import { Check, ChevronDown, CircleHelp, LayoutGrid, RotateCcw, Users } from "lu
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ACCENT_PRESET_TOKENS,
+  LOGO_ACCENT_PRESETS,
   resolveThemeOverrides,
   useCustomization,
-  type AccentPreset,
 } from "@/lib/customization/preferences";
 import {
   colorContrast,
@@ -21,6 +21,7 @@ import {
   type ThemeColor,
 } from "@/lib/theme/appearance";
 import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
+import { useBrand } from "@/lib/brand/brand-context";
 import { cn } from "@/lib/utils";
 
 const REDUCED_TRANSPARENCY = "(prefers-reduced-transparency: reduce)";
@@ -169,11 +170,12 @@ function blendHex(foregroundHex: string, backgroundHex: string, alpha: number): 
 export function ThemeControls() {
   const { mode, resolved, setMode } = useTheme();
   const { prefs, updatePrefs } = useCustomization();
+  const { brand } = useBrand();
   const [resetEpoch, setResetEpoch] = useState(0);
   const appearance = prefs.theme[resolved];
   const prefersSolid = useSyncExternalStore(subscribeTransparency, readReducedTransparency, () => false);
   const transparency = appearance.transparency ?? (prefersSolid ? 0 : DEFAULT_GLASS_TRANSPARENCY);
-  const overrides = resolveThemeOverrides(prefs.accentPreset, resolved, appearance.colors);
+  const overrides = resolveThemeOverrides(prefs.accentPreset, resolved, appearance.colors, brand.palette);
   const getColor = (key: ThemeColor) => overrides[key] ?? defaultThemeColor(key, resolved);
   const canReset = Object.keys(appearance.colors).length > 0 || appearance.transparency !== undefined;
   const surfaceAlpha = 1 - (transparency / 100) * 0.67;
@@ -283,9 +285,43 @@ export function ThemeControls() {
       </div>
 
       <div>
+        {brand.palette.length ? (
+          <div className="mb-3">
+            <p className="mb-2 text-xs font-semibold">From your logo</p>
+            <div className="flex flex-wrap gap-2">
+              {brand.palette.map((seed, index) => {
+                const key = LOGO_ACCENT_PRESETS[index];
+                if (!key) return null;
+                const active = prefs.accentPreset === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`logo-preset-${index + 1}`}
+                    onClick={() => updatePrefs((prev) => ({ ...prev, accentPreset: key }))}
+                    className={cn(
+                      "inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 text-xs font-medium transition-colors",
+                      active
+                        ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]"
+                        : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] hover:bg-[var(--color-bg-hover)]",
+                    )}
+                  >
+                    <span aria-hidden="true" className="size-3.5 rounded-full border border-[var(--color-border-strong)]" style={{ backgroundColor: seed }} />
+                    {index === 0 ? "Logo colours" : `Logo colour ${index + 1}`}
+                    {active ? <Check className="size-3 text-[var(--color-accent-text)]" aria-hidden="true" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
+              The whole theme, including backgrounds and glows, is shaded to match the logo in both light and dark mode.
+            </p>
+          </div>
+        ) : null}
         <p className="mb-2 text-xs font-semibold">Accent presets</p>
         <div className="flex flex-wrap gap-2">
-          {(Object.keys(ACCENT_PRESET_TOKENS) as AccentPreset[]).map((key) => {
+          {(Object.keys(ACCENT_PRESET_TOKENS) as (keyof typeof ACCENT_PRESET_TOKENS)[]).map((key) => {
             const preset = ACCENT_PRESET_TOKENS[key];
             const active = prefs.accentPreset === key;
             return (

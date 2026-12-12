@@ -8,6 +8,8 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { getForgeMode } from "@/lib/data/mode";
+import { useBrand } from "@/lib/brand/brand-context";
+import { BrandLogo } from "@/components/brand/brand-mark";
 
 function resolvePostLoginPath(role: string, mustChange: boolean): string {
   if (mustChange) return "/my-account";
@@ -18,6 +20,7 @@ function resolvePostLoginPath(role: string, mustChange: boolean): string {
 export default function LoginPage() {
   const router = useRouter();
   const { loading, authenticated, mustChangePassword, user, refreshSession, setCsrfToken, apiFetch } = useSession();
+  const { brand } = useBrand();
   const redirectingRef = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -97,7 +100,7 @@ export default function LoginPage() {
       if (err instanceof ApiProblemError) {
         setError(err.message);
       } else {
-        setError("Unable to reach Forge server. Verify the Forge server is running.");
+        setError("Unable to reach the server. Check your connection and try again.");
       }
     } finally {
       setSubmitting(false);
@@ -141,14 +144,18 @@ export default function LoginPage() {
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
       <div className="space-y-1 text-center">
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-          <Lock className="h-5 w-5" aria-hidden="true" />
-        </div>
+        {brand.logoDataUrl ? (
+          <BrandLogo className="mx-auto mb-3 size-16 rounded-2xl" />
+        ) : (
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+        )}
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
           Sign in
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Authenticate with your Forge staff or member account
+          Sign in to {brand.name} with your staff or student account
         </p>
       </div>
 

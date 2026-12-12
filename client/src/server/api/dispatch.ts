@@ -11,6 +11,7 @@ import { apiPrefix } from "./paths";
 import { forbidden, Problem } from "./problem";
 import { routes } from "./registry";
 import { createRouteMatcher } from "./router";
+import { canOpenSection, sectionForApiPath } from "../../lib/access/sections";
 
 const matchRoute = createRouteMatcher(routes);
 const passwordChangeRoutes = new Set(["/session", "/auth/logout", "/auth/change-password", "/health"]);
@@ -25,6 +26,9 @@ async function authorize(context: Context, route: Route, skipCsrf: boolean): Pro
   if (route.access !== "public") {
     const actor = identify(context);
     if (route.access !== "session" && !route.access.includes(actor.role)) forbidden();
+    if (!canOpenSection(actor.role, actor.sectionAccess, sectionForApiPath(route.path))) {
+      forbidden("Your super admin has not given you access to this section.");
+    }
   }
 }
 

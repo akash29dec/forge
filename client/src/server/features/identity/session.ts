@@ -9,6 +9,7 @@ import { hash, safeEqual, signature, token } from "../../platform/crypto";
 import { insert } from "../../platform/postgres";
 import { authClient, verifiedAuthClaims } from "../../platform/supabase-auth";
 import { audit } from "../../services/audit";
+import { normalizeSectionAccess } from "../../../lib/access/sections";
 
 export const sessionCookie = "forge_session";
 const csrfCookie = "forge_csrf";
@@ -95,7 +96,8 @@ export async function authenticate(context: Context): Promise<void> {
       SELECT s.id, u.id AS "userId", u.role, b.id AS "branchId", b.name AS "branchName",
         u.display_name AS "displayName", u.email, u.must_change_password AS "mustChangePassword",
         u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
-        s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt"
+        s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt",
+        u.section_access AS "sectionAccess"
       FROM forge.sessions s
       JOIN forge.users u ON u.id=s.user_id
       JOIN LATERAL (
@@ -121,8 +123,8 @@ export async function authenticate(context: Context): Promise<void> {
   context.cookie(sessionCookie, "", 0);
 }
 
-export function sessionUser(id: string, displayName: string, role: Role) {
-  return { id, displayName, role, permissions: permissions[role] };
+export function sessionUser(id: string, displayName: string, role: Role, sectionAccess: string[] | null = null) {
+  return { id, displayName, role, permissions: permissions[role], sectionAccess: role === "owner" ? null : normalizeSectionAccess(sectionAccess) };
 }
 
 export type User = {
@@ -137,6 +139,7 @@ export type User = {
   auth_change_pending: boolean;
   auth_password_version: string | null;
   auth_self_change: string | null;
+  section_access?: string[] | null;
   locked_until: Date | null;
 };
 
@@ -158,7 +161,7 @@ export async function issue(context: Context, user: User, authSessionId: string,
   context.cookie(sessionCookie, raw, absoluteSeconds());
   refreshCsrf(context, true);
   return {
-    user: sessionUser(user.id, user.display_name, user.role),
+    user: sessionUser(user.id, user.display_name, user.role, user.section_access ?? null),
     mustChangePassword: user.must_change_password, expiresAt, csrfToken: context.csrfToken,
   };
 }

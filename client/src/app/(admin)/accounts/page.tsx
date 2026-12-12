@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import { roleLabel } from "@/lib/wording";
+import { ACCESS_SECTIONS, ACCESS_SECTION_KEYS } from "@/lib/access/sections";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ interface UserRow {
   mustChangePassword: boolean;
   version: number;
   branchIds?: string[];
+  sectionAccess?: string[] | null;
 }
 
 interface SessionRow {
@@ -49,6 +52,9 @@ export default function AccountsPage() {
   const [createBranchIds, setCreateBranchIds] = useState<string[]>([]);
   const [editingBranchUser, setEditingBranchUser] = useState<UserRow | null>(null);
   const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
+  const [editingSectionsUser, setEditingSectionsUser] = useState<UserRow | null>(null);
+  const [editSections, setEditSections] = useState<string[] | null>(null);
+  const [savingSections, setSavingSections] = useState(false);
   const [revealedPassword, setRevealedPassword] = useState<{ label: string; password: string } | null>(null);
   const [selectedSessionsUser, setSelectedSessionsUser] = useState<UserRow | null>(null);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
@@ -171,6 +177,26 @@ export default function AccountsPage() {
       setError(err instanceof ApiProblemError ? err.message : "Failed to update branch access.");
     } finally {
       setSavingBranches(false);
+    }
+  };
+
+  const handleSaveUserSections = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSectionsUser || savingSections) return;
+    setError(null);
+    setSavingSections(true);
+    try {
+      await apiFetch(`/api/v1/users/${editingSectionsUser.id}/sections`, {
+        method: "PUT",
+        ifMatch: editingSectionsUser.version,
+        body: { sections: editSections },
+      });
+      setEditingSectionsUser(null);
+      await loadUsers();
+    } catch (err) {
+      setError(err instanceof ApiProblemError ? err.message : "Failed to update section access.");
+    } finally {
+      setSavingSections(false);
     }
   };
 
@@ -337,11 +363,11 @@ export default function AccountsPage() {
                 onChange={(e) => setRole(e.target.value)}
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
               >
-                {currentUser?.role === "owner" ? <option value="owner">Owner</option> : null}
-                {currentUser?.role === "owner" ? <option value="manager">Manager</option> : null}
-                <option value="reception">Reception</option>
-                <option value="trainer">Trainer</option>
-                <option value="member">Member</option>
+                {currentUser?.role === "owner" ? <option value="owner">{roleLabel("owner")}</option> : null}
+                {currentUser?.role === "owner" ? <option value="manager">{roleLabel("manager")}</option> : null}
+                <option value="reception">{roleLabel("reception")}</option>
+                <option value="trainer">{roleLabel("trainer")}</option>
+                <option value="member">{roleLabel("member")}</option>
               </select>
             </div>
             {currentUser?.role === "owner" && branches.length > 0 ? (
@@ -444,7 +470,7 @@ export default function AccountsPage() {
                         <p className="font-medium">{u.displayName}</p>
                         <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
                       </td>
-                      {showRole ? <td className={`${cellPad} pr-3 capitalize`}>{u.role}</td> : null}
+                      {showRole ? <td className={`${cellPad} pr-3`}>{roleLabel(u.role)}</td> : null}
                       {showBranches ? (
                         <td className={`${cellPad} pr-3`}>
                           <div className="flex flex-wrap gap-1">
@@ -495,6 +521,18 @@ export default function AccountsPage() {
                                     }}
                                   >
                                     Branches
+                                  </Button>
+                                ) : null}
+                                {u.role !== "owner" && u.role !== "member" ? (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    onClick={() => {
+                                      setEditingSectionsUser(u);
+                                      setEditSections(u.sectionAccess ?? null);
+                                    }}
+                                  >
+                                    Sections
                                   </Button>
                                 ) : null}
                                 <Button
@@ -571,6 +609,67 @@ export default function AccountsPage() {
             <div className="flex items-center gap-2">
               <Button type="submit" loading={savingBranches}>Save branch access</Button>
             </div>
+          </form>
+        </Card>
+      ) : null}
+
+      {editingSectionsUser ? (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>What {editingSectionsUser.displayName} can see</CardTitle>
+            <Button type="button" variant="ghost" onClick={() => setEditingSectionsUser(null)}>
+              Cancel
+            </Button>
+          </div>
+          <form onSubmit={handleSaveUserSections} className="space-y-3">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={editSections === null}
+                onChange={(e) => setEditSections(e.target.checked ? null : [...ACCESS_SECTION_KEYS])}
+              />
+              <span>Use the standard access for the {roleLabel(editingSectionsUser.role)} role</span>
+            </label>
+            {editSections !== null ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {ACCESS_SECTIONS.map((section) => {
+                  const checked = editSections.includes(section.key);
+                  return (
+                    <label
+                      key={section.key}
+                      className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+                        checked
+                          ? "border-[var(--color-accent)]/40 bg-[var(--color-accent)]/10 text-[var(--color-text-primary)]"
+                          : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={checked}
+                        onChange={(e) =>
+                          setEditSections((prev) => {
+                            const current = prev ?? [];
+                            return e.target.checked
+                              ? Array.from(new Set([...current, section.key]))
+                              : current.filter((key) => key !== section.key);
+                          })
+                        }
+                      />
+                      <span>
+                        <span className="block font-medium">{section.label}</span>
+                        <span className="block text-[11px] text-[var(--color-text-secondary)]">{section.description}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
+              Sections narrow what this person can open; they never grant more than their role allows. Branch access is set with
+              the Branches button, and each branch&apos;s data stays separate. Super admins (owners) always see everything.
+            </p>
+            <Button type="submit" loading={savingSections}>Save section access</Button>
           </form>
         </Card>
       ) : null}

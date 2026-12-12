@@ -190,7 +190,7 @@ export const authRoutes: Route[] = [
   { method: "GET", path: "/session", access: "public", async handler(context) {
     const s = context.session;
     return {
-      authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role),
+      authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null),
       branchId: s?.branchId ?? null, branchName: s?.branchName ?? null, expiresAt: s?.expiresAt ?? null,
       csrfToken: context.csrfToken, mustChangePassword: s?.mustChangePassword ?? false,
     };

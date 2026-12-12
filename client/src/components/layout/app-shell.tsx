@@ -49,6 +49,9 @@ import { useSession } from "@/lib/auth/session-context";
 import { useDemoStore } from "@/demo/demo-store";
 import { useServiceWorkerUpdate } from "@/lib/pwa/register-sw";
 import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
+import { useBrand } from "@/lib/brand/brand-context";
+import { canOpenSection, sectionForHref } from "@/lib/access/sections";
+import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 import type { Role } from "@/demo/types";
@@ -212,6 +215,8 @@ function NavLinks({
   onNavigate?: () => void;
 }) {
   const { prefs, updatePrefs } = useCustomization();
+  const { user: sessionUser } = useSession();
+  const sectionAccess = demo ? null : (sessionUser?.sectionAccess ?? null);
   const collapsedGroups = prefs.nav.collapsedGroups;
 
   const toggleGroup = (groupName: string) => {
@@ -230,6 +235,7 @@ function NavLinks({
   const allAllowedItems = STAFF_NAV_GROUPS.flatMap((section) =>
     section.items.filter((i) => {
       if (demo && DEMO_SERVER_ONLY_PATHS.has(i.href)) return false;
+      if (!canOpenSection(role, sectionAccess, sectionForHref(i.href))) return false;
       return !i.roles || (role ? i.roles.includes(role) : false);
     }),
   );
@@ -286,6 +292,7 @@ function NavLinks({
       {STAFF_NAV_GROUPS.map((section, sectionIdx) => {
         const roleAllowed = section.items.filter((i) => {
           if (demo && DEMO_SERVER_ONLY_PATHS.has(i.href)) return false;
+          if (!canOpenSection(role, sectionAccess, sectionForHref(i.href))) return false;
           return !i.roles || (role ? i.roles.includes(role) : false);
         });
 
@@ -368,6 +375,7 @@ function NavLinks({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { brand } = useBrand();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -516,15 +524,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isOwnerOrManager = role === "owner" || role === "manager";
   const canViewMaintenance = role === "owner" || role === "manager" || role === "trainer";
   const homeHref = !demo && (role === "trainer" || role === "member") ? "/portal" : "/overview";
-  const resolvedTagline = prefs.brandTagline.trim() || "BUSINESS, IN MOTION";
+  const resolvedTagline = prefs.brandTagline.trim() || brand.tagline;
 
   const roleDestinations = useMemo(() => {
     return COMMAND_DESTINATIONS.filter((item) => {
       if (demo && DEMO_SERVER_ONLY_PATHS.has(item.href)) return false;
+      if (!demo && !canOpenSection(role, user?.sectionAccess ?? null, sectionForHref(item.href))) return false;
       if (!item.roles) return true;
       return role ? item.roles.includes(role) : false;
     });
-  }, [demo, role]);
+  }, [demo, role, user?.sectionAccess]);
 
   const quickRoutes = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
@@ -607,15 +616,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="border-b border-[var(--color-border)] glass-navigation px-4 py-3 sm:px-6">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
             <Link href={authenticated ? homeHref : "/login"} className="flex items-center gap-2.5">
-              <span className="font-display flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-base font-extrabold text-[var(--color-text-primary)]">
-                f<span className="text-[var(--color-accent-text)]">.</span>
-              </span>
+              <BrandLogo />
               <div>
-                <p className="font-display text-base leading-none font-extrabold tracking-tight">
-                  forge<span className="text-[var(--color-accent-text)]">.</span>
+                <p className="font-display text-base leading-none font-extrabold tracking-tight" data-testid="brand-name">
+                  {brand.shortName}
                 </p>
                 <p className="mt-0.5 text-[9px] font-semibold tracking-[0.16em] text-[var(--color-text-secondary)] uppercase">
-                  BUSINESS, IN MOTION
+                  {brand.tagline}
                 </p>
               </div>
             </Link>
@@ -669,7 +676,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           role="status"
           className="flex items-center justify-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-2 text-xs"
         >
-          <span>A new version of Forge is ready.</span>
+          <span>A new version of {brand.shortName} is ready.</span>
           <button
             type="button"
             onClick={applyUpdate}
@@ -692,10 +699,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-col items-center gap-2.5 pb-3">
               <Link
                 href={homeHref}
-                title="Forge"
-                className="font-display inline-flex items-baseline text-xl font-extrabold tracking-tight text-[var(--color-text-primary)]"
+                title={brand.name}
+                aria-label={brand.name}
+                className="inline-flex text-[var(--color-text-primary)]"
               >
-                f<span className="text-[var(--color-accent-text)]">.</span>
+                <BrandLogo />
               </Link>
               <button
                 type="button"
@@ -718,11 +726,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <div className="min-w-0">
                 <Link
                   href={homeHref}
-                  className="font-display inline-flex items-baseline gap-1 text-xl font-extrabold tracking-tight text-[var(--color-text-primary)]"
+                  className="inline-flex max-w-full text-[var(--color-text-primary)]"
                 >
-                  <span>
-                    forge<span className="text-[var(--color-accent-text)]">.</span>
-                  </span>
+                  <BrandMark nameClassName="text-xl" />
                 </Link>
                 <p className="mt-0.5 truncate text-xs font-semibold tracking-[0.12em] text-[var(--color-text-secondary)] uppercase">
                   {resolvedTagline}
@@ -1338,8 +1344,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {/* Mobile Sticky Top Header */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[var(--color-border)] glass-navigation px-4 lg:hidden">
             <div className="flex min-w-0 items-center gap-2">
-              <Link href={homeHref} className="font-display text-lg font-extrabold tracking-tight text-[var(--color-text-primary)]">
-                forge<span className="text-[var(--color-accent-text)]">.</span>
+              <Link href={homeHref} className="inline-flex min-w-0 text-[var(--color-text-primary)]">
+                <BrandMark nameClassName="text-lg" />
               </Link>
               <span className="truncate text-xs font-medium text-[var(--color-text-secondary)]">· {workspaceName}</span>
             </div>
@@ -1383,8 +1389,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </Dialog.Description>
                     <div className="mb-3 flex items-start justify-between">
                       <div>
-                        <Dialog.Title className="font-display text-lg font-extrabold tracking-tight">
-                          forge<span className="text-[var(--color-accent-text)]">.</span>
+                        <Dialog.Title className="text-lg">
+                          <BrandMark nameClassName="text-lg" />
                         </Dialog.Title>
                         <p className="mt-0.5 text-[10px] font-semibold tracking-[0.14em] text-[var(--color-text-secondary)] uppercase">
                           {resolvedTagline}
@@ -1505,7 +1511,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
           <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-4 shadow-2xl sm:top-20">
             <Dialog.Description className="sr-only">
-              Search destinations across Forge or find members by name, phone, or code.
+              Search destinations across {brand.shortName} or find members by name, phone, or code.
             </Dialog.Description>
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="font-display text-sm font-semibold text-[var(--color-text-primary)]">

@@ -9,6 +9,7 @@ import { gymDay } from "../domain/dates";
 import { id, signature, token } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { authAdmin } from "../platform/supabase-auth";
+import { ACCESS_SECTION_KEYS, type AccessSection } from "../../lib/access/sections";
 import { normalizedEmail, provisionAccount, throttle } from "./identity/credentials";
 
 function branchInput(body: Data, fallback: Branch) {
@@ -256,7 +257,8 @@ async function resetPreferences(context: Context) {
 }
 
 const userProjection = `u.id,u.email,u.display_name AS "displayName",u.role,u.status,
-  u.must_change_password AS "mustChangePassword",u.member_id AS "memberId",u.trainer_id AS "trainerId",u.version`;
+  u.must_change_password AS "mustChangePassword",u.member_id AS "memberId",u.trainer_id AS "trainerId",u.version,
+  u.section_access AS "sectionAccess"`;
 
 type Account = {
   id: string; displayName: string; role: Role; status: string; version: number;
@@ -382,6 +384,26 @@ async function changeBranches(context: Context) {
     await audit(context, "user.branches_updated", "user", target.id, { branches: branchIds.join(",") });
     etag(context, target.version + 1);
     return { id: target.id, version: target.version + 1, branchIds };
+  });
+}
+
+async function changeSections(context: Context) {
+  const body = await json(context);
+  let sections: string[] | null = null;
+  if (body.sections !== null) {
+    if (!Array.isArray(body.sections) || body.sections.length > ACCESS_SECTION_KEYS.length) invalid("sections must be a list of section keys or null.");
+    const unknown = body.sections.filter(item => typeof item !== "string" || !ACCESS_SECTION_KEYS.includes(item as AccessSection));
+    if (unknown.length) invalid("One or more sections are not recognised.");
+    sections = [...new Set(body.sections as string[])];
+  }
+  return context.db.transaction(async () => {
+    const target = await account(context, true, true);
+    matchVersion(context, target.version);
+    if (target.role === "owner") invalid("Owners are super admins and always see every section.");
+    await context.db.rows("UPDATE forge.users SET section_access=$2::text[],version=version+1 WHERE id=$1", [target.id, sections]);
+    await audit(context, "user.sections_updated", "user", target.id, { sections: sections === null ? "role-default" : sections.join(",") });
+    etag(context, target.version + 1);
+    return { id: target.id, version: target.version + 1, sectionAccess: sections };
   });
 }
 
@@ -528,6 +550,7 @@ export const adminRoutes: Route[] = [
   { method: "GET", path: "/users", access: management, handler: listUsers },
   { method: "POST", path: "/users", access: management, handler: createUser },
   { method: "PUT", path: "/users/{id}/branches", access: owners, handler: changeBranches },
+  { method: "PUT", path: "/users/{id}/sections", access: owners, handler: changeSections },
   { method: "PATCH", path: "/users/{id}", access: management, handler: patchUser },
   { method: "POST", path: "/users/{id}/disable", access: management, handler: context => changeStatus(context, false) },
   { method: "POST", path: "/users/{id}/enable", access: management, handler: context => changeStatus(context, true) },
