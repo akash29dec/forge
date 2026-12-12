@@ -1,112 +1,56 @@
 # Forge
 
-Gym business-management web application built on **Next.js 16 App Router (TypeScript)**, **ASP.NET Core 10 Web API (C#)**, and **PostgreSQL 18**.
+Forge is a gym management app built with Next.js App Router, TypeScript, and Tailwind CSS. Supabase provides Auth, PostgreSQL, scheduled maintenance, and the CSV preview function. Cloudflare Workers hosts the UI and `/api/v1` through OpenNext.
 
-> **Governing Specification:** [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) (v1.4)
+## Development
 
----
+With Node.js 24 LTS, install the client dependencies from the repository root.
 
-## 1. Prerequisites (`Part 1 section A26.1`)
-
-- **Node.js 24 LTS** (pinned in `.nvmrc` and `package.json` `engines`)
-- **.NET 10 SDK** (pinned in `global.json`)
-- **Docker Desktop / Engine with Compose** (runs PostgreSQL 18 and Testcontainers)
-- **Git**
-
-### Installing Missing Runtimes on Native Windows
-
-```powershell
-# 1. .NET 10 SDK
-winget install --id Microsoft.DotNet.SDK.10 --exact --source winget --accept-package-agreements --accept-source-agreements
-
-# 2. Docker Desktop (includes Docker Compose; PostgreSQL 18 runs in Docker)
-winget install --id Docker.DockerDesktop --exact --source winget --accept-package-agreements --accept-source-agreements
-
-# 3. Git
-winget install --id Git.Git --exact --source winget --accept-package-agreements --accept-source-agreements
-
-# 4. Node.js 24 LTS via NVM for Windows (recommended when Node 26 is installed)
-winget install --id CoreyButler.NVMforWindows --exact --source winget --accept-package-agreements --accept-source-agreements
-# Open a new elevated/user terminal after nvm install:
-nvm install 24
-nvm use 24
+```sh
+npm ci --prefix client
+npm run dev
 ```
 
-*(Optional WSL 2 setup if preferred: `wsl --install` followed by Docker Desktop WSL 2 backend integration.)*
+For a new Supabase project, configure `client/.env.local` from [the template](client/.env.example.local) and follow the [Supabase setup guide](docs/SUPABASE_CLOUDFLARE.md) before starting the app. Visit `http://localhost:3000/setup` to initialize an empty database or `/login` to sign in.
 
----
+Run `npm run start:demo` for the browser-only demo at `http://localhost:3000/overview`.
 
-## 2. Quick Start (1 Command)
+## Switch another laptop to this branch
 
-From the repository root (`d:\AI_Projects\Forge-Project`):
+From the existing Forge checkout, run `git status --short` and `git fetch origin`. If the working tree is clean, switch to the new branch.
 
-- **Full Server Mode (PostgreSQL 18 + API + Web):**
-  ```powershell
-  npm.cmd run start:server
-  ```
-  *(Automatically starts Docker PostgreSQL 18, runs EF Core migrations, starts `Forge.Api` on `:5000`, prints the `[FORGE SETUP]` token if needed, and starts Next.js on `http://localhost:3000`. Press `Ctrl+C` to stop.)*
-
-- **Demo Mode (Browser-Only, No Database Needed):**
-  ```powershell
-  npm.cmd run start:demo
-  ```
-  Then open `http://localhost:3000/overview`.
-
-- **Stop the local PostgreSQL container:**
-  ```powershell
-  npm.cmd run stop
-  ```
-
-### Manual Local Setup (Alternative)
-
-1. Copy `.env.example` to `.env` (and `client/.env.local` if needed) and replace all `REPLACE_LOCALLY` placeholders with strong local credentials. Never commit populated `.env` files.
-2. Start PostgreSQL 18 (provisions `forge_migrator` and `forge_app` roles):
-   ```powershell
-   docker compose -f deploy/docker-compose.yml --env-file .env up -d
-   ```
-3. Apply EF Core migrations as `forge_migrator` (uses `FORGE_MIGRATOR_PASSWORD` / `ConnectionStrings__MigrationConnection`):
-   ```powershell
-   dotnet ef database update --project server/Forge.Infrastructure --startup-project server/Forge.Api
-   ```
-4. Start the backend API (`http://localhost:5000`, `OV-01`):
-   ```powershell
-   dotnet run --project server/Forge.Api
-   ```
-5. Install frontend dependencies and start Next.js (`http://localhost:3000`, `OV-01`):
-   ```powershell
-   cd client
-   npm ci
-   npm run dev
-   ```
-
----
-
-## 3. Verification & Test Commands
-
-```powershell
-# Frontend checks
-cd client
-npm run lint
-npm run typecheck
-npm run test
-npm run build
-
-# Backend build & tests (disposable PostgreSQL via Testcontainers)
-dotnet build server/Forge.sln
-dotnet test server/tests/Forge.Domain.Tests
-dotnet test server/tests/Forge.Api.Tests
-dotnet test server/tests/Forge.Database.Tests
+```sh
+git switch --track origin/nextjs-supabase
+npm ci --prefix client
 ```
 
----
+If the old checkout has local edits or you want to run both versions, create a second checkout from the same repository instead.
 
-## 4. Project Documentation
+```sh
+git worktree add --track -b nextjs-supabase ../forge-nextjs origin/nextjs-supabase
+cd ../forge-nextjs
+npm ci --prefix client
+```
 
-- [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) — Complete specification (v1.4)
-- [docs/ARCHITECTURE.md](file:///d:/AI_Projects/Forge-Project/docs/ARCHITECTURE.md) — Architecture, stack pins, and security boundaries
-- [docs/DECISIONS.md](file:///d:/AI_Projects/Forge-Project/docs/DECISIONS.md) — Engineering defaults, policy defaults, and critical guardrails
-- [docs/ACCEPTANCE.md](file:///d:/AI_Projects/Forge-Project/docs/ACCEPTANCE.md) — Acceptance test index (`AC-001`–`AC-145`)
-- [docs/STATUS.md](file:///d:/AI_Projects/Forge-Project/docs/STATUS.md) — Honest milestone status register
-- [docs/PROJECT_IMPLEMENTATION_PLAN.md](file:///d:/AI_Projects/Forge-Project/docs/PROJECT_IMPLEMENTATION_PLAN.md) — M0–M5 roadmap
-- [docs/REQUIREMENT_TRACEABILITY_MATRIX.md](file:///d:/AI_Projects/Forge-Project/docs/REQUIREMENT_TRACEABILITY_MATRIX.md) — Full 83 FR / 34 D / 145 AC traceability
-- [docs/TECHNICAL_RISK_REGISTER.md](file:///d:/AI_Projects/Forge-Project/docs/TECHNICAL_RISK_REGISTER.md) — Risks & mitigations
+1. Use Node.js 24 LTS. On the working laptop, copy the runtime values from `client/.env.local` through a secure channel. On the other laptop, put them in `client/.env.local` in the new checkout. Use `NEXT_PUBLIC_FORGE_MODE=server`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `FORGE_DATABASE_URL`, `FORGE_APP_SECRET`, `FORGE_IMPORT_SECRET`, and the MFA key settings if configured. Keep the app and MFA keys the same when using the same Supabase project. The migration admin URI and role setup passwords are for operator scripts.
+2. If `FORGE_DATABASE_URL` includes `sslrootcert`, copy the CA certificate as well and update that parameter to the URL-encoded absolute path on the other laptop. [Database connection setup](docs/SUPABASE_CLOUDFLARE.md#set-up-supabase)
+3. Run `npm run dev`. If port 3000 is already occupied, run `node client/node_modules/next/dist/bin/next dev client --webpack --port 3002` and use port 3002 for the checks below.
+4. Open [database health](http://localhost:3000/api/v1/health), then [sign in](http://localhost:3000/login) with the account you already created in Supabase-backed Forge. An initialized project is ready to use from either laptop. Records from the older local PostgreSQL installation stay in that database.
+
+## Verification and deployment
+
+```sh
+npm run verify:client
+npm run cf:build
+npm run cf:verify
+```
+
+See the [deployment guide](docs/SUPABASE_CLOUDFLARE.md) for the Supabase migrations, environment variables, Hyperdrive, and Cloudflare release commands. The [operations runbook](docs/RUNBOOK.md) covers health checks, recovery, and credential rotation.
+
+## Code and contracts
+
+- `client/src/app` contains pages and the Next.js API entry point.
+- `client/src/server` contains the [server architecture](docs/ARCHITECTURE.md).
+- `supabase/` contains database migrations, the CSV preview function, and recovery SQL.
+- [OpenAPI](docs/openapi.json) defines the HTTP contract. Run `npm --prefix client run gen:api` after changing the contract.
+- [Forge specification](docs/FORGE_SPEC.md) and [acceptance index](docs/ACCEPTANCE.md) describe the product and its acceptance criteria.

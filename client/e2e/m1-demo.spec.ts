@@ -21,6 +21,64 @@ const M1_ROUTES = [
 ];
 
 test.describe("Milestone M1 Demo Acceptance Tests", () => {
+  test("Custom theme colors and transparency persist independently in light and dark mode", async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "no-preference" }],
+    });
+    await page.goto("/settings?section=appearance");
+    const mode = page.getByLabel("Color mode", { exact: true });
+    const transparency = page.getByRole("slider", { name: "Glass transparency" });
+    const root = page.locator("html");
+    const preview = page.locator("figure").filter({ hasText: "Live preview" }).locator(".glass-panel");
+
+    await mode.selectOption("light");
+    await expect(root).toHaveClass("light");
+    await expect(preview).toHaveCSS("backdrop-filter", "blur(20px) saturate(1.35)");
+    await page.getByText("Background & glass", { exact: true }).click();
+    const background = page.getByLabel("Page background", { exact: true });
+    await background.fill("#E0F2FE");
+    await background.press("Enter");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 242, 254)");
+    await transparency.fill("0");
+    await expect.poll(() => preview.evaluate((node) => {
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = getComputedStyle(node).backgroundColor;
+      ctx.fillRect(0, 0, 1, 1);
+      return ctx.getImageData(0, 0, 1, 1).data[3];
+    })).toBe(255);
+
+    await mode.selectOption("dark");
+    await expect(root).toHaveClass("dark");
+    await expect(transparency).toHaveValue("56");
+    await expect(background).not.toHaveValue("#E0F2FE");
+    await background.fill("#151B29");
+    await background.press("Enter");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 27, 41)");
+    await page.getByRole("button", { name: "Standard Gym Desk", exact: false }).click();
+
+    await page.reload();
+    await expect(mode).toHaveValue("dark");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 27, 41)");
+    await mode.selectOption("light");
+    await expect(transparency).toHaveValue("0");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 242, 254)");
+    await page.getByRole("button", { name: "Reset light customizations" }).click();
+    await expect(transparency).toHaveValue("56");
+    await expect(page.locator("body")).not.toHaveCSS("background-color", "rgb(224, 242, 254)");
+    await mode.selectOption("dark");
+    await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 27, 41)");
+
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    await expect(transparency).toHaveValue("0");
+    await expect(preview).toHaveCSS("backdrop-filter", "none");
+    await transparency.fill("70");
+    await expect(preview).toHaveCSS("backdrop-filter", "blur(20px) saturate(1.35)");
+  });
+
   test("AC-043: Browser refresh reloads cleanly on every implemented M1 route", async ({ page }) => {
     for (const route of M1_ROUTES) {
       const response = await page.goto(route);
@@ -160,9 +218,22 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("link", { name: /Locations & Branches/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Gym Desk Layout/ })).toBeVisible();
     await page.getByRole("link", { name: /Appearance & Menu/ }).click();
-    await expect(page).toHaveURL(/\/settings\?section=appearance$/);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+    await expect(page.getByRole("heading", { name: /Settings/ })).toBeVisible();
     await expect(page.getByLabel("Filter settings")).toBeVisible();
+
+    // Desktop sidebar '<' / '>' collapse & expand persistence + Settings left rail collapse
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Collapse settings menu" }).click();
+    await expect(page.getByRole("button", { name: "Expand settings menu" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand settings menu" }).click();
+
     await page.getByRole("button", { name: "Pin" }).first().click();
     await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Reset UI defaults" }).click();

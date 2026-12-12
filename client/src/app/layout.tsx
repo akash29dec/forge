@@ -10,7 +10,7 @@ import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "@/styles/globals.css";
 import { SessionProvider } from "@/lib/auth/session-context";
-import { AppShell } from "@/components/ui/app-shell";
+import { AppShell } from "@/components/layout/app-shell";
 import { DemoStoreProvider } from "@/demo/demo-store";
 import { ThemeProvider } from "@/lib/theme/theme-context";
 import { CustomizationProvider } from "@/lib/customization/preferences";
