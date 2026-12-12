@@ -279,7 +279,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[22px]">
-              Gym Desk
+              Studio Desk
             </h1>
             <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
               <Building2 className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
@@ -325,7 +325,7 @@ export function CommandCenterView(props: CommandCenterProps) {
       </div>
 
       {props.loading && !props.error ? (
-        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
+        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Studio Desk metrics">
           <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
@@ -1179,7 +1179,7 @@ export function CommandCenterView(props: CommandCenterProps) {
 
         return visibleOrder.length === 0 ? (
           <Card className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
-            All Gym Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
+            All Studio Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
           </Card>
         ) : (
           <>{visibleOrder.map((id) => <React.Fragment key={id}>{sectionNodes[id]}</React.Fragment>)}</>
@@ -1202,7 +1202,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
                     <div>
                       <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
-                        Customize Gym Desk
+                        Customize Studio Desk
                       </Dialog.Title>
                       <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
                         Show, hide, and reorder dashboard sections and Quick Action shortcuts.
@@ -1211,7 +1211,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     <Dialog.Close asChild>
                       <button
                         type="button"
-                        aria-label="Close Gym Desk customizer"
+                        aria-label="Close Studio Desk customizer"
                         className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />

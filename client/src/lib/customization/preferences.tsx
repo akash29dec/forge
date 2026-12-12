@@ -142,7 +142,7 @@ export function createDefaultPreferences(): WorkspacePreferences {
       hiddenHrefs: [],
       pinnedHrefs: [],
       collapsedGroups: {
-        "Training & Floor": true,
+        "Studio": true,
         Administration: true,
       },
       sidebarCollapsed: false,
@@ -193,7 +193,7 @@ export const ROLE_PRESETS: Record<
   }
 > = {
   default: {
-    label: "Standard Gym Desk",
+    label: "Standard Studio Desk",
     description: "Balanced layout for daily gym operations, KPIs, alerts, and full navigation.",
     apply: (current) => ({
       ...createDefaultPreferences(),
@@ -220,7 +220,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: true,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: true,
           },
         },
@@ -259,7 +259,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: false,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: false,
           },
         },
@@ -298,7 +298,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: true,
             Insights: true,
-            "Training & Floor": false,
+            "Studio": false,
             Administration: true,
           },
         },

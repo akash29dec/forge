@@ -3494,6 +3494,500 @@
           }
         }
       }
+    },
+    "/api/v1/dance-styles": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Dance styles in the active branch",
+        "operationId": "ListDanceStyles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a dance style",
+        "operationId": "CreateDanceStyle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-styles/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a dance style (If-Match)",
+        "operationId": "UpdateDanceStyle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-levels": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Levels in the active branch",
+        "operationId": "ListDanceLevels",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a level",
+        "operationId": "CreateDanceLevel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-levels/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a level (If-Match)",
+        "operationId": "UpdateDanceLevel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Recurring weekly batches",
+        "operationId": "ListBatches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a batch and schedule four weeks of sessions",
+        "operationId": "CreateBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Batch with its students",
+        "operationId": "GetBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a batch (If-Match); upcoming unbooked sessions are rescheduled",
+        "operationId": "UpdateBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/sessions": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create class sessions for the next N weeks",
+        "operationId": "GenerateBatchSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateBatchSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/students": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a student to a batch",
+        "operationId": "AddBatchStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBatchStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/students/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remove a student from a batch",
+        "operationId": "RemoveBatchStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/guardians": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Guardians of a student",
+        "operationId": "ListMemberGuardians",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add or link a guardian",
+        "operationId": "AddMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/guardians/{guardianId}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a guardian and their link (If-Match)",
+        "operationId": "UpdateMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "guardianId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Unlink a guardian",
+        "operationId": "RemoveMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "guardianId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/date-of-birth": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set a student's date of birth",
+        "operationId": "SetMemberDateOfBirth",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DateOfBirthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5568,6 +6062,207 @@
               "type": "string"
             },
             "description": "Section keys the account may open, or null for the role defaults"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanceStyleRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanceLevelRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "string"
+          },
+          "levelId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ageGroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "description": "ISO weekdays, 1 = Monday"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "HH:MM, branch local time"
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "archived"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GenerateBatchSessionsRequest": {
+        "type": "object",
+        "properties": {
+          "weeks": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddBatchStudentRequest": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "joinedOn": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "memberId"
+        ]
+      },
+      "GuardianRequest": {
+        "type": "object",
+        "properties": {
+          "guardianId": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "mother",
+              "father",
+              "parent",
+              "grandparent",
+              "sibling",
+              "guardian",
+              "other"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "receivesBilling": {
+            "type": "boolean"
+          },
+          "receivesReminders": {
+            "type": "boolean"
+          },
+          "mediaConsent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DateOfBirthRequest": {
+        "type": "object",
+        "properties": {
+          "dateOfBirth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           }
         },
         "additionalProperties": false

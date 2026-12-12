@@ -130,7 +130,7 @@ export default function PortalPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Self-Service Portal" subtitle="Member and Trainer read-only portals" />
+        <PageHeader title="Self-Service Portal" subtitle="Student and instructor portals" />
         <Card>
           <CardTitle>Self-Service Portal (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Member and Trainer read-only portals run in server mode.</p>

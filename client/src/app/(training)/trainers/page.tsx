@@ -88,12 +88,12 @@ function ServerTrainersView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Trainers"
-        subtitle="Trainer directory, availability, and assigned members"
+        title="Instructors"
+        subtitle="Instructor directory, availability, and assigned students"
         actions={
           <ViewCustomizer
             sectionKey="trainers"
-            title="Trainers"
+            title="Instructors"
             columns={[
               { id: "specialty", label: "Specialty" },
               { id: "status", label: "Status badge" },
@@ -218,12 +218,12 @@ function DemoTrainersView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Trainers"
-        subtitle="Trainer directory, availability, and assigned members"
+        title="Instructors"
+        subtitle="Instructor directory, availability, and assigned students"
         actions={
           <ViewCustomizer
             sectionKey="trainers"
-            title="Trainers"
+            title="Instructors"
             columns={[
               { id: "specialty", label: "Specialty" },
               { id: "status", label: "Status badge" },

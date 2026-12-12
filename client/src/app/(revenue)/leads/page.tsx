@@ -165,7 +165,7 @@ function LeadsPageContent() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Leads & Funnel" subtitle="Track prospective members from inquiry to atomic conversion" />
+        <PageHeader title="Enquiries & Trial Classes" subtitle="Track prospective students from first enquiry to enrolment" />
         <Card>
           <CardTitle>Leads CRM (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
@@ -179,8 +179,8 @@ function LeadsPageContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Leads & Funnel"
-        subtitle="Track prospective members from inquiry to atomic conversion"
+        title="Enquiries & Trial Classes"
+        subtitle="Track prospective students from first enquiry to enrolment"
         actions={
           <ViewCustomizer
             sectionKey="leads"

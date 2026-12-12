@@ -106,7 +106,7 @@ function ServerPlansView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Membership Plans"
+        title="Fee Plans"
         subtitle="Price changes create new immutable plan versions without altering past invoices"
         actions={
           <ViewCustomizer
@@ -323,7 +323,7 @@ function DemoPlansView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Membership Plans"
+        title="Fee Plans"
         subtitle="Price changes create new immutable plan versions without altering past invoices"
         actions={
           <ViewCustomizer

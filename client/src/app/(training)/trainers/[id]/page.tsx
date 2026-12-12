@@ -73,7 +73,7 @@ function ServerTrainerDetailView({ id }: { id: string }) {
   if (!trainer) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Trainer" backHref="/trainers" backLabel="Trainers" />
+        <PageHeader title="Instructor" backHref="/trainers" backLabel="Instructors" />
         {loadError ? (
           <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
             {loadError}
@@ -93,7 +93,7 @@ function ServerTrainerDetailView({ id }: { id: string }) {
         title={trainer.name}
         subtitle={`${trainer.specialty} · ${trainer.email ?? "No email"} · ${trainer.phone ?? "No phone"}`}
         backHref="/trainers"
-        backLabel="Trainers"
+        backLabel="Instructors"
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
@@ -152,7 +152,7 @@ function DemoTrainerDetailView({ id }: { id: string }) {
   const trainer = state.trainers.find((t) => t.id === id);
 
   if (!trainer) {
-    return <PageHeader title="Trainer not found" backHref="/trainers" backLabel="Trainers" />;
+    return <PageHeader title="Instructor not found" backHref="/trainers" backLabel="Instructors" />;
   }
 
   const assigned = state.trainerAssignments
@@ -168,7 +168,7 @@ function DemoTrainerDetailView({ id }: { id: string }) {
         title={trainer.name}
         subtitle={`${trainer.specialty} · ${trainer.email} · ${trainer.phone}`}
         backHref="/trainers"
-        backLabel="Trainers"
+        backLabel="Instructors"
       />
 
       <div className="grid gap-6 lg:grid-cols-3">

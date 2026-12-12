@@ -213,7 +213,7 @@ function WorkoutsContent() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Workout Plans" subtitle="Versioned fitness plans with immutable published snapshots" />
+        <PageHeader title="Practice Plans" subtitle="Versioned practice plans and choreography notes with published snapshots" />
         <Card>
           <CardTitle>Workout Plans (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Versioned workout plans run in server mode for assigned Trainers and Members.</p>
@@ -225,12 +225,12 @@ function WorkoutsContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Workout Plans"
-        subtitle="Versioned fitness plans with immutable published snapshots"
+        title="Practice Plans"
+        subtitle="Versioned practice plans and choreography notes with published snapshots"
         actions={
           <ViewCustomizer
             sectionKey="workouts"
-            title="Workout Plans"
+            title="Practice Plans"
             filterOptions={[
               { value: "all", label: "All plans" },
               { value: "published", label: "Has published version" },

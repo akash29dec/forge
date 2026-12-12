@@ -96,7 +96,7 @@ export default function SetupPage() {
     <div className="mx-auto w-full max-w-xl space-y-6">
       <PageHeader
         title="Initial Forge Setup"
-        subtitle="Configure your gym branch, local timezone, currency, and primary Owner account"
+        subtitle="Configure your first academy branch, local timezone, currency, and primary Owner account"
       />
 
       {statusError ? (

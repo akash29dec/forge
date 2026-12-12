@@ -235,7 +235,7 @@ function AssessmentsContent() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Assessments & Consent" subtitle="Consent-gated fitness assessments" />
+        <PageHeader title="Skill Reviews" subtitle="Consent-gated grading and skill reviews" />
         <Card>
           <CardTitle>Body Assessments &amp; Consent (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Consent-gated assessments run in server mode.</p>
@@ -247,8 +247,8 @@ function AssessmentsContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Assessments & Consent"
-        subtitle="Consent-gated fitness assessments (zero-PII audit)"
+        title="Skill Reviews"
+        subtitle="Consent-gated grading and skill reviews (zero-PII audit)"
         actions={
           <ViewCustomizer
             sectionKey="assessments"

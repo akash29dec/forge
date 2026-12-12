@@ -220,7 +220,7 @@ export default function AssetsPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Assets & Maintenance" subtitle="Equipment tags, service state, and overdue maintenance tracking" />
+        <PageHeader title="Studio Equipment" subtitle="Sound systems, mirrors, flooring and props: service state and overdue maintenance" />
         <Card>
           <CardTitle>Assets &amp; Maintenance (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Equipment registry and maintenance tasks run in server mode.</p>
@@ -237,12 +237,12 @@ export default function AssetsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Assets & Maintenance"
-        subtitle="Equipment tags, service state, and overdue maintenance tracking"
+        title="Studio Equipment"
+        subtitle="Sound systems, mirrors, flooring and props: service state and overdue maintenance"
         actions={
           <ViewCustomizer
             sectionKey="assets"
-            title="Assets & Maintenance"
+            title="Studio Equipment"
             columns={[
               { id: "location", label: "Location" },
               { id: "status", label: "Status" },

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
+import { GuardiansPanel } from "@/components/members/guardians-panel";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -1134,6 +1135,8 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       </div>
 
+      <GuardiansPanel memberId={id} canEdit={isDesk} />
+
       {isDesk && consent ? (
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1707,6 +1710,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
         </Card>
 
         <div className="space-y-4">
+          <GuardiansPanel memberId={id} canEdit={state.activeRole === "owner" || state.activeRole === "manager" || state.activeRole === "reception"} />
           <Card>
             <CardTitle>Balances</CardTitle>
             <dl className="mt-3 space-y-2 text-sm">

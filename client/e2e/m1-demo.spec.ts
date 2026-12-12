@@ -56,7 +56,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await background.fill("#151B29");
     await background.press("Enter");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 27, 41)");
-    await page.getByRole("button", { name: "Standard Gym Desk", exact: false }).click();
+    await page.getByRole("button", { name: "Standard Studio Desk", exact: false }).click();
 
     await page.reload();
     await expect(mode).toHaveValue("dark");
@@ -185,7 +185,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
   test("Customization: Desk KPI toggles, role preset, and ViewCustomizer persist across reloads in Demo mode", async ({ page }) => {
     await page.goto("/overview");
     await page.getByRole("button", { name: "Customize Desk" }).click();
-    await expect(page.getByRole("heading", { name: "Customize Gym Desk" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Customize Studio Desk" })).toBeVisible();
 
     // Hide a KPI card & apply Done
     const revCheckbox = page.getByLabel("Revenue (Month)");
@@ -216,7 +216,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("group", { name: "Color theme" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Branch & Policies/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Locations & Branches/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Gym Desk Layout/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Studio Desk Layout/ })).toBeVisible();
     await page.getByRole("link", { name: /Appearance & Menu/ }).click();
     await expect(page).toHaveURL(/\/settings\/appearance$/);
     await expect(page.getByRole("heading", { name: /Settings/ })).toBeVisible();

@@ -164,7 +164,7 @@ export default function InventoryPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Inventory" subtitle="Append-only stock movements with row-locked non-negative balance" />
+        <PageHeader title="Costumes & Merchandise" subtitle="Append-only stock movements with row-locked non-negative balance" />
         <Card>
           <CardTitle>Inventory (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Row-locked stock movements run in server mode.</p>
@@ -183,12 +183,12 @@ export default function InventoryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventory"
+        title="Costumes & Merchandise"
         subtitle="Append-only stock movements with row-locked non-negative balance"
         actions={
           <ViewCustomizer
             sectionKey="inventory"
-            title="Inventory"
+            title="Costumes & Merchandise"
             columns={[
               { id: "onHand", label: "On Hand" },
               { id: "reorderAt", label: "Reorder At" },

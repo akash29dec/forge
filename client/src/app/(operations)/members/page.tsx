@@ -69,23 +69,23 @@ interface NavGroupItem {
 
 const TAB_TITLES: Record<MembersTabId, { title: string; subtitle: string }> = {
   directory: {
-    title: "Members",
+    title: "Students",
     subtitle: "Operational directory for intake, billing receipts, attendance, renewals, and member issues",
   },
   add: {
-    title: "Members · Add & Duplicate Check",
-    subtitle: "Register new members with real-time duplicate name and phone screening at bottom",
+    title: "Students · Add & Duplicate Check",
+    subtitle: "Register new students with real-time duplicate name and phone screening at bottom",
   },
   enroll: {
-    title: "Members · Enroll & Fee Receipts",
+    title: "Students · Enroll & Fee Receipts",
     subtitle: "Assign membership plans, collect payments, and issue printable fee receipts",
   },
   attendance: {
-    title: "Members · Attendance Desk",
-    subtitle: "Verify gate access status, check in members, and review recent floor visits",
+    title: "Students · Attendance Desk",
+    subtitle: "Verify gate access status, check in students, and review recent floor visits",
   },
   renewals: {
-    title: "Members · Monitor Renewals",
+    title: "Students · Monitor Renewals",
     subtitle: "Track expiring memberships, log follow-ups, and trigger 1-click renewals",
   },
   account: {

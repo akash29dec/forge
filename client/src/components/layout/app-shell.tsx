@@ -10,13 +10,14 @@ import {
   Bell,
   Building2,
   Calendar,
+  CalendarDays,
+  Music,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   CreditCard,
   Download,
-  Dumbbell,
   FileText,
   Home,
   LayoutGrid,
@@ -74,11 +75,12 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
     group: "Operations",
     collapsible: false,
     items: [
-      { label: "Gym Desk", href: "/overview", icon: Home, roles: ["owner", "manager", "reception"] },
+      { label: "Studio Desk", href: "/overview", icon: Home, roles: ["owner", "manager", "reception"] },
       { label: "Portal", href: "/portal", icon: UserCheck, roles: ["trainer", "member"] },
-      { label: "Members", href: "/members", icon: Users, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Students", href: "/members", icon: Users, roles: ["owner", "manager", "reception", "trainer"] },
       { label: "Attendance", href: "/attendance", icon: UserCheck, roles: ["owner", "manager", "reception"] },
-      { label: "Classes", href: "/classes", icon: Calendar },
+      { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Class Sessions", href: "/classes", icon: Calendar },
     ],
   },
   {
@@ -86,7 +88,7 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { label: "Payments & Invoices", href: "/billing", icon: CreditCard, roles: ["owner", "manager", "reception"] },
-      { label: "Plans", href: "/plans", icon: FileText, roles: ["owner", "manager", "reception"] },
+      { label: "Fee Plans", href: "/plans", icon: FileText, roles: ["owner", "manager", "reception"] },
       { label: "Renewals", href: "/renewals", icon: RefreshCw, roles: ["owner", "manager", "reception"] },
       { label: "Expenses", href: "/expenses", icon: TrendingUp, roles: ["owner", "manager"] },
     ],
@@ -97,18 +99,18 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
     items: [
       { label: "Analytics", href: "/insights", icon: BarChart3, roles: ["owner", "manager"] },
       { label: "Reports", href: "/reports", icon: FileText, roles: ["owner", "manager"] },
-      { label: "Leads", href: "/leads", icon: Activity, roles: ["owner", "manager", "reception"] },
+      { label: "Enquiries", href: "/leads", icon: Activity, roles: ["owner", "manager", "reception"] },
     ],
   },
   {
-    group: "Training & Floor",
+    group: "Studio",
     collapsible: true,
     items: [
-      { label: "Trainers", href: "/trainers", icon: Dumbbell, roles: ["owner", "manager", "reception", "trainer"] },
-      { label: "Workouts", href: "/workouts", icon: Dumbbell, roles: ["trainer", "member"] },
-      { label: "Assessments", href: "/assessments", icon: Activity, roles: ["trainer", "member"] },
-      { label: "Inventory", href: "/inventory", icon: Package, roles: ["owner", "manager", "reception"] },
-      { label: "Maintenance", href: "/assets", icon: Package, roles: ["owner", "manager", "trainer"] },
+      { label: "Instructors", href: "/trainers", icon: Music, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Practice Plans", href: "/workouts", icon: Music, roles: ["trainer", "member"] },
+      { label: "Skill Reviews", href: "/assessments", icon: Activity, roles: ["trainer", "member"] },
+      { label: "Costumes & Merch", href: "/inventory", icon: Package, roles: ["owner", "manager", "reception"] },
+      { label: "Studio Equipment", href: "/assets", icon: Package, roles: ["owner", "manager", "trainer"] },
       { label: "Announcements", href: "/announcements", icon: Megaphone },
     ],
   },
@@ -126,33 +128,34 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
 ];
 
 const COMMAND_DESTINATIONS: { label: string; category: string; href: string; roles?: string[] }[] = [
-  { label: "Gym Desk (Overview)", category: "Operations", href: "/overview", roles: ["owner", "manager", "reception"] },
+  { label: "Studio Desk (Overview)", category: "Operations", href: "/overview", roles: ["owner", "manager", "reception"] },
   { label: "My Portal", category: "Portal", href: "/portal", roles: ["trainer", "member"] },
-  { label: "Members Directory", category: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
-  { label: "Add Member (Quick Form)", category: "Members", href: "/members/new", roles: ["owner", "manager", "reception"] },
-  { label: "Enroll New Member", category: "Members", href: "/enroll", roles: ["owner", "manager", "reception"] },
-  { label: "Import Members CSV", category: "Members", href: "/members/import", roles: ["owner", "manager"] },
+  { label: "Students Directory", category: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Add Student (Quick Form)", category: "Members", href: "/members/new", roles: ["owner", "manager", "reception"] },
+  { label: "Enrol New Student", category: "Members", href: "/enroll", roles: ["owner", "manager", "reception"] },
+  { label: "Import Students CSV", category: "Members", href: "/members/import", roles: ["owner", "manager"] },
   { label: "Attendance & Check-in", category: "Operations", href: "/attendance", roles: ["owner", "manager", "reception"] },
   { label: "Classes Schedule", category: "Classes", href: "/classes" },
+  { label: "Batches & Weekly Schedule", category: "Classes", href: "/batches", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Create Class Session", category: "Classes", href: "/classes/new", roles: ["owner", "manager", "reception"] },
   { label: "Payments & Invoices", category: "Billing", href: "/billing", roles: ["owner", "manager", "reception"] },
-  { label: "Membership Plans", category: "Plans", href: "/plans", roles: ["owner", "manager", "reception"] },
+  { label: "Fee Plans", category: "Plans", href: "/plans", roles: ["owner", "manager", "reception"] },
   { label: "Renewals Queue", category: "Revenue", href: "/renewals", roles: ["owner", "manager", "reception"] },
   { label: "Expenses Ledger", category: "Revenue", href: "/expenses", roles: ["owner", "manager"] },
-  { label: "POS & Inventory", category: "Operations", href: "/inventory", roles: ["owner", "manager", "reception"] },
-  { label: "Equipment & Maintenance", category: "Operations", href: "/assets", roles: ["owner", "manager", "trainer"] },
+  { label: "Costumes & Merchandise", category: "Operations", href: "/inventory", roles: ["owner", "manager", "reception"] },
+  { label: "Studio Equipment", category: "Operations", href: "/assets", roles: ["owner", "manager", "trainer"] },
   { label: "Announcements", category: "Operations", href: "/announcements" },
-  { label: "Trainers Roster", category: "Trainers", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
-  { label: "Workouts", category: "Training", href: "/workouts", roles: ["trainer", "member"] },
-  { label: "Assessments", category: "Health", href: "/assessments", roles: ["trainer", "member"] },
+  { label: "Instructors Roster", category: "Instructors", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Practice Plans", category: "Studio", href: "/workouts", roles: ["trainer", "member"] },
+  { label: "Skill Reviews", category: "Studio", href: "/assessments", roles: ["trainer", "member"] },
   { label: "Analytics & Insights", category: "Insights", href: "/insights", roles: ["owner", "manager"] },
   { label: "Reports & Exports", category: "Insights", href: "/reports", roles: ["owner", "manager"] },
-  { label: "Leads Pipeline", category: "Growth", href: "/leads", roles: ["owner", "manager", "reception"] },
+  { label: "Enquiries Pipeline", category: "Growth", href: "/leads", roles: ["owner", "manager", "reception"] },
   { label: "Staff Accounts", category: "Team", href: "/accounts", roles: ["owner", "manager"] },
   { label: "All Settings", category: "Settings", href: "/settings" },
   { label: "Branch & Policies Settings", category: "Settings", href: "/settings/branch", roles: ["owner", "manager"] },
   { label: "Locations & Branches Settings", category: "Settings", href: "/settings/locations", roles: ["owner", "manager"] },
-  { label: "Gym Desk Layout Settings", category: "Settings", href: "/settings/desk", roles: ["owner", "manager", "reception"] },
+  { label: "Studio Desk Layout Settings", category: "Settings", href: "/settings/desk", roles: ["owner", "manager", "reception"] },
   { label: "Appearance & Menu Settings", category: "Settings", href: "/settings/appearance" },
   { label: "Integrations Settings", category: "Settings", href: "/settings/integrations", roles: ["owner", "manager"] },
   { label: "Team & Compliance Settings", category: "Settings", href: "/settings/team", roles: ["owner", "manager"] },
@@ -1253,7 +1256,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           <span className="flex min-w-0 items-center gap-2.5">
                             <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
                             <span className="min-w-0">
-                              <span className="block font-medium text-[var(--color-text-primary)]">Gym Desk Layout</span>
+                              <span className="block font-medium text-[var(--color-text-primary)]">Studio Desk Layout</span>
                               <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">KPIs, widgets &amp; shortcuts</span>
                             </span>
                           </span>
@@ -1589,15 +1592,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           !demo && (user?.role === "member" || user?.role === "trainer")
             ? [
                 { label: "Portal", href: "/portal", icon: Home },
-                { label: "Workouts", href: "/workouts", icon: Dumbbell },
-                { label: "Assessments", href: "/assessments", icon: Activity },
-                { label: "Classes", href: "/classes", icon: Calendar },
+                { label: "Practice Plans", href: "/workouts", icon: Music },
+                { label: "Skill Reviews", href: "/assessments", icon: Activity },
+                { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Class Sessions", href: "/classes", icon: Calendar },
               ]
             : [
                 { label: "Desk", href: "/overview", icon: Home },
-                { label: "Members", href: "/members", icon: Users },
+                { label: "Students", href: "/members", icon: Users },
                 { label: "Check-in", href: "/attendance", icon: UserCheck },
-                { label: "Classes", href: "/classes", icon: Calendar },
+                { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Class Sessions", href: "/classes", icon: Calendar },
               ]
         ).map((item) => {
           const Icon = item.icon;

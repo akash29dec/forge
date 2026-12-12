@@ -369,13 +369,13 @@ function ServerClassesView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Classes"
+        title="Class Sessions"
         subtitle="Plan your week and manage session bookings."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ViewCustomizer
               sectionKey="classes"
-              title="Classes"
+              title="Class Sessions"
               columns={[
                 { id: "trainer", label: "Trainer" },
                 { id: "delivery", label: "Delivery mode" },
@@ -449,13 +449,13 @@ function DemoClassesView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Classes"
+        title="Class Sessions"
         subtitle="Plan your week and manage session bookings."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ViewCustomizer
               sectionKey="classes"
-              title="Classes"
+              title="Class Sessions"
               columns={[
                 { id: "trainer", label: "Trainer" },
                 { id: "delivery", label: "Delivery mode" },

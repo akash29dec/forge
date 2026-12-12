@@ -91,8 +91,8 @@ const SECTION_META: Record<
     href: "/settings/locations",
   },
   desk: {
-    title: "Gym Desk Settings",
-    subtitle: "Show, hide, and reorder Gym Desk KPIs, widgets, and Quick Actions",
+    title: "Studio Desk Settings",
+    subtitle: "Show, hide, and reorder Studio Desk KPIs, widgets, and Quick Actions",
     href: "/settings/desk",
   },
   appearance: {
@@ -126,7 +126,7 @@ const DEFAULT_POLICIES: BranchPolicyFields = {
 };
 
 const NAV_CUSTOMIZE_ITEMS: { label: string; href: string; roles?: string[] }[] = [
-  { label: "Gym Desk", href: "/overview", roles: ["owner", "manager", "reception"] },
+  { label: "Studio Desk", href: "/overview", roles: ["owner", "manager", "reception"] },
   { label: "Portal", href: "/portal", roles: ["trainer", "member"] },
   { label: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Attendance", href: "/attendance", roles: ["owner", "manager", "reception"] },
@@ -439,7 +439,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
           ? [
               {
                 id: "desk" as const,
-                label: "Gym Desk Layout",
+                label: "Studio Desk Layout",
                 description: "KPIs, dashboard blocks & shortcuts",
                 icon: LayoutGrid,
               },
@@ -1062,16 +1062,16 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
             </Card>
           ) : null}
 
-          {/* 3. Gym Desk Layout, KPI Cards & Quick Actions */}
+          {/* 3. Studio Desk Layout, KPI Cards & Quick Actions */}
           {(activeMode !== "hub" || normalizedSearch) && isStaff && showSection("desk") ? (
             <Card className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <LayoutGrid className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
                   <div>
-                    <CardTitle>Gym Desk Layout &amp; Widgets</CardTitle>
+                    <CardTitle>Studio Desk Layout &amp; Widgets</CardTitle>
                     <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                      Show, hide, and reorder Gym Desk sections, KPI cards, and Quick Action shortcuts.
+                      Show, hide, and reorder Studio Desk sections, KPI cards, and Quick Action shortcuts.
                     </p>
                   </div>
                 </div>
@@ -1119,7 +1119,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
               {!demo && user?.role === "owner" ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    Save current Gym Desk widget order as default for all branch staff.
+                    Save current Studio Desk widget order as default for all branch staff.
                   </p>
                   <Button
                     type="button"
@@ -1234,7 +1234,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                             setPrefSavedMsg(null);
                             setPrefSavedErr(null);
                             applyRolePreset(presetKey);
-                            setPrefSavedMsg(`Applied "${spec.label}" preset across Gym Desk and navigation.`);
+                            setPrefSavedMsg(`Applied "${spec.label}" preset across Studio Desk and navigation.`);
                           }}
                           className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2.5 text-left transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]/50"
                         >

@@ -140,7 +140,7 @@ function ThemePreview() {
         </div>
         <div className="p-3">
           <div className="glass-panel space-y-2 rounded-xl border border-[var(--color-border)] p-3">
-            <p className="font-display text-sm font-bold">Gym Desk</p>
+            <p className="font-display text-sm font-bold">Studio Desk</p>
             <p className="text-xs text-[var(--color-text-secondary)]">Front desk check-in</p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <span className="rounded-md bg-[var(--color-accent)] px-2.5 py-1 text-xs font-semibold text-[var(--color-accent-ink)]">
