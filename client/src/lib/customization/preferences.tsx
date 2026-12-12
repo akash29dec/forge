@@ -106,7 +106,7 @@ export const ALL_DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string; de
 ];
 
 export const ALL_QUICK_ACTIONS: { label: string; href: string }[] = [
-  { label: "Add Member", href: "/enroll" },
+  { label: "Add Student", href: "/enroll" },
   { label: "New Profile Only", href: "/members/new" },
   { label: "Check In", href: "/attendance" },
   { label: "Billing", href: "/billing" },

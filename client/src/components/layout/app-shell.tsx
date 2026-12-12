@@ -731,7 +731,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   href={homeHref}
                   className="inline-flex max-w-full text-[var(--color-text-primary)]"
                 >
-                  <BrandMark nameClassName="text-xl" />
+                  <BrandMark nameClassName="text-lg" />
                 </Link>
                 <p className="mt-0.5 truncate text-xs font-semibold tracking-[0.12em] text-[var(--color-text-secondary)] uppercase">
                   {resolvedTagline}
@@ -758,7 +758,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className={cn("mt-2 min-h-0 flex-1 overflow-y-auto", prefs.nav.sidebarCollapsed ? "" : "pr-1")}>
             <NavLinks
               pathname={pathname}
-              role={user?.role ?? null}
+              role={role}
               demo={demo}
               collapsed={Boolean(prefs.nav.sidebarCollapsed)}
             />
@@ -1096,7 +1096,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3.5 text-sm font-semibold text-[var(--color-accent-ink)] transition-colors hover:bg-[var(--color-accent-hover)]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  <span>Add Member</span>
+                  <span>Add Student</span>
                 </Link>
               ) : null}
 
@@ -1442,7 +1442,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <div className="flex-1 overflow-y-auto">
                       <NavLinks
                         pathname={pathname}
-                        role={user?.role ?? null}
+                        role={role}
                         demo={demo}
                         onNavigate={() => setDrawerOpen(false)}
                       />
@@ -1455,7 +1455,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           className="mb-2 flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3 text-sm font-semibold text-[var(--color-accent-ink)]"
                         >
                           <Plus className="h-4 w-4" aria-hidden="true" />
-                          <span>Add Member</span>
+                          <span>Add Student</span>
                         </Link>
                       ) : null}
                       <Link

@@ -31,7 +31,7 @@ export function BrandMark({ className, nameClassName, showLogo = true }: { class
   return (
     <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
       {showLogo ? <BrandLogo /> : null}
-      <span className={cn("font-display truncate font-extrabold tracking-tight", nameClassName)} data-testid="brand-name">
+      <span className={cn("font-display line-clamp-2 leading-tight font-extrabold tracking-tight [overflow-wrap:anywhere]", nameClassName)} data-testid="brand-name">
         {brand.shortName}
       </span>
     </span>
