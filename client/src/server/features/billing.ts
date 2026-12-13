@@ -183,7 +183,7 @@ async function createPayment(context: Context) {
   const receivedAt = input.receivedAt ? instant(input.receivedAt, "receivedAt") : new Date();
   const externalReference = optional(input.externalReference, "externalReference", 128);
   const explicit = amountRows(input.allocations);
-  return idempotent(context, input, async () => {
+  const response = await idempotent(context, input, async () => {
     const m = await member(context, memberId, { lock: true });
     if (m.status === "anonymized") conflict("Cannot record payment for an anonymized member.");
     const paymentId = id("pay");
@@ -212,6 +212,12 @@ async function createPayment(context: Context) {
     const payment = { id: paymentId, memberId, amountMinor, netAllocatedMinor: amountMinor - Number(remaining), unallocatedMinor: Number(remaining), currency, method };
     return { body: { payment, allocations }, status: 201, location: `/payments/${paymentId}` };
   });
+  if (response.ok) {
+    const b = await branch(context);
+    // Imported lazily: biometrics -> memberships -> billing would otherwise be a load-time cycle.
+    await (await import("./biometrics")).refreshMemberAccessBestEffort(context, { id: b.id, timeZone: b.timeZone }, memberId);
+  }
+  return response;
 }
 
 async function allocatePayment(context: Context) {
