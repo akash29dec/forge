@@ -471,7 +471,8 @@ async function receivePaymentWebhook(context: Context) {
   const currency = parsed.currency ? String(parsed.currency).slice(0, 3).toUpperCase() : null;
   const externalRef = optional(parsed.paymentReference ?? externalEventId, "paymentReference", 128);
 
-  return context.db.transaction(async () => {
+  let paidMemberId: string | null = null;
+  const outcome = await context.db.transaction(async () => {
     const webhookId = id("pwh");
     const insertedEvent = await context.db.one<{ id: string }>(
       `INSERT INTO forge.payment_webhook_events
@@ -555,6 +556,7 @@ async function receivePaymentWebhook(context: Context) {
             created_by: `webhook:${activeConnector.provider}`,
             created_at: new Date(),
           });
+          paidMemberId = inv.member_id;
           const newTotalAlloc = BigInt(inv.allocated_minor) + allocAmt;
           const nextInvStatus = newTotalAlloc >= BigInt(inv.total_minor) ? "paid" : "partially_paid";
           await context.db.rows("UPDATE forge.invoices SET status=$2 WHERE id=$1", [inv.id, nextInvStatus]);
@@ -585,6 +587,12 @@ async function receivePaymentWebhook(context: Context) {
 
     return { accepted: true, duplicate: false, id: webhookId, status, paymentId, invoiceId: matchedInvoiceId };
   });
+  // A paid fee unblocks the student at the door straight away instead of on the next scheduler run.
+  if (paidMemberId) {
+    const tz = await context.db.one<{ timeZone: string }>('SELECT time_zone AS "timeZone" FROM forge.branches WHERE id=$1', [branchId]);
+    if (tz) await (await import("./biometrics")).refreshMemberAccessBestEffort(context, { id: branchId, timeZone: tz.timeZone }, paidMemberId);
+  }
+  return outcome;
 }
 
 async function listPaymentWebhooks(context: Context) {

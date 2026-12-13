@@ -1,4 +1,5 @@
 import "server-only";
+import { accessControlRoutes } from "../features/access-control";
 import { adminRoutes } from "../features/admin";
 import { billingRoutes } from "../features/billing";
 import { brandingRoutes } from "../features/branding";
@@ -25,6 +26,7 @@ export const routes: readonly Route[] = [
   ...billingRoutes,
   ...brandingRoutes,
   ...biometricRoutes,
+  ...accessControlRoutes,
   ...adminRoutes,
   ...catalogRoutes,
   ...classRoutes,

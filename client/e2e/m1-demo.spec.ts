@@ -121,7 +121,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
   test("AC-047: Zero horizontal page overflow at 390 px width on main M1 pages", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const route of ["/overview", "/members", "/attendance", "/classes", "/billing", "/plans", "/trainers"]) {
+    for (const route of ["/overview", "/members", "/attendance", "/access", "/classes", "/billing", "/plans", "/trainers"]) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       const overflow = await page.evaluate(
@@ -129,6 +129,29 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
       );
       expect(overflow, `Horizontal overflow detected at 390px on ${route}`).toBe(false);
     }
+  });
+
+  test("Phase 1: desk can extend a student's door access and the rules save in Demo mode", async ({ page }) => {
+    const writes: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("/api/") && request.method() !== "GET") writes.push(request.url());
+    });
+    await page.goto("/access");
+    await expect(page.getByRole("heading", { name: "Entry & access" })).toBeVisible();
+    await page.getByLabel("Show").selectOption("blocked");
+    await page.getByRole("listitem").getByRole("button").first().click();
+    await page.getByRole("button", { name: "Allow 1 hour" }).click();
+    await expect(page.getByText("Student allowed.")).toBeVisible();
+    await expect(page.getByText("Allowed by staff: Extra time at the desk").first()).toBeVisible();
+
+    await page.getByRole("tab", { name: "Rules" }).click();
+    await page.getByLabel("Days after the due date before blocking").fill("10");
+    await page.getByRole("button", { name: "Save rules" }).click();
+    await expect(page.getByText(/Rules saved/)).toBeVisible();
+    await page.reload();
+    await page.getByRole("tab", { name: "Rules" }).click();
+    await expect(page.getByLabel("Days after the due date before blocking")).toHaveValue("10");
+    expect(writes).toEqual([]);
   });
 
   test("AC-050: Core workflows in demo mode send zero write requests to server", async ({ page }) => {

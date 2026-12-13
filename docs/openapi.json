@@ -3988,6 +3988,309 @@
           }
         }
       }
+    },
+    "/api/v1/access/policy": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Branch door-access rules",
+        "operationId": "GetAccessPolicy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Update door-access rules (If-Match: version)",
+        "operationId": "UpdateAccessPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/summary": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Allowed and blocked student counts for this branch",
+        "operationId": "GetAccessSummary",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/branches": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Door-access status across all branches (super admin)",
+        "operationId": "ListAccessBranches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Students with their current door-access decision",
+        "operationId": "ListAccessMembers",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "allowed",
+                "blocked"
+              ]
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One student's access decision, windows, overrides and devices",
+        "operationId": "GetAccessMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Re-check a student now and update their devices",
+        "operationId": "CheckAccessMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/windows": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Replace a student's own allowed days and times",
+        "operationId": "PutAccessWindows",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessWindowsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/overrides": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Allow or block a student manually, optionally until a time",
+        "operationId": "CreateAccessOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/access/overrides": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Active manual overrides in this branch",
+        "operationId": "ListAccessOverrides",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/overrides/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "End a manual override early",
+        "operationId": "RevokeAccessOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeAccessOverrideRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/access-scheduler": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cron Trigger entry point (Bearer token derived from FORGE_APP_SECRET)",
+        "operationId": "RunAccessScheduler",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6266,6 +6569,142 @@
           }
         },
         "additionalProperties": false
+      },
+      "AccessPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "feeBlockEnabled": {
+            "type": "boolean"
+          },
+          "feeOverdueDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "timeWindowsEnabled": {
+            "type": "boolean"
+          },
+          "earlyEntryMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "lateExitMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "deviceMode": {
+            "type": "string",
+            "enum": [
+              "validity",
+              "delete",
+              "punch_only"
+            ]
+          }
+        }
+      },
+      "AccessWindow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "weekdays",
+          "startTime",
+          "endTime"
+        ],
+        "properties": {
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "minItems": 1
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AccessWindowsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "windows"
+        ],
+        "properties": {
+          "windows": {
+            "type": "array",
+            "maxItems": 14,
+            "items": {
+              "$ref": "#/components/schemas/AccessWindow"
+            }
+          }
+        }
+      },
+      "AccessOverrideRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RevokeAccessOverrideRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          }
+        }
       }
     }
   },

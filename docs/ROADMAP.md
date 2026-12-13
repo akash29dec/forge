@@ -84,6 +84,8 @@ Each phase is shippable on its own. Order is chosen so that money-critical and d
 
 ### Phase 1: Biometric access rules (goal 1) and branches (goal 8)
 
+**Built (Dec 2026).** How it works: [ACCESS_RULES.md](ACCESS_RULES.md). Still open: confirm TimeWatch validity support to switch branches to `validity` mode.
+
 Branch-scoped connectors, devices and member mappings already exist. Add:
 
 - **Access windows**: allowed days and time ranges per batch, overridable per member (e.g. "Mon/Wed/Fri 17:00–19:00").
