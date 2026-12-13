@@ -47,31 +47,3 @@ jobs:
             echo "Forbidden secret-like NEXT_PUBLIC_ identifier found!"
             exit 1
           fi
-
-  backend:
-    name: Backend (.NET 10 / PostgreSQL 18)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository (SHA-256)
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git init --object-format=sha256 .
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
-          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git checkout --force FETCH_HEAD
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
-      - name: Restore & Build
-        run: |
-          dotnet restore server/Forge.sln
-          dotnet build server/Forge.sln --no-restore --configuration Release
-      - name: Domain Unit Tests
-        run: dotnet test server/tests/Forge.Domain.Tests --no-build --configuration Release
-      - name: API Integration Tests
-        run: dotnet test server/tests/Forge.Api.Tests --no-build --configuration Release
-      - name: Database Migration & Role Tests
-        run: dotnet test server/tests/Forge.Database.Tests --no-build --configuration Release

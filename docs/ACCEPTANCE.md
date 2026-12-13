@@ -1,5 +1,7 @@
 # Forge — Acceptance Test Index (`ACCEPTANCE.md`)
 
+> Current deployment and server architecture are documented in the [architecture](ARCHITECTURE.md) and [deployment guide](SUPABASE_CLOUDFLARE.md). The implementation references below describe the original project baseline.
+
 - **Specification Baseline:** [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) (v1.4, Section 16, Section 17, Appendix C)
 - **Full Traceability:** See [REQUIREMENT_TRACEABILITY_MATRIX.md](file:///d:/AI_Projects/Forge-Project/docs/REQUIREMENT_TRACEABILITY_MATRIX.md) for requirement-to-test mapping of all **145** acceptance tests (`AC-001`–`AC-145`).
 

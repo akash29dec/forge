@@ -14,12 +14,6 @@ client/test-results/
 coverage/
 *.tsbuildinfo
 
-# .NET / C#
-bin/
-obj/
-TestResults/
-*.user
-*.suo
 
 # Logs & OS
 *.log

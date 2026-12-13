@@ -4,8 +4,28 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { useTheme } from "@/lib/theme/theme-context";
+import {
+  accentColors,
+  createDefaultThemeAppearance,
+  normalizeThemeAppearance,
+  themeColorProperty,
+  type ResolvedForgeTheme,
+  type ThemeAppearanceByMode,
+  type ThemeColor,
+  type ThemeColors,
+} from "@/lib/theme/appearance";
+import { logoThemeTokens } from "@/lib/theme/logo-palette";
+import { useBrand } from "@/lib/brand/brand-context";
 
-export type AccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+export type StaticAccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+/** "logo" presets take their colours from the academy logo (seed 1, 2 or 3). */
+export type LogoAccentPreset = "logo" | "logo-2" | "logo-3";
+export type AccentPreset = StaticAccentPreset | LogoAccentPreset;
+export const LOGO_ACCENT_PRESETS: readonly LogoAccentPreset[] = ["logo", "logo-2", "logo-3"];
+
+export function isLogoPreset(preset: AccentPreset): preset is LogoAccentPreset {
+  return (LOGO_ACCENT_PRESETS as readonly string[]).includes(preset);
+}
 
 export type DashboardSectionId =
   | "kpis"
@@ -50,12 +70,14 @@ export interface SectionViewPreference {
 export interface WorkspacePreferences {
   version: 1;
   accentPreset: AccentPreset;
+  theme: ThemeAppearanceByMode;
   brandTagline: string;
   primaryAddRoute: "/enroll" | "/members/new";
   nav: {
     hiddenHrefs: string[];
     pinnedHrefs: string[];
     collapsedGroups: Record<string, boolean>;
+    sidebarCollapsed?: boolean;
   };
   dashboard: {
     sectionOrder: DashboardSectionId[];
@@ -84,7 +106,7 @@ export const ALL_DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string; de
 ];
 
 export const ALL_QUICK_ACTIONS: { label: string; href: string }[] = [
-  { label: "Add Member", href: "/enroll" },
+  { label: "Add Student", href: "/enroll" },
   { label: "New Profile Only", href: "/members/new" },
   { label: "Check In", href: "/attendance" },
   { label: "Billing", href: "/billing" },
@@ -111,16 +133,19 @@ export const DEFAULT_QUICK_ACTION_HREFS = [
 export function createDefaultPreferences(): WorkspacePreferences {
   return {
     version: 1,
-    accentPreset: "violet",
-    brandTagline: "BUSINESS, IN MOTION",
+    // Follows the academy logo once one is uploaded; violet until then.
+    accentPreset: "logo",
+    theme: createDefaultThemeAppearance(),
+    brandTagline: "",
     primaryAddRoute: "/enroll",
     nav: {
       hiddenHrefs: [],
       pinnedHrefs: [],
       collapsedGroups: {
-        "Training & Floor": true,
+        "Studio": true,
         Administration: true,
       },
+      sidebarCollapsed: false,
     },
     dashboard: {
       sectionOrder: [
@@ -168,11 +193,12 @@ export const ROLE_PRESETS: Record<
   }
 > = {
   default: {
-    label: "Standard Gym Desk",
+    label: "Standard Studio Desk",
     description: "Balanced layout for daily gym operations, KPIs, alerts, and full navigation.",
     apply: (current) => ({
       ...createDefaultPreferences(),
       accentPreset: current.accentPreset,
+      theme: current.theme,
       brandTagline: current.brandTagline,
     }),
   },
@@ -184,6 +210,7 @@ export const ROLE_PRESETS: Record<
       return {
         ...base,
         accentPreset: current.accentPreset,
+        theme: current.theme,
         brandTagline: current.brandTagline,
         primaryAddRoute: "/enroll",
         nav: {
@@ -193,7 +220,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: true,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: true,
           },
         },
@@ -222,6 +249,7 @@ export const ROLE_PRESETS: Record<
       return {
         ...base,
         accentPreset: current.accentPreset,
+        theme: current.theme,
         brandTagline: current.brandTagline,
         primaryAddRoute: "/enroll",
         nav: {
@@ -231,7 +259,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: false,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: false,
           },
         },
@@ -260,6 +288,7 @@ export const ROLE_PRESETS: Record<
       return {
         ...base,
         accentPreset: current.accentPreset,
+        theme: current.theme,
         brandTagline: current.brandTagline,
         primaryAddRoute: "/members/new",
         nav: {
@@ -269,7 +298,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: true,
             Insights: true,
-            "Training & Floor": false,
+            "Studio": false,
             Administration: true,
           },
         },
@@ -293,105 +322,112 @@ export const ROLE_PRESETS: Record<
 };
 
 export const ACCENT_PRESET_TOKENS: Record<
-  AccentPreset,
+  StaticAccentPreset,
   {
     label: string;
     swatch: string;
-    dark: Record<string, string>;
-    light: Record<string, string>;
+    dark: ThemeColors;
+    light: ThemeColors;
   }
 > = {
   violet: {
     label: "Lavender Violet (Default)",
     swatch: "#8B7FE8",
-    dark: {
-      "--color-accent": "#D9CFFF",
-      "--color-accent-ink": "#171422",
-      "--color-accent-hover": "#E6DFFF",
-      "--color-accent-soft": "rgba(124, 111, 214, 0.24)",
-      "--color-accent-text": "#C5B9FF",
-    },
-    light: {
-      "--color-accent": "#5B4FD6",
-      "--color-accent-ink": "#FFFFFF",
-      "--color-accent-hover": "#4A3EC4",
-      "--color-accent-soft": "rgba(91, 79, 214, 0.12)",
-      "--color-accent-text": "#4B3EC4",
-    },
+    dark: {},
+    light: {},
   },
   emerald: {
     label: "Performance Emerald",
     swatch: "#10B981",
     dark: {
-      "--color-accent": "#6EE7B7",
-      "--color-accent-ink": "#06281E",
-      "--color-accent-hover": "#A7F3D0",
-      "--color-accent-soft": "rgba(16, 185, 129, 0.20)",
-      "--color-accent-text": "#6EE7B7",
+      accent: "#6EE7B7",
+      "accent-ink": "#06281E",
+      "accent-hover": "#A7F3D0",
+      "accent-tint": "#10B981",
+      "accent-text": "#6EE7B7",
     },
     light: {
-      "--color-accent": "#047857",
-      "--color-accent-ink": "#FFFFFF",
-      "--color-accent-hover": "#065F46",
-      "--color-accent-soft": "rgba(4, 120, 87, 0.12)",
-      "--color-accent-text": "#065F46",
+      accent: "#047857",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#065F46",
+      "accent-tint": "#047857",
+      "accent-text": "#065F46",
     },
   },
   sky: {
     label: "Electric Sky",
     swatch: "#0EA5E9",
     dark: {
-      "--color-accent": "#7DD3FC",
-      "--color-accent-ink": "#082032",
-      "--color-accent-hover": "#BAE6FD",
-      "--color-accent-soft": "rgba(56, 189, 248, 0.20)",
-      "--color-accent-text": "#7DD3FC",
+      accent: "#7DD3FC",
+      "accent-ink": "#082032",
+      "accent-hover": "#BAE6FD",
+      "accent-tint": "#38BDF8",
+      "accent-text": "#7DD3FC",
     },
     light: {
-      "--color-accent": "#0369A1",
-      "--color-accent-ink": "#FFFFFF",
-      "--color-accent-hover": "#075985",
-      "--color-accent-soft": "rgba(3, 105, 161, 0.12)",
-      "--color-accent-text": "#0369A1",
+      accent: "#0369A1",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#075985",
+      "accent-tint": "#0369A1",
+      "accent-text": "#0369A1",
     },
   },
   amber: {
     label: "Iron Amber",
     swatch: "#F59E0B",
     dark: {
-      "--color-accent": "#FCD34D",
-      "--color-accent-ink": "#271603",
-      "--color-accent-hover": "#FDE68A",
-      "--color-accent-soft": "rgba(245, 158, 11, 0.20)",
-      "--color-accent-text": "#FCD34D",
+      accent: "#FCD34D",
+      "accent-ink": "#271603",
+      "accent-hover": "#FDE68A",
+      "accent-tint": "#F59E0B",
+      "accent-text": "#FCD34D",
     },
     light: {
-      "--color-accent": "#B45309",
-      "--color-accent-ink": "#FFFFFF",
-      "--color-accent-hover": "#92400E",
-      "--color-accent-soft": "rgba(180, 83, 9, 0.12)",
-      "--color-accent-text": "#92400E",
+      accent: "#B45309",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#92400E",
+      "accent-tint": "#B45309",
+      "accent-text": "#92400E",
     },
   },
   rose: {
     label: "Pulse Crimson",
     swatch: "#F43F5E",
     dark: {
-      "--color-accent": "#FDA4AF",
-      "--color-accent-ink": "#2C0B14",
-      "--color-accent-hover": "#FECDD3",
-      "--color-accent-soft": "rgba(244, 63, 94, 0.20)",
-      "--color-accent-text": "#FDA4AF",
+      accent: "#FDA4AF",
+      "accent-ink": "#2C0B14",
+      "accent-hover": "#FECDD3",
+      "accent-tint": "#F43F5E",
+      "accent-text": "#FDA4AF",
     },
     light: {
-      "--color-accent": "#BE123C",
-      "--color-accent-ink": "#FFFFFF",
-      "--color-accent-hover": "#9F1239",
-      "--color-accent-soft": "rgba(190, 18, 60, 0.12)",
-      "--color-accent-text": "#BE123C",
+      accent: "#BE123C",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#9F1239",
+      "accent-tint": "#BE123C",
+      "accent-text": "#BE123C",
     },
   },
 };
+
+export function resolveThemeOverrides(
+  preset: AccentPreset,
+  mode: ResolvedForgeTheme,
+  custom: ThemeColors,
+  logoPalette: readonly string[] = [],
+): ThemeColors {
+  let base: ThemeColors;
+  if (isLogoPreset(preset)) {
+    const index = LOGO_ACCENT_PRESETS.indexOf(preset);
+    const seed = logoPalette[index] ?? logoPalette[0];
+    const secondary = logoPalette.find((color) => color !== seed);
+    base = seed ? logoThemeTokens(seed, mode, secondary) : {};
+  } else {
+    base = ACCENT_PRESET_TOKENS[preset][mode];
+  }
+  const chart = custom.accent ?? base.accent;
+  return { ...base, ...accentColors(custom), ...(chart ? { chart } : {}), ...custom };
+}
 
 const VALID_SECTION_IDS = new Set<DashboardSectionId>(ALL_DASHBOARD_SECTIONS.map((s) => s.id));
 const VALID_KPI_IDS = new Set<DashboardKpiId>(ALL_DASHBOARD_KPIS.map((k) => k.id));
@@ -403,7 +439,9 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
 
   const rawAccent = obj.accentPreset;
   const accentPreset: AccentPreset =
-    rawAccent && rawAccent in ACCENT_PRESET_TOKENS ? rawAccent : base.accentPreset;
+    typeof rawAccent === "string" && (Object.hasOwn(ACCENT_PRESET_TOKENS, rawAccent) || isLogoPreset(rawAccent as AccentPreset))
+      ? (rawAccent as AccentPreset)
+      : base.accentPreset;
 
   const brandTagline =
     typeof obj.brandTagline === "string"
@@ -466,12 +504,17 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
   return {
     version: 1,
     accentPreset,
+    theme: normalizeThemeAppearance(obj.theme, base.theme),
     brandTagline,
     primaryAddRoute,
     nav: {
       hiddenHrefs: Array.from(new Set(navHidden)),
       pinnedHrefs: Array.from(new Set(navPinned)),
       collapsedGroups: navCollapsed,
+      sidebarCollapsed:
+        typeof rawNav?.sidebarCollapsed === "boolean"
+          ? rawNav.sidebarCollapsed
+          : Boolean(base.nav.sidebarCollapsed),
     },
     dashboard: {
       sectionOrder: mergedOrder,
@@ -526,6 +569,8 @@ const CustomizationContext = createContext<CustomizationContextValue | null>(nul
 export function CustomizationProvider({ children }: { children: React.ReactNode }) {
   const { authenticated, branchId, user, apiFetch } = useSession();
   const { resolved: resolvedTheme } = useTheme();
+  const { brand } = useBrand();
+  const logoPalette = brand.palette;
   const demo = isDemoMode();
 
   const [branchDefaultsState, setBranchDefaultsState] = useState<{ key: string; prefs: WorkspacePreferences } | null>(null);
@@ -622,16 +667,25 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
     return branchDefaults ?? createDefaultPreferences();
   }, [branchDefaults, localOverride, storageKey]);
 
-  // Apply chosen accent palette tokens onto :root matching resolvedTheme
+  const appearance = effectivePrefs.theme[resolvedTheme];
+  const accentPreset = effectivePrefs.accentPreset;
   useEffect(() => {
-    if (typeof document === "undefined") return;
-    const preset = ACCENT_PRESET_TOKENS[effectivePrefs.accentPreset] ?? ACCENT_PRESET_TOKENS.violet;
-    const palette = resolvedTheme === "light" ? preset.light : preset.dark;
+    const palette = resolveThemeOverrides(accentPreset, resolvedTheme, appearance.colors, logoPalette);
     const root = document.documentElement;
-    for (const [token, value] of Object.entries(palette)) {
-      root.style.setProperty(token, value);
+    const properties = Object.entries(palette) as [ThemeColor, string][];
+    for (const [color, value] of properties) {
+      root.style.setProperty(themeColorProperty(color), value);
     }
-  }, [effectivePrefs.accentPreset, resolvedTheme]);
+    if (appearance.transparency !== undefined) {
+      root.style.setProperty("--glass-transparency", `${appearance.transparency}%`);
+      root.setAttribute("data-custom-glass-transparency", "");
+    }
+    return () => {
+      for (const [color] of properties) root.style.removeProperty(themeColorProperty(color));
+      root.style.removeProperty("--glass-transparency");
+      root.removeAttribute("data-custom-glass-transparency");
+    };
+  }, [accentPreset, appearance, logoPalette, resolvedTheme]);
 
   const persistServer = useCallback(
     (next: WorkspacePreferences, expectedKey: string) => {

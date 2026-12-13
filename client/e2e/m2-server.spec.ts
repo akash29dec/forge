@@ -5,6 +5,7 @@ const OWNER_EMAIL = "owner.e2e@example.com";
 const OWNER_PASSWORD = "forge owner e2e passphrase 2026";
 
 async function tabToAndFocus(page: Page, selector: string, maxTabs = 60) {
+  await page.locator(selector).first().waitFor({ state: "visible" });
   for (let i = 0; i < maxTabs; i++) {
     await page.keyboard.press("Tab");
     const matched = await page.evaluate((sel) => {
@@ -131,7 +132,7 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     // Open member page online and wait for SW registration
     await page.goto(createdMemberUrl);
     await expect(page.getByRole("heading", { name: "Ananya Verma" })).toBeVisible();
-    await page.waitForTimeout(800);
+    await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
 
     // Verify zero API/business data in browser caches
     const cachedKeys = await page.evaluate(async () => {

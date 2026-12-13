@@ -1,0 +1,45 @@
+import "server-only";
+import { adminRoutes } from "../features/admin";
+import { billingRoutes } from "../features/billing";
+import { brandingRoutes } from "../features/branding";
+import { biometricRoutes } from "../features/biometrics";
+import { catalogRoutes } from "../features/catalog";
+import { classRoutes } from "../features/classes";
+import { danceRoutes } from "../features/dance";
+import { mfaRoutes } from "../features/identity/mfa";
+import { authRoutes } from "../features/identity/routes";
+import { importRoutes } from "../features/imports";
+import { integrationRoutes } from "../features/integrations";
+import { leadRoutes } from "../features/leads";
+import { memberRoutes } from "../features/members";
+import { membershipRoutes } from "../features/memberships";
+import { operationRoutes } from "../features/operations";
+import { portalRoutes } from "../features/portal";
+import { privacyRoutes } from "../features/privacy";
+import { reportRoutes } from "../features/reports";
+import type { Route } from "./context";
+
+export const routes: readonly Route[] = [
+  ...authRoutes,
+  ...mfaRoutes,
+  ...billingRoutes,
+  ...brandingRoutes,
+  ...biometricRoutes,
+  ...adminRoutes,
+  ...catalogRoutes,
+  ...classRoutes,
+  ...danceRoutes,
+  ...memberRoutes,
+  ...leadRoutes,
+  ...membershipRoutes,
+  ...operationRoutes,
+  ...portalRoutes,
+  ...privacyRoutes,
+  ...reportRoutes,
+  ...importRoutes,
+  ...integrationRoutes,
+  { method: "GET", path: "/health", access: "public", async handler({ db }) {
+    await db.one("SELECT 1");
+    return { status: "ok", database: "connected", timestampUtc: new Date().toISOString() };
+  } },
+];

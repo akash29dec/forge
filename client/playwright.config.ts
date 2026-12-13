@@ -19,7 +19,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx.cmd next start -p ${demoPort} -H 127.0.0.1`,
+    command: `node node_modules/next/dist/bin/next start -p ${demoPort} -H 127.0.0.1`,
     url: `http://127.0.0.1:${demoPort}/overview`,
     reuseExistingServer: !process.env.CI && !process.env.FORGE_DEMO_PORT,
     env: {

@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
+import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
 import {
   ALL_DASHBOARD_SECTIONS,
@@ -173,7 +174,7 @@ function getSeverityDotClass(severity: AttentionItem["severity"]) {
     case "warning":
       return "bg-[var(--color-warning)]";
     case "info":
-      return "bg-[#60A5FA]";
+      return "bg-[var(--color-info)]";
     case "success":
       return "bg-[var(--color-success)]";
   }
@@ -190,9 +191,10 @@ export function CommandCenterView(props: CommandCenterProps) {
   const [deskSavedErr, setDeskSavedErr] = useState<string | null>(null);
 
   const demo = isDemoMode();
+  const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = user?.role ?? null;
-  const isOwnerOrManager = demo || role === "owner" || role === "manager";
+  const role = demo ? demoState.activeRole : (user?.role ?? null);
+  const isOwnerOrManager = role === "owner" || role === "manager";
   const {
     prefs,
     branchDefaults,
@@ -251,10 +253,10 @@ export function CommandCenterView(props: CommandCenterProps) {
   );
 
   const onboardingSteps = [
-    { label: "Create a membership plan", done: props.onboarding.hasPlan, href: "/plans" },
+    { label: "Create a membership plan", done: props.onboarding.hasPlan, href: role === "owner" ? "/plans" : "/overview" },
     { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
-    { label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings?section=integrations" },
+    ...(isOwnerOrManager ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
     { label: "Check in first member", done: props.onboarding.hasCheckIn, href: "/attendance" },
   ];
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
@@ -277,7 +279,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[22px]">
-              Gym Desk
+              Studio Desk
             </h1>
             <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
               <Building2 className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
@@ -323,7 +325,7 @@ export function CommandCenterView(props: CommandCenterProps) {
       </div>
 
       {props.loading && !props.error ? (
-        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
+        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Studio Desk metrics">
           <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
             {[1, 2, 3, 4].map((n) => (
               <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
@@ -334,18 +336,7 @@ export function CommandCenterView(props: CommandCenterProps) {
             <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-5" />
           </div>
         </div>
-      ) : null}
-
-      {props.error ? (
-        <p
-          role="alert"
-          className="rounded-2xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]"
-        >
-          {props.error}
-        </p>
-      ) : null}
-
-      {(() => {
+      ) : (() => {
         const quickActionIconMap = new Map<string, React.ComponentType<{ className?: string }>>([
           ["/enroll", Plus],
           ["/members/new", Plus],
@@ -361,7 +352,9 @@ export function CommandCenterView(props: CommandCenterProps) {
           ["/reports", BarChart3],
         ]);
         const roleAllowedQuickActions = ALL_QUICK_ACTIONS.filter((a) => {
-          if (demo) return a.href !== "/members/import";
+          if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
+            return false;
+          }
           if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
             return false;
           }
@@ -447,7 +440,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               <Link
                 key={kpi.id}
                 href={kpi.href}
-                className="group flex min-h-[106px] flex-col justify-between rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]/35"
+                className="glass-panel group flex min-h-[106px] flex-col justify-between rounded-2xl border border-[var(--color-border)] p-4 transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]/55"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-[var(--color-text-secondary)] group-hover:text-[var(--color-text-primary)]">
@@ -686,6 +679,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   .
                 </span>
               </li>
+              {isOwnerOrManager && !demo ? (
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
@@ -697,6 +691,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   .
                 </span>
               </li>
+              ) : null}
             </ul>
           </div>
 
@@ -810,8 +805,8 @@ export function CommandCenterView(props: CommandCenterProps) {
                 >
                   <defs>
                     <linearGradient id="forgeRevFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.28" />
-                      <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.02" />
+                      <stop offset="0%" stopColor="var(--color-chart)" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="var(--color-chart)" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
                   {[48, 95, 142].map((yPos) => (
@@ -827,7 +822,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     />
                   ))}
                   <path d={chartCoords.areaPath} fill="url(#forgeRevFill)" />
-                  <path d={chartCoords.linePath} fill="none" stroke="var(--color-accent)" strokeWidth="2.25" />
+                  <path d={chartCoords.linePath} fill="none" stroke="var(--color-chart)" strokeWidth="2.25" />
                   {chartCoords.points.map((pt, idx) => (
                     <g key={pt.label}>
                       <rect
@@ -854,7 +849,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                             cx={pt.x}
                             cy={pt.y}
                             r="4.5"
-                            fill="var(--color-accent)"
+                            fill="var(--color-chart)"
                             stroke="var(--color-bg-surface)"
                             strokeWidth="2"
                           />
@@ -1033,7 +1028,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     />
                     <div
                       title={`${day.dayLabel} current: ${day.current}`}
-                      className="w-2.5 rounded-t bg-[var(--color-accent)]"
+                      className="w-2.5 rounded-t bg-[var(--color-chart)]"
                       style={{ height: day.current > 0 ? `${Math.max(8, curPct)}%` : "2px", opacity: day.current > 0 ? 1 : 0.35 }}
                     />
                   </div>
@@ -1049,7 +1044,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           /* Row 4: Quick Actions Strip */
           quickActions: (
       <section aria-label="Quick actions">
-        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3">
+        <div className="glass-panel flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--color-border)] px-4 py-3">
           <span className="pr-1 text-xs font-semibold text-[var(--color-text-secondary)]">Quick actions</span>
           {activeQuickActions.length === 0 ? (
             <span className="text-xs text-[var(--color-text-secondary)]">No quick actions enabled.</span>
@@ -1182,24 +1177,32 @@ export function CommandCenterView(props: CommandCenterProps) {
           (id) => !prefs.dashboard.hiddenSections.includes(id),
         );
 
-        return (
-          <>
-            {visibleOrder.length === 0 ? (
-              <Card className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
-                All Gym Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
-              </Card>
-            ) : (
-              visibleOrder.map((id) => <React.Fragment key={id}>{sectionNodes[id]}</React.Fragment>)
-            )}
+        return visibleOrder.length === 0 ? (
+          <Card className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
+            All Studio Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
+          </Card>
+        ) : (
+          <>{visibleOrder.map((id) => <React.Fragment key={id}>{sectionNodes[id]}</React.Fragment>)}</>
+        );
+      })()}
 
-            <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
+      {props.error ? (
+        <p
+          role="alert"
+          className="rounded-2xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]"
+        >
+          {props.error}
+        </p>
+      ) : null}
+
+      <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
               <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs" />
-                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-5 shadow-2xl">
+                <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
+                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-5 shadow-2xl">
                   <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
                     <div>
                       <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
-                        Customize Gym Desk
+                        Customize Studio Desk
                       </Dialog.Title>
                       <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
                         Show, hide, and reorder dashboard sections and Quick Action shortcuts.
@@ -1208,7 +1211,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     <Dialog.Close asChild>
                       <button
                         type="button"
-                        aria-label="Close Gym Desk customizer"
+                        aria-label="Close Studio Desk customizer"
                         className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
@@ -1259,7 +1262,7 @@ export function CommandCenterView(props: CommandCenterProps) {
 
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href="/settings?section=desk"
+                        href="/settings/desk"
                         onClick={() => setCustomizeOpen(false)}
                         className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
                       >
@@ -1295,9 +1298,6 @@ export function CommandCenterView(props: CommandCenterProps) {
                 </Dialog.Content>
               </Dialog.Portal>
             </Dialog.Root>
-          </>
-        );
-      })()}
     </div>
   );
 }

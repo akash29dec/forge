@@ -1,5 +1,7 @@
 # Forge — Architectural & Policy Decisions (`DECISIONS.md`)
 
+> Current deployment and server architecture are documented in the [architecture](ARCHITECTURE.md) and [deployment guide](SUPABASE_CLOUDFLARE.md). The implementation references below describe the original project baseline.
+
 - **Specification Baseline:** [docs/FORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docs/FORGE_SPEC.md) (v1.4, 30 November 2026)
 - **Last Updated:** 1 December 2026 (Milestones M0–M4 Verified)
 
