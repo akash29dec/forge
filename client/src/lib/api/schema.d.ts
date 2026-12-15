@@ -69,6 +69,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the app shell needs on page load, in one call */
+        get: operations["GetBootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -221,6 +238,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/overview/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Active students and header badge flags (cheap; for the app header) */
+        get: operations["GetOverviewAlerts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2867,6 +2901,10 @@ export interface components {
             mustChangePassword: boolean;
             branchId?: null | string;
             branchName?: null | string;
+            /** @description IANA time zone of the active branch. */
+            branchTimeZone?: null | string;
+            /** @description ISO 4217 currency of the active branch. */
+            branchCurrency?: null | string;
         };
         SessionUserDto: {
             id: string;
@@ -3031,6 +3069,27 @@ export interface components {
         RevokeAccessOverrideRequest: {
             reason?: string | null;
         };
+        OverviewAlertsDto: {
+            activeMembers: number;
+            alerts: {
+                billing: boolean;
+                maintenance: boolean;
+                leads: boolean;
+            };
+        };
+        /** @description Session, brand, branch list, preferences and header badges for one page load. Each part matches GET /session, /branding, /branches, /me/preferences and /overview/alerts. */
+        BootstrapResponseDto: {
+            session: components["schemas"]["SessionResponseDto"];
+            brandingVersion: number;
+            /** @description Null when brandVersion matches the current brand. */
+            branding: null | components["schemas"]["BrandDto"];
+            /** @description Same body as GET /branches; null when signed out. */
+            branches: null | Record<string, never>;
+            /** @description Same body as GET /me/preferences; null when signed out. */
+            preferences: null | Record<string, never>;
+            /** @description Front desk roles only. */
+            overviewAlerts: null | components["schemas"]["OverviewAlertsDto"];
+        };
     };
     responses: never;
     parameters: never;
@@ -3125,6 +3184,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionResponseDto"];
+                };
+            };
+        };
+    };
+    GetBootstrap: {
+        parameters: {
+            query?: {
+                /** @description Version of the brand the browser has cached; the brand is left out when it is still current. */
+                brandVersion?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BootstrapResponseDto"];
                 };
             };
         };
@@ -3328,6 +3410,26 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetOverviewAlerts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewAlertsDto"];
+                };
             };
         };
     };

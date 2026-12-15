@@ -14,7 +14,7 @@ import { createRouteMatcher } from "./router";
 import { canOpenSection, sectionForApiPath } from "../../lib/access/sections";
 
 const matchRoute = createRouteMatcher(routes);
-const passwordChangeRoutes = new Set(["/session", "/auth/logout", "/auth/change-password", "/health"]);
+const passwordChangeRoutes = new Set(["/session", "/bootstrap", "/auth/logout", "/auth/change-password", "/health"]);
 const problemType = "https://forge.invalid/problems/";
 
 async function authorize(context: Context, route: Route, skipCsrf: boolean): Promise<void> {

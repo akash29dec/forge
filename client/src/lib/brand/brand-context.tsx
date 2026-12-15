@@ -3,14 +3,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
+import { BRAND_STORAGE_KEY, readStoredBrand } from "@/lib/brand/brand-storage";
 
 /**
  * The academy's brand: name, tagline, logo and the colours picked from the logo.
  *
  * It is one record for the whole academy (all branches). Only the owner (super
  * admin) can change it. The browser keeps a copy in localStorage so the header and
- * login page paint the right name and logo instantly and offline, then refreshes it
- * once per app load (a single small request).
+ * login page paint the right name and logo instantly and offline. On each app load
+ * the startup request (`/bootstrap`) tells the server which version is cached, and
+ * the logo is only sent again when it changed.
  */
 export interface Brand {
   name: string;
@@ -40,7 +42,7 @@ interface BrandContextValue {
   updateBrand: (update: BrandUpdate) => Promise<Brand>;
 }
 
-const STORAGE_KEY = `forge.brand.v1.${isDemoMode() ? "demo" : "server"}`;
+const STORAGE_KEY = BRAND_STORAGE_KEY;
 const HEX = /^#[0-9A-F]{6}$/;
 
 export function normalizeBrand(raw: unknown): Brand {
@@ -59,13 +61,8 @@ export function normalizeBrand(raw: unknown): Brand {
 }
 
 function readCached(): Brand | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? normalizeBrand(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
+  const stored = readStoredBrand();
+  return stored ? normalizeBrand(stored) : null;
 }
 
 function writeCached(brand: Brand) {

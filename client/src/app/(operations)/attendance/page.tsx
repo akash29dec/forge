@@ -11,6 +11,7 @@ import type { DerivedMemberStatus } from "@/demo/types";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,7 @@ interface ServerAttendanceRow {
 }
 
 function ServerAttendanceView() {
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
   const { getSectionView } = useCustomization();
   const attView = getSectionView("attendance");
   const [query, setQuery] = useState("");
@@ -63,7 +64,8 @@ function ServerAttendanceView() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [logSearch, setLogSearch] = useState("");
   const [debouncedLogSearch, setDebouncedLogSearch] = useState("");
-  const [gymDay, setGymDay] = useState("");
+  // Worked out from the session; no dashboard call needed just for the date.
+  const gymDay = authenticated ? branchDay(branchTimeZone) : "";
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -126,19 +128,6 @@ function ServerAttendanceView() {
       setLoadingMore(false);
     }
   };
-
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
-    void apiFetch<{ gymDay: string }>("/api/v1/overview")
-      .then(({ data }) => {
-        if (active) setGymDay(data.gymDay);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [apiFetch, authenticated]);
 
   useEffect(() => {
     if (!authenticated) return;

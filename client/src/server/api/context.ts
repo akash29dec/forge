@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import type { Role, Session } from "../domain/access";
 import type { Database } from "../platform/postgres";
+import type { Branch } from "../features/branches";
 import { Problem } from "./problem";
 import { apiPrefix } from "./paths";
 
@@ -12,6 +13,8 @@ export interface Context {
   params: Record<string, string>;
   query: URLSearchParams;
   session: Session | null;
+  /** The active branch row, read with the session so handlers skip a second round trip. */
+  branchCache?: Branch;
   csrfToken: string;
   traceId: string;
   respond: (body?: unknown, status?: number) => NextResponse;

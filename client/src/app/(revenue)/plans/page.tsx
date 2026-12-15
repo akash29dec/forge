@@ -9,6 +9,7 @@ import { useDemoStore } from "@/demo/demo-store";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
@@ -31,7 +32,7 @@ interface ServerPlanItem {
 }
 
 function ServerPlansView() {
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, branchCurrency, apiFetch } = useSession();
   const { getSectionView } = useCustomization();
   const planView = getSectionView("plans");
   const [plans, setPlans] = useState<ServerPlanItem[]>([]);
@@ -40,19 +41,15 @@ function ServerPlansView() {
   const [durationDays, setDurationDays] = useState(30);
   const [priceRupees, setPriceRupees] = useState("3000");
   const [maxFreezeDays, setMaxFreezeDays] = useState(7);
-  const [currency, setCurrency] = useState("INR");
-  const [gymDay, setGymDay] = useState(() => new Date().toISOString().slice(0, 10));
+  // From the session: the branch currency and today's date in the branch time zone.
+  const currency = branchCurrency || "INR";
+  const gymDay = branchDay(branchTimeZone);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const loadPlans = useCallback(async () => {
     try {
-      const [{ data }, { data: ov }] = await Promise.all([
-        apiFetch<{ items: ServerPlanItem[] }>("/api/v1/plans"),
-        apiFetch<{ currency: string; gymDay: string }>("/api/v1/overview"),
-      ]);
+      const { data } = await apiFetch<{ items: ServerPlanItem[] }>("/api/v1/plans");
       setPlans(data.items);
-      setCurrency(ov.currency);
-      setGymDay(ov.gymDay);
     } catch {
       // ignore
     }
@@ -61,15 +58,10 @@ function ServerPlansView() {
   useEffect(() => {
     if (!authenticated) return;
     let active = true;
-    Promise.all([
-      apiFetch<{ items: ServerPlanItem[] }>("/api/v1/plans"),
-      apiFetch<{ currency: string; gymDay: string }>("/api/v1/overview"),
-    ])
-      .then(([{ data }, { data: ov }]) => {
+    apiFetch<{ items: ServerPlanItem[] }>("/api/v1/plans")
+      .then(({ data }) => {
         if (!active) return;
         setPlans(data.items);
-        setCurrency(ov.currency);
-        setGymDay(ov.gymDay);
       })
       .catch(() => {});
     return () => {

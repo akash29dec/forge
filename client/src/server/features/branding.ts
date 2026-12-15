@@ -20,7 +20,7 @@ export type Brand = {
   updatedAt: string;
 };
 
-const projection = `name, short_name AS "shortName", tagline, logo_data_url AS "logoDataUrl", palette, version, updated_at AS "updatedAt"`;
+export const brandProjection = `name, short_name AS "shortName", tagline, logo_data_url AS "logoDataUrl", palette, version, updated_at AS "updatedAt"`;
 
 export function brandInput(body: Record<string, unknown>, current: Brand) {
   const name = body.name == null ? current.name : string(body.name, "name", 60).trim();
@@ -51,7 +51,7 @@ export function brandInput(body: Record<string, unknown>, current: Brand) {
 }
 
 async function readBrand(context: Context, lock = false): Promise<Brand> {
-  const brand = await context.db.one<Brand>(`SELECT ${projection} FROM forge.brand_settings WHERE id=1${lock ? " FOR UPDATE" : ""}`);
+  const brand = await context.db.one<Brand>(`SELECT ${brandProjection} FROM forge.brand_settings WHERE id=1${lock ? " FOR UPDATE" : ""}`);
   if (!brand) missing("Brand settings are missing. Run the latest database migration.");
   return brand;
 }
@@ -74,7 +74,7 @@ async function putBrand(context: Context) {
     const saved = await context.db.one<Brand>(`
       UPDATE forge.brand_settings SET name=$1, short_name=$2, tagline=$3, logo_data_url=$4, palette=$5::text[],
         version=version+1, updated_by=$6, updated_at=now()
-      WHERE id=1 RETURNING ${projection}
+      WHERE id=1 RETURNING ${brandProjection}
     `, [next.name, next.shortName, next.tagline, next.logoDataUrl, next.palette, actor.userId]);
     if (!saved) missing("Brand settings are missing.");
     await audit(context, "brand.updated", "brand", "1", {

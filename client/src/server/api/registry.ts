@@ -2,6 +2,7 @@ import "server-only";
 import { accessControlRoutes } from "../features/access-control";
 import { adminRoutes } from "../features/admin";
 import { billingRoutes } from "../features/billing";
+import { bootstrapRoutes } from "../features/bootstrap";
 import { brandingRoutes } from "../features/branding";
 import { biometricRoutes } from "../features/biometrics";
 import { catalogRoutes } from "../features/catalog";
@@ -22,6 +23,7 @@ import type { Route } from "./context";
 
 export const routes: readonly Route[] = [
   ...authRoutes,
+  ...bootstrapRoutes,
   ...mfaRoutes,
   ...billingRoutes,
   ...brandingRoutes,

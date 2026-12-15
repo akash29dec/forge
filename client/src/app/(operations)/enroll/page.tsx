@@ -10,6 +10,7 @@ import { useDemoStore } from "@/demo/demo-store";
 import { addDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { MemberCombobox } from "@/components/members/member-combobox";
 
 interface ServerPlan {
@@ -29,7 +30,7 @@ function ServerEnrollContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialMemberId = searchParams.get("memberId") ?? "";
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
 
   const [plans, setPlans] = useState<ServerPlan[]>([]);
   const [plansLoaded, setPlansLoaded] = useState(false);
@@ -53,14 +54,13 @@ function ServerEnrollContent() {
     Promise.all([
       apiFetch<{ items: ServerPlan[] }>("/api/v1/plans"),
       apiFetch<{ items: ServerTrainerOpt[] }>("/api/v1/trainers"),
-      apiFetch<{ gymDay: string }>("/api/v1/overview"),
     ])
-      .then(([pl, tr, ov]) => {
+      .then(([pl, tr]) => {
         if (!active) return;
         const activePlans = pl.data.items.filter((p) => p.active && p.versions.length > 0);
         setPlans(activePlans);
         setTrainers(tr.data.items.filter((t) => t.status === "active"));
-        setStartDate(ov.data.gymDay);
+        setStartDate(branchDay(branchTimeZone));
         if (activePlans[0]) {
           const latest = activePlans[0].versions.at(-1);
           if (latest) setPlanVersionId(latest.id);
@@ -77,7 +77,7 @@ function ServerEnrollContent() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated]);
+  }, [apiFetch, authenticated, branchTimeZone]);
 
   const selectedVersion = plans.flatMap((p) => p.versions).find((v) => v.id === planVersionId);
   const previewEndDate = selectedVersion ? addDaysIso(startDate, selectedVersion.durationDays - 1) : "—";

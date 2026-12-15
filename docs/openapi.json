@@ -97,6 +97,39 @@
         }
       }
     },
+    "/api/v1/bootstrap": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetBootstrap",
+        "summary": "Everything the app shell needs on page load, in one call",
+        "parameters": [
+          {
+            "name": "brandVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Version of the brand the browser has cached; the brand is left out when it is still current."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BootstrapResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -283,6 +316,27 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/overview/alerts": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetOverviewAlerts",
+        "summary": "Active students and header badge flags (cheap; for the app header)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewAlertsDto"
+                }
+              }
+            }
           }
         }
       }
@@ -6026,6 +6080,20 @@
               "null",
               "string"
             ]
+          },
+          "branchTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "IANA time zone of the active branch."
+          },
+          "branchCurrency": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "ISO 4217 currency of the active branch."
           }
         },
         "additionalProperties": false
@@ -6705,6 +6773,96 @@
             "maxLength": 300
           }
         }
+      },
+      "OverviewAlertsDto": {
+        "type": "object",
+        "required": [
+          "activeMembers",
+          "alerts"
+        ],
+        "properties": {
+          "activeMembers": {
+            "type": "integer"
+          },
+          "alerts": {
+            "type": "object",
+            "required": [
+              "billing",
+              "maintenance",
+              "leads"
+            ],
+            "properties": {
+              "billing": {
+                "type": "boolean"
+              },
+              "maintenance": {
+                "type": "boolean"
+              },
+              "leads": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapResponseDto": {
+        "type": "object",
+        "description": "Session, brand, branch list, preferences and header badges for one page load. Each part matches GET /session, /branding, /branches, /me/preferences and /overview/alerts.",
+        "required": [
+          "session",
+          "brandingVersion",
+          "branding",
+          "branches",
+          "preferences",
+          "overviewAlerts"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionResponseDto"
+          },
+          "brandingVersion": {
+            "type": "integer"
+          },
+          "branding": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrandDto"
+              }
+            ],
+            "description": "Null when brandVersion matches the current brand."
+          },
+          "branches": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "description": "Same body as GET /branches; null when signed out."
+          },
+          "preferences": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "description": "Same body as GET /me/preferences; null when signed out."
+          },
+          "overviewAlerts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OverviewAlertsDto"
+              }
+            ],
+            "description": "Front desk roles only."
+          }
+        },
+        "additionalProperties": false
       }
     }
   },

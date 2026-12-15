@@ -391,7 +391,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [quickQuery, setQuickQuery] = useState("");
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
-  const [serverBranchName, setServerBranchName] = useState<string | null>(null);
   const [serverActiveMembers, setServerActiveMembers] = useState<number | null>(null);
   const [serverAlerts, setServerAlerts] = useState({ billing: false, maintenance: false, leads: false });
   const [newBranchOpen, setNewBranchOpen] = useState(false);
@@ -437,21 +436,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     const deskRole = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
     if (demo || !authenticated || !deskRole) return;
     let active = true;
+    // The small header summary, not the full dashboard. On a fresh page load the
+    // startup request already carries it, so this is served without a network call.
     void apiFetch<{
-      branchName: string;
       activeMembers: number;
-      outstandingMinor: number;
-      overdueMaintenanceCount?: number;
-      followUpsDueTodayCount?: number;
-    }>("/api/v1/overview")
+      alerts: { billing: boolean; maintenance: boolean; leads: boolean };
+    }>("/api/v1/overview/alerts")
       .then(({ data }) => {
         if (!active) return;
-        setServerBranchName(data.branchName);
         setServerActiveMembers(data.activeMembers);
         setServerAlerts({
-          billing: data.outstandingMinor > 0,
-          maintenance: Boolean(data.overdueMaintenanceCount),
-          leads: Boolean(data.followUpsDueTodayCount),
+          billing: data.alerts.billing,
+          maintenance: data.alerts.maintenance,
+          leads: data.alerts.leads,
         });
       })
       .catch(() => {});
@@ -590,7 +587,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ).length;
   const demoAttentionCount = (demoOpenInvoicesCount > 0 ? 1 : 0) + (demoDueRenewalsCount > 0 ? 1 : 0);
 
-  const workspaceName = demo ? demoStore.state.branch.name : sessionBranchName ?? serverBranchName ?? "Forge Flagship";
+  const workspaceName = demo ? demoStore.state.branch.name : sessionBranchName ?? "Forge Flagship";
   const activeMembersCount = demo ? demoActiveMembers : serverActiveMembers;
   const serverAttentionCount =
     (serverAlerts.billing ? 1 : 0) +

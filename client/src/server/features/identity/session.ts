@@ -67,7 +67,8 @@ export function refreshCsrf(context: Context, rotate = false): void {
 
 export function csrf(context: Context): void {
   if (["GET", "HEAD", "OPTIONS"].includes(context.request.method)) {
-    if (context.request.nextUrl.pathname === `${apiPrefix}/session`) refreshCsrf(context);
+    const path = context.request.nextUrl.pathname;
+    if (path === `${apiPrefix}/session` || path === `${apiPrefix}/bootstrap`) refreshCsrf(context);
     return;
   }
   const supplied = validateCsrfRequest(context.request);
@@ -83,6 +84,11 @@ function seconds(name: string, number: number, multiplier: number): number {
 function idleSeconds() { return seconds("FORGE_SESSION_IDLE_MINUTES", 30, 60); }
 function absoluteSeconds() { return seconds("FORGE_SESSION_ABSOLUTE_HOURS", 12, 3600); }
 
+type SessionBranchColumns = {
+  branchTimeZone: string; branchCurrency: string; branchDefaultCountryCode: string;
+  branchFinancialYearStartMonth: number; branchIsDefault: boolean; branchVersion: number;
+};
+
 export async function authenticate(context: Context): Promise<void> {
   const raw = context.request.cookies.get(sessionCookie)?.value;
   if (!raw || !/^[\w-]{43}$/.test(raw)) return;
@@ -91,17 +97,23 @@ export async function authenticate(context: Context): Promise<void> {
     context.cookie(sessionCookie, "", 0);
     return;
   }
-  const userSession = await context.db.one<Session>(`
+  const row = await context.db.one<Session & SessionBranchColumns>(`
     WITH valid AS (
       SELECT s.id, u.id AS "userId", u.role, b.id AS "branchId", b.name AS "branchName",
         u.display_name AS "displayName", u.email, u.must_change_password AS "mustChangePassword",
         u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
         s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt",
-        u.section_access AS "sectionAccess"
+        u.section_access AS "sectionAccess",
+        b.time_zone AS "branchTimeZone", b.currency AS "branchCurrency",
+        b.default_country_code AS "branchDefaultCountryCode",
+        b.financial_year_start_month AS "branchFinancialYearStartMonth",
+        b.is_default AS "branchIsDefault", b.version AS "branchVersion"
       FROM forge.sessions s
       JOIN forge.users u ON u.id=s.user_id
       JOIN LATERAL (
-        SELECT b.id, b.name FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
+        SELECT b.id, b.name, b.time_zone, b.currency, b.default_country_code, b.financial_year_start_month,
+          b.is_default, b.version
+        FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
         WHERE ub.user_id=u.id ORDER BY (b.id=s.active_branch_id) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
       ) b ON true
       WHERE s.id=$1 AND u.auth_user_id=$2 AND s.auth_session_id=$3 AND s.revoked_at IS NULL
@@ -116,8 +128,18 @@ export async function authenticate(context: Context): Promise<void> {
     )
     SELECT * FROM valid
   `, [hash(raw), claims.authUserId, claims.authSessionId, idleSeconds()]);
-  if (userSession && roles.includes(userSession.role)) {
+  if (row && roles.includes(row.role)) {
+    const {
+      branchTimeZone, branchCurrency, branchDefaultCountryCode, branchFinancialYearStartMonth, branchIsDefault, branchVersion,
+      ...userSession
+    } = row;
     context.session = userSession;
+    // Most handlers need the active branch too; keep it so they skip a second query.
+    context.branchCache = {
+      id: userSession.branchId, name: userSession.branchName, timeZone: branchTimeZone, currency: branchCurrency,
+      defaultCountryCode: branchDefaultCountryCode, financialYearStartMonth: branchFinancialYearStartMonth,
+      isDefault: branchIsDefault, version: branchVersion,
+    };
     return;
   }
   context.cookie(sessionCookie, "", 0);
