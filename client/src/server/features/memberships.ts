@@ -2,6 +2,7 @@ import { branch, type Branch } from "./branches";
 import { desk, management } from "../domain/access";
 import { recordInvoice } from "./billing";
 import { addDays, gymDay } from "../domain/dates";
+import { planFeeDueDate } from "../domain/access-rules";
 import { audit } from "../services/audit";
 import { conflict, invalid, missing, Problem } from "../api/problem";
 import { created, identify, type Context, type Route } from "../api/context";
@@ -71,7 +72,10 @@ export async function createMembership(
     start_date: startDate, end_date: endDate, status: membership.status, price_minor: plan.price_minor,
     currency: plan.currency, previous_membership_id: previousMembershipId, created_by: a.userId, created_at: new Date(),
   });
-  const invoice = await recordInvoice(context, b, memberId, today, addDays(today, 7), [{
+  // The plan fee is owed when the plan starts (or today, for a backdated start). The door's
+  // "days after the due date" grace in the access rules is the only grace period.
+  const dueDate = planFeeDueDate(startDate, today);
+  const invoice = await recordInvoice(context, b, memberId, today, dueDate, [{
     description: `${previousMembershipId ? "Renewal: " : ""}${plan.plan_name} (v${plan.version_no})`,
     quantity: 1, unitPriceMinor: Number(plan.price_minor), planVersionId: plan.id,
   }], membership.id, plan.currency);
