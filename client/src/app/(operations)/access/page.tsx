@@ -126,7 +126,7 @@ export default function AccessPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Entry & access" />
-        <Card><p className="text-sm">Only front desk, managers and owners can see door access.</p></Card>
+        <Card><p className="text-sm">Only front desk, branch admins and super admins can see door access.</p></Card>
       </div>
     );
   }
@@ -152,7 +152,7 @@ export default function AccessPage() {
       {summary && !summary.policy.enabled ? (
         <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">
           Fee and class-time rules are off for this branch. Students are allowed while their fee plan is active.
-          {canManage ? " Turn the rules on in the Rules tab." : " Ask a manager to turn them on."}
+          {canManage ? " Turn the rules on in the Rules tab." : " Ask a branch admin to turn them on."}
         </p>
       ) : null}
 
@@ -490,7 +490,7 @@ function RulesPanel({ api, canManage, onSaved }: { api: Api; canManage: boolean;
             .catch((e) => setError(errorText(e, "Could not save rules.")))
             .finally(() => setBusy(false));
         }}>Save rules</Button>
-      ) : <p className="text-xs text-[var(--color-text-secondary)]">Only managers and owners can change these rules.</p>}
+      ) : <p className="text-xs text-[var(--color-text-secondary)]">Only branch admins and super admins can change these rules.</p>}
     </Card>
   );
 }

@@ -63,7 +63,7 @@ function ServerTrainerDetailView({ id }: { id: string }) {
         setLoadError(null);
       })
       .catch((err) => {
-        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load trainer details.");
+        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load instructor details.");
       });
     return () => {
       active = false;
@@ -80,7 +80,7 @@ function ServerTrainerDetailView({ id }: { id: string }) {
           </p>
         ) : (
           <Card>
-            <p className="text-sm text-[var(--color-text-secondary)]">Loading trainer details...</p>
+            <p className="text-sm text-[var(--color-text-secondary)]">Loading instructor details...</p>
           </Card>
         )}
       </div>
@@ -113,9 +113,9 @@ function ServerTrainerDetailView({ id }: { id: string }) {
         </Card>
 
         <Card>
-          <CardTitle>Assigned members ({assignedMembers.length})</CardTitle>
+          <CardTitle>Assigned students ({assignedMembers.length})</CardTitle>
           {assignedMembers.length === 0 ? (
-            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">No members currently assigned.</p>
+            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">No students currently assigned.</p>
           ) : (
             <ul className="mt-3 space-y-2 text-sm">
               {assignedMembers.map((m) => (
@@ -184,7 +184,7 @@ function DemoTrainerDetailView({ id }: { id: string }) {
         </Card>
 
         <Card>
-          <CardTitle>Assigned members ({assigned.length})</CardTitle>
+          <CardTitle>Assigned students ({assigned.length})</CardTitle>
           <ul className="mt-3 space-y-2 text-sm">
             {assigned.map((m) =>
               m ? (

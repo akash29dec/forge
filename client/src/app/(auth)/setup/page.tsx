@@ -96,7 +96,7 @@ export default function SetupPage() {
     <div className="mx-auto w-full max-w-xl space-y-6">
       <PageHeader
         title="Initial Forge Setup"
-        subtitle="Configure your first academy branch, local timezone, currency, and primary Owner account"
+        subtitle="Configure your first academy branch, local timezone, currency, and primary Super admin account"
       />
 
       {statusError ? (
@@ -216,7 +216,7 @@ export default function SetupPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="owner-name" className="mb-1 block text-sm font-medium">
-                  Owner display name (required)
+                  Super admin display name (required)
                 </label>
                 <input
                   id="owner-name"
@@ -228,7 +228,7 @@ export default function SetupPage() {
               </div>
               <div>
                 <label htmlFor="owner-email" className="mb-1 block text-sm font-medium">
-                  Owner email (required)
+                  Super admin email (required)
                 </label>
                 <input
                   id="owner-email"
@@ -243,7 +243,7 @@ export default function SetupPage() {
 
             <div>
               <label htmlFor="owner-password" className="mb-1 block text-sm font-medium">
-                Owner password (minimum 12 characters, required)
+                Super admin password (minimum 12 characters, required)
               </label>
               <div className="relative">
                 <input

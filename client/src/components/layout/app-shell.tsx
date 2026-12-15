@@ -56,6 +56,7 @@ import { canOpenSection, sectionForHref } from "@/lib/access/sections";
 import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { roleLabel } from "@/lib/wording";
 import type { Role } from "@/demo/types";
 
 interface NavItem {
@@ -132,10 +133,10 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
 const COMMAND_DESTINATIONS: { label: string; category: string; href: string; roles?: string[] }[] = [
   { label: "Studio Desk (Overview)", category: "Operations", href: "/overview", roles: ["owner", "manager", "reception"] },
   { label: "My Portal", category: "Portal", href: "/portal", roles: ["trainer", "member"] },
-  { label: "Students Directory", category: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
-  { label: "Add Student (Quick Form)", category: "Members", href: "/members/new", roles: ["owner", "manager", "reception"] },
-  { label: "Enrol New Student", category: "Members", href: "/enroll", roles: ["owner", "manager", "reception"] },
-  { label: "Import Students CSV", category: "Members", href: "/members/import", roles: ["owner", "manager"] },
+  { label: "Students Directory", category: "Students", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Add Student (Quick Form)", category: "Students", href: "/members/new", roles: ["owner", "manager", "reception"] },
+  { label: "Enrol New Student", category: "Students", href: "/enroll", roles: ["owner", "manager", "reception"] },
+  { label: "Import Students CSV", category: "Students", href: "/members/import", roles: ["owner", "manager"] },
   { label: "Attendance & Check-in", category: "Operations", href: "/attendance", roles: ["owner", "manager", "reception"] },
   { label: "Entry & Access (biometric door rules)", category: "Operations", href: "/access", roles: ["owner", "manager", "reception"] },
   { label: "Classes Schedule", category: "Classes", href: "/classes" },
@@ -596,8 +597,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (canViewMaintenance && serverAlerts.maintenance ? 1 : 0) +
     (isStaff && serverAlerts.leads ? 1 : 0);
   const attentionCount = demo ? demoAttentionCount : serverAttentionCount;
-  const accountName = demo ? demoStore.state.activeRole.charAt(0).toUpperCase() + demoStore.state.activeRole.slice(1) : user?.displayName ?? "Guest";
-  const accountSub = demo ? `Demo · ${demoStore.state.activeRole}` : user?.role ?? "Signed out";
+  const accountName = demo ? roleLabel(demoStore.state.activeRole) : user?.displayName ?? "Guest";
+  const accountSub = demo ? `Demo · ${roleLabel(demoStore.state.activeRole)}` : user?.role ? roleLabel(user.role) : "Signed out";
   const accountInitials = getInitials(accountName);
 
   const ThemeIcon = themeMode === "light" ? Sun : themeMode === "dark" ? Moon : Monitor;
@@ -850,7 +851,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="flex items-center justify-between px-2 py-1.5">
                     <div>
                       <p className="text-xs font-semibold text-[var(--color-text-primary)]">
-                        {demo ? workspaceName : "Gym Branches"}
+                        {demo ? workspaceName : "Academy Branches"}
                       </p>
                       <p className="text-[11px] text-[var(--color-text-secondary)]">
                         {demo
@@ -970,7 +971,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             >
               <span className="flex min-w-0 items-center gap-2.5">
                 <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">Search members, classes, invoices...</span>
+                <span className="truncate">Search students, classes, invoices...</span>
               </span>
               <kbd className="shrink-0 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text-secondary)]">
                 ⌘ K
@@ -1038,7 +1039,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 onClick={() => setNotifOpen(false)}
                                 className="block rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 hover:bg-[var(--color-bg-hover)]"
                               >
-                                Check upcoming membership renewals →
+                                Check upcoming enrolment renewals →
                               </Link>
                             ) : null}
                             {!demo && serverAlerts.leads ? (
@@ -1203,7 +1204,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
                               <span className="min-w-0">
                                 <span className="block font-medium text-[var(--color-text-primary)]">Locations &amp; Branches</span>
-                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Switch or add gym branches</span>
+                                <span className="block truncate text-[10px] text-[var(--color-text-secondary)]">Switch or add academy branches</span>
                               </span>
                             </span>
                             {!demo && branches.length > 1 ? (
@@ -1331,9 +1332,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onChange={(e) => demoStore.setActiveRole(e.target.value as Role)}
                   className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-xs text-[var(--color-text-primary)]"
                 >
-                  <option value="owner">Owner</option>
-                  <option value="manager">Manager</option>
-                  <option value="reception">Reception</option>
+                  <option value="owner">Super admin</option>
+                  <option value="manager">Branch admin</option>
+                  <option value="reception">Front desk</option>
                 </select>
               </label>
               <button
@@ -1517,7 +1518,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
           <Dialog.Content className="fixed top-12 left-1/2 z-50 max-h-[calc(100vh-4rem)] w-[92vw] max-w-xl -translate-x-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-4 shadow-2xl sm:top-20">
             <Dialog.Description className="sr-only">
-              Search destinations across {brand.shortName} or find members by name, phone, or code.
+              Search destinations across {brand.shortName} or find students by name, phone, or code.
             </Dialog.Description>
             <div className="mb-3 flex items-center justify-between">
               <Dialog.Title className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
@@ -1539,7 +1540,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 autoFocus
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder="Search members, payments, classes, trainers..."
+                placeholder="Search students, payments, classes, instructors..."
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
               />
               {quickQuery.trim() && (isStaff || role === "trainer") ? (
@@ -1548,14 +1549,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={runMemberSearch}
                   className="min-h-11 shrink-0 rounded-xl bg-[var(--color-accent)] px-3.5 text-xs font-semibold text-[var(--color-accent-ink)]"
                 >
-                  Find member
+                  Find student
                 </button>
               ) : null}
             </form>
             {quickRoutes.length === 0 ? (
               <p className="mt-3 rounded-xl border border-dashed border-[var(--color-border)] px-3 py-4 text-center text-xs text-[var(--color-text-secondary)]">
                 {isStaff || role === "trainer"
-                  ? `No page named "${quickQuery.trim()}". Press Enter to search members.`
+                  ? `No page named "${quickQuery.trim()}". Press Enter to search students.`
                   : `No destinations match "${quickQuery.trim()}".`}
               </p>
             ) : (

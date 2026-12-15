@@ -95,7 +95,7 @@ export default function AuditPage() {
         setError(null);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Owner role.");
+        if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Super admin role.");
       });
     return () => {
       active = false;
@@ -163,15 +163,15 @@ export default function AuditPage() {
               className="min-h-11 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm"
             >
               <option value="">All entities</option>
-              <option value="branch">branch</option>
-              <option value="user">user</option>
-              <option value="member">member</option>
-              <option value="membership">membership</option>
-              <option value="payment">payment</option>
-              <option value="refund">refund</option>
-              <option value="invoice">invoice</option>
-              <option value="attendance">attendance</option>
-              <option value="booking">booking</option>
+              <option value="branch">Branch</option>
+              <option value="user">User</option>
+              <option value="member">Student</option>
+              <option value="membership">Enrolment</option>
+              <option value="payment">Payment</option>
+              <option value="refund">Refund</option>
+              <option value="invoice">Invoice</option>
+              <option value="attendance">Attendance</option>
+              <option value="booking">Booking</option>
             </select>
           </label>
           <input

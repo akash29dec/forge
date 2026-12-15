@@ -251,7 +251,7 @@ function ClassesScheduleBoard({
                     </Link>
                     {!clsView.hiddenColumns.includes("trainer") || (cls.location && !clsView.hiddenColumns.includes("location")) ? (
                       <p className="text-xs text-[var(--color-text-secondary)]">
-                        {!clsView.hiddenColumns.includes("trainer") ? `Trainer: ${cls.trainerName}` : ""}
+                        {!clsView.hiddenColumns.includes("trainer") ? `Instructor: ${cls.trainerName}` : ""}
                         {!clsView.hiddenColumns.includes("trainer") && cls.location && !clsView.hiddenColumns.includes("location") ? " · " : ""}
                         {cls.location && !clsView.hiddenColumns.includes("location") ? cls.location : ""}
                       </p>
@@ -377,7 +377,7 @@ function ServerClassesView() {
               sectionKey="classes"
               title="Class Sessions"
               columns={[
-                { id: "trainer", label: "Trainer" },
+                { id: "trainer", label: "Instructor" },
                 { id: "delivery", label: "Delivery mode" },
                 { id: "location", label: "Studio location" },
                 { id: "capacity", label: "Booked / capacity" },
@@ -457,7 +457,7 @@ function DemoClassesView() {
               sectionKey="classes"
               title="Class Sessions"
               columns={[
-                { id: "trainer", label: "Trainer" },
+                { id: "trainer", label: "Instructor" },
                 { id: "delivery", label: "Delivery mode" },
                 { id: "location", label: "Studio location" },
                 { id: "capacity", label: "Booked / capacity" },

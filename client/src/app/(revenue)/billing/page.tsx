@@ -183,7 +183,7 @@ function ServerBillingView() {
     e.preventDefault();
     setFeedback(null);
     if (!memberId) {
-      setFeedback("Select a member from the search list first.");
+      setFeedback("Select a student from the search list first.");
       return;
     }
     const amountMinor = Math.round(Number(amountRupees) * 100);
@@ -330,10 +330,10 @@ function ServerBillingView() {
             />
             <input
               type="text"
-              aria-label="Search invoices by member"
+              aria-label="Search invoices by student"
               value={searchInv}
               onChange={(e) => setSearchInv(e.target.value)}
-              placeholder="Search invoices by member"
+              placeholder="Search invoices by student"
               className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-1.5 pr-3 pl-8 text-xs"
             />
           </div>
@@ -344,7 +344,7 @@ function ServerBillingView() {
             <thead>
               <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <th className="py-2.5 pr-4 font-medium">Invoice</th>
-                <th className="py-2.5 pr-4 font-medium">Member</th>
+                <th className="py-2.5 pr-4 font-medium">Student</th>
                 {!bilView.hiddenColumns.includes("issueDate") ? (
                   <th className="py-2.5 pr-4 font-medium">Issue date</th>
                 ) : null}
@@ -455,11 +455,11 @@ function ServerBillingView() {
           <form onSubmit={handleRecordPayment} className="grid gap-3 sm:grid-cols-2">
             <MemberCombobox
               id="bil-payment-member"
-              label="Member"
+              label="Student"
               required
               value={memberId}
               onChange={(nextId) => setMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
               className="sm:col-span-2"
             />
 
@@ -703,10 +703,10 @@ function DemoBillingView() {
             />
             <input
               type="text"
-              aria-label="Search invoices by member"
+              aria-label="Search invoices by student"
               value={searchInv}
               onChange={(e) => setSearchInv(e.target.value)}
-              placeholder="Search invoices by member"
+              placeholder="Search invoices by student"
               className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-1.5 pr-3 pl-8 text-xs"
             />
           </div>
@@ -717,7 +717,7 @@ function DemoBillingView() {
             <thead>
               <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <th className="py-2.5 pr-4 font-medium">Invoice</th>
-                <th className="py-2.5 pr-4 font-medium">Member</th>
+                <th className="py-2.5 pr-4 font-medium">Student</th>
                 {!bilView.hiddenColumns.includes("issueDate") ? (
                   <th className="py-2.5 pr-4 font-medium">Issue date</th>
                 ) : null}
@@ -815,10 +815,10 @@ function DemoBillingView() {
           <form onSubmit={handleRecordPayment} className="grid gap-3 sm:grid-cols-2">
             <MemberCombobox
               id="demo-bill-mem"
-              label="Member"
+              label="Student"
               value={memberId}
               onChange={(nextId) => setMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
               localOptions={state.members
                 .filter((m) => m.status !== "anonymized")
                 .map((m) => ({

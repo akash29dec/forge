@@ -344,7 +344,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
                   value={msgUrl}
                   disabled={!isOwner}
                   onChange={(e) => setMsgUrl(e.target.value)}
-                  placeholder="https://relay.yourgym.com/send"
+                  placeholder="https://relay.youracademy.com/send"
                   className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
                 />
               </div>

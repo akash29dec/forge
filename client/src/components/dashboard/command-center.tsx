@@ -253,11 +253,11 @@ export function CommandCenterView(props: CommandCenterProps) {
   );
 
   const onboardingSteps = [
-    { label: "Create a membership plan", done: props.onboarding.hasPlan, href: role === "owner" ? "/plans" : "/overview" },
-    { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
+    { label: "Create a fee plan", done: props.onboarding.hasPlan, href: role === "owner" ? "/plans" : "/overview" },
+    { label: "Add your first student", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
     ...(isOwnerOrManager ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
-    { label: "Check in first member", done: props.onboarding.hasCheckIn, href: "/attendance" },
+    { label: "Check in first student", done: props.onboarding.hasCheckIn, href: "/attendance" },
   ];
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
   const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(props.dateLabel)
@@ -376,7 +376,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         }[] = [
           {
             id: "activeMembers",
-            label: "Active Members",
+            label: "Active Students",
             value: String(props.activeMembers),
             trend: props.activeMembersTrendLabel,
             positive: props.activeMembersTrendPositive,
@@ -489,7 +489,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               <div>
                 <CardTitle>Front-Desk Check-In &amp; Shift Hub</CardTitle>
                 <p className="text-xs text-[var(--color-text-secondary)]">
-                  Admit members at reception or inspect today&apos;s queue
+                  Admit students at reception or inspect today&apos;s queue
                 </p>
               </div>
               <Link
@@ -509,8 +509,8 @@ export function CommandCenterView(props: CommandCenterProps) {
                   />
                   <input
                     type="search"
-                    aria-label="Quick member check-in search"
-                    placeholder="Type member name, phone, or code (e.g. FG-0001) to check in..."
+                    aria-label="Quick student check-in search"
+                    placeholder="Type student name, phone, or code (e.g. FG-0001) to check in..."
                     value={props.quickCheckInQuery ?? ""}
                     onChange={(e) => {
                       setCheckInStatus(null);
@@ -575,9 +575,9 @@ export function CommandCenterView(props: CommandCenterProps) {
                   </ul>
                 ) : (props.quickCheckInQuery ?? "").trim().length >= 2 ? (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    No matching member found in {props.branchName}.{" "}
+                    No matching student found in {props.branchName}.{" "}
                     <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
-                      Enroll new member →
+                      Enrol new student →
                     </Link>
                   </p>
                 ) : (
@@ -617,7 +617,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           <div className="grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3 sm:grid-cols-4">
             {[
               { label: "Check-in Desk", href: "/attendance", icon: Fingerprint },
-              { label: "Add Member", href: "/members/new", icon: Plus },
+              { label: "Add Student", href: "/members/new", icon: Plus },
               { label: "Classes Today", href: "/classes", icon: Calendar },
               ...(isOwnerOrManager
                 ? [{ label: "Staff & Branches", href: "/accounts", icon: Users }]
@@ -661,9 +661,9 @@ export function CommandCenterView(props: CommandCenterProps) {
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <ClipboardCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
-                  <strong className="text-[var(--color-text-primary)]">Enrollments:</strong>{" "}
+                  <strong className="text-[var(--color-text-primary)]">Enrolments:</strong>{" "}
                   <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
-                    Enroll Member
+                    Enrol Student
                   </Link>{" "}
                   activates a plan + creates the invoice in one step.
                 </span>
@@ -768,9 +768,9 @@ export function CommandCenterView(props: CommandCenterProps) {
             {(
               [
                 { id: "revenue", label: "Revenue" },
-                { id: "membership_sales", label: "Membership Sales" },
+                { id: "membership_sales", label: "New Enrolments" },
                 { id: "renewals", label: "Renewals" },
-                { id: "personal_training", label: "Personal Training" },
+                { id: "personal_training", label: "Private Lessons" },
               ] as { id: RevenueMetricTab; label: string }[]
             ).map((tab) => (
               <button
@@ -942,7 +942,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle>Today&apos;s Schedule</CardTitle>
-              <p className="text-xs text-[var(--color-text-secondary)]">Classes and trainer assignments</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">Classes and instructor assignments</p>
             </div>
             <Link href="/classes" className="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
               View all
@@ -970,7 +970,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[var(--color-text-primary)]">{cls.name}</p>
                         <p className="truncate text-xs text-[var(--color-text-secondary)]">
-                          {cls.trainerName ? `Trainer: ${cls.trainerName}` : "Trainer unassigned"}
+                          {cls.trainerName ? `Instructor: ${cls.trainerName}` : "Instructor unassigned"}
                         </p>
                       </div>
                     </div>
@@ -1071,7 +1071,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         <div className="flex items-center justify-between">
           <div>
             <CardTitle>Live Activity Feed</CardTitle>
-            <p className="text-xs text-[var(--color-text-secondary)]">Recent operational events across the gym</p>
+            <p className="text-xs text-[var(--color-text-secondary)]">Recent operational events across the academy</p>
           </div>
           <Activity className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
         </div>
@@ -1113,7 +1113,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         <Card className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>Membership Growth Forecast</CardTitle>
+              <CardTitle>Enrolment Growth Forecast</CardTitle>
               <p className="text-xs text-[var(--color-text-secondary)]">30-day renewal and retention outlook</p>
             </div>
             <RefreshCw className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />

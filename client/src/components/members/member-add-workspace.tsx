@@ -217,7 +217,7 @@ export function MemberAddWorkspace({
         notes: notes.trim() || null,
       });
       if (!res.ok || !res.data) {
-        setError(res.error ?? "Failed to create member.");
+        setError(res.error ?? "Failed to create student.");
         return;
       }
       if (onCreated) {
@@ -257,7 +257,7 @@ export function MemberAddWorkspace({
         router.push(`/members/${data.id}`);
       }
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create member.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to create student.");
     } finally {
       setSubmitting(false);
     }
@@ -271,7 +271,7 @@ export function MemberAddWorkspace({
               <UserPlus className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <CardTitle>New member registration</CardTitle>
+              <CardTitle>New student registration</CardTitle>
               <p className="text-xs text-[var(--color-text-secondary)]">
                 Live duplicate screening updates automatically at the bottom as you type.
               </p>
@@ -359,7 +359,7 @@ export function MemberAddWorkspace({
                     checked={allowDuplicatePhone}
                     onChange={(e) => setAllowDuplicatePhone(e.target.checked)}
                   />
-                  <span>Owner override: allow duplicate branch phone number</span>
+                  <span>Super admin override: allow duplicate branch phone number</span>
                 </label>
                 {allowDuplicatePhone ? (
                   <input
@@ -390,7 +390,7 @@ export function MemberAddWorkspace({
                 Cancel
               </Button>
               <Button type="submit" disabled={submitting}>
-                {submitting ? "Creating..." : "Create member"}
+                {submitting ? "Creating..." : "Create student"}
               </Button>
             </div>
           </form>
@@ -427,7 +427,7 @@ export function MemberAddWorkspace({
                   ? <>Draft name: <strong className="text-[var(--color-text-primary)]">{typedFullName}</strong>{typedPhone ? ` · ${typedPhone}` : ""}</>
                   : typedPhone
                     ? <>Draft contact: <strong className="text-[var(--color-text-primary)]">{typedPhone}</strong></>
-                    : "Start typing a member name, phone, or email above to screen existing profiles."}
+                    : "Start typing a student name, phone, or email above to screen existing profiles."}
               </p>
             </div>
           </div>
@@ -497,7 +497,7 @@ export function MemberAddWorkspace({
                           size="sm"
                           onClick={() => onSelectExisting(match.id, "enroll")}
                         >
-                          Enroll existing
+                          Enrol existing
                         </Button>
                       </>
                     ) : (
@@ -506,7 +506,7 @@ export function MemberAddWorkspace({
                           <Link href={`/members/${match.id}`}>View account</Link>
                         </Button>
                         <Button asChild size="sm">
-                          <Link href={`/enroll?memberId=${match.id}`}>Enroll existing</Link>
+                          <Link href={`/enroll?memberId=${match.id}`}>Enrol existing</Link>
                         </Button>
                       </>
                     )}
@@ -516,7 +516,7 @@ export function MemberAddWorkspace({
             </div>
           ) : !checkingDupes ? (
             <p className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
-              No existing members matched <strong>{typedFullName || typedPhone || typedEmail}</strong>. You can safely register this member.
+              No existing students matched <strong>{typedFullName || typedPhone || typedEmail}</strong>. You can safely register this student.
             </p>
           ) : null
         ) : null}

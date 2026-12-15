@@ -127,8 +127,8 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
       setConfirmMatchOpen(false);
       setFeedback(
         data.linkedExisting
-          ? "Lead linked to existing member record."
-          : "Lead converted cleanly to a new member record.",
+          ? "Lead linked to existing student record."
+          : "Lead converted cleanly to a new student record.",
       );
       await load();
     } catch (err) {
@@ -200,19 +200,19 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
       {lead.convertedMemberId ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--color-success)]/35 bg-[var(--color-success-bg)]">
-          <p className="text-sm font-medium text-[var(--color-success-text)]">Converted to member record.</p>
+          <p className="text-sm font-medium text-[var(--color-success-text)]">Converted to student record.</p>
           <Button asChild>
-            <Link href={`/members/${lead.convertedMemberId}`}>Open member profile</Link>
+            <Link href={`/members/${lead.convertedMemberId}`}>Open student profile</Link>
           </Button>
         </Card>
       ) : (
         <Card className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <CardTitle>Convert to Member</CardTitle>
+            <CardTitle>Convert to Student</CardTitle>
             <p className="text-xs text-[var(--color-text-secondary)]">
               {matchedMember
-                ? `Existing member phone match detected: ${matchedMember.displayName} (${matchedMember.memberCode}).`
-                : "Creates a new active member record atomically."}
+                ? `Existing student phone match detected: ${matchedMember.displayName} (${matchedMember.memberCode}).`
+                : "Creates a new active student record atomically."}
             </p>
           </div>
           <Button
@@ -296,7 +296,7 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
               >
                 <option value="call">Phone call</option>
-                <option value="visit">Gym visit</option>
+                <option value="visit">Academy visit</option>
                 <option value="message">Message</option>
               </select>
             </div>
@@ -338,9 +338,9 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         <ConfirmDialog
           open={confirmMatchOpen}
           onOpenChange={setConfirmMatchOpen}
-          title="Existing member phone match"
+          title="Existing student phone match"
           description={`Phone ${lead.phone} already belongs to ${matchedMember.displayName} (${matchedMember.memberCode}).`}
-          consequence="Confirming links this lead to the existing member without creating a duplicate member record."
+          consequence="Confirming links this lead to the existing student without creating a duplicate student record."
           confirmLabel={`Link lead to ${matchedMember.memberCode}`}
           destructive={false}
           onConfirm={() => void handleConvert(matchedMember.id)}

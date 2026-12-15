@@ -274,9 +274,9 @@ async function account(context: Context, lock = false, crossBranch = false): Pro
   `, [context.params.id, actor.branchId, crossBranch && actor.role === "owner"]);
   if (!target) missing("User not found.");
   if (actor.role === "manager") {
-    if (management.some(role => target.role === role)) forbidden("Managers cannot manage Owners or other Managers.");
+    if (management.some(role => target.role === role)) forbidden("Branch admins cannot manage Super admins or other Branch admins.");
     if (await context.db.one("SELECT 1 FROM forge.user_branches WHERE user_id=$1 AND branch_id<>$2 LIMIT 1", [target.id, actor.branchId])) {
-      forbidden("Only Owners can modify accounts assigned to multiple branches.");
+      forbidden("Only Super admins can modify accounts assigned to multiple branches.");
     }
   }
   return target;
@@ -289,7 +289,7 @@ async function lastOwnerGuard(context: Context, target: Account, remaining: stri
       AND NOT EXISTS (SELECT 1 FROM forge.user_branches other JOIN forge.users u ON u.id=other.user_id
         WHERE other.branch_id=ub.branch_id AND other.user_id<>$1 AND u.role='owner' AND u.status='active')
     LIMIT 1
-  `, [target.id, remaining])) conflict("Every branch must retain an active Owner.", "last-owner");
+  `, [target.id, remaining])) conflict("Every branch must retain an active Super admin.", "last-owner");
 }
 
 async function selectedBranches(context: Context, input: unknown, allowDefault = true): Promise<string[]> {
@@ -297,7 +297,7 @@ async function selectedBranches(context: Context, input: unknown, allowDefault =
   if ((input == null || Array.isArray(input) && input.length === 0) && allowDefault) return [a.branchId];
   if (!Array.isArray(input) || !input.length || input.length > 100) invalid("Select at least one branch.");
   const branchIds = [...new Set(input.map(item => string(item, "branchId", 64)))];
-  if (a.role !== "owner" && branchIds.some(value => value !== a.branchId)) forbidden("Only Owners can assign users to other branches.");
+  if (a.role !== "owner" && branchIds.some(value => value !== a.branchId)) forbidden("Only Super admins can assign users to other branches.");
   const present = await context.db.rows("SELECT id FROM forge.branches WHERE id=ANY($1::text[])", [branchIds]);
   if (present.length !== branchIds.length) invalid("One or more selected branches do not exist.");
   return branchIds;
@@ -306,10 +306,10 @@ async function selectedBranches(context: Context, input: unknown, allowDefault =
 async function validateProfileLink(context: Context, role: Role, memberId: string | null, trainerId: string | null, branchIds: string[]) {
   if (memberId && (role !== "member" || !await context.db.one(
     "SELECT 1 FROM forge.members WHERE id=$1 AND branch_id=ANY($2::text[]) AND status<>'anonymized' FOR SHARE", [memberId, branchIds],
-  ))) invalid("Linked member not found in an assigned branch.");
+  ))) invalid("Linked student not found in an assigned branch.");
   if (trainerId && (role !== "trainer" || !await context.db.one(
     "SELECT 1 FROM forge.trainers WHERE id=$1 AND branch_id=ANY($2::text[]) AND status='active' FOR SHARE", [trainerId, branchIds],
-  ))) invalid("Linked active trainer not found in an assigned branch.");
+  ))) invalid("Linked active instructor not found in an assigned branch.");
 }
 
 async function createUser(context: Context) {
@@ -319,7 +319,7 @@ async function createUser(context: Context) {
   const email = normalizedEmail(body.email);
   const displayName = string(body.displayName, "displayName");
   const role = choice(body.role, "role", roles);
-  if (actor.role === "manager" && management.some(value => role === value)) forbidden("Managers cannot create Owner or Manager accounts.");
+  if (actor.role === "manager" && management.some(value => role === value)) forbidden("Branch admins cannot create Super admin or Branch admin accounts.");
   const memberId = optional(body.memberId, "memberId", 64);
   const trainerId = optional(body.trainerId, "trainerId", 64);
   const temporaryPassword = `Tmp!${token().slice(0, 16)}`;
@@ -399,7 +399,7 @@ async function changeSections(context: Context) {
   return context.db.transaction(async () => {
     const target = await account(context, true, true);
     matchVersion(context, target.version);
-    if (target.role === "owner") invalid("Owners are super admins and always see every section.");
+    if (target.role === "owner") invalid("Super admins always see every section.");
     await context.db.rows("UPDATE forge.users SET section_access=$2::text[],version=version+1 WHERE id=$1", [target.id, sections]);
     await audit(context, "user.sections_updated", "user", target.id, { sections: sections === null ? "role-default" : sections.join(",") });
     etag(context, target.version + 1);
@@ -421,7 +421,7 @@ async function patchUser(context: Context) {
     matchVersion(context, target.version);
     const displayName = optional(body.displayName, "displayName") ?? target.displayName;
     const role = body.role == null ? target.role : choice(body.role, "role", roles);
-    if (body.role != null && (a.userId === target.id || a.role !== "owner")) forbidden("Only Owners can change another user's role.");
+    if (body.role != null && (a.userId === target.id || a.role !== "owner")) forbidden("Only Super admins can change another user's role.");
     if (target.role !== role && target.role === "owner") await lastOwnerGuard(context, target);
     await context.db.rows(`
       UPDATE forge.users SET display_name=$2,role=$3,version=version+1,

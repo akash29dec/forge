@@ -89,19 +89,19 @@ export interface WorkspacePreferences {
 }
 
 export const ALL_DASHBOARD_KPIS: { id: DashboardKpiId; label: string }[] = [
-  { id: "activeMembers", label: "Active Members" },
+  { id: "activeMembers", label: "Active Students" },
   { id: "attendance", label: "Attendance Today" },
   { id: "revenue", label: "Revenue (Month)" },
   { id: "outstanding", label: "Pending Dues" },
 ];
 
 export const ALL_DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string; description: string }[] = [
-  { id: "kpis", label: "Key Business Metrics (KPIs)", description: "Active members, attendance, revenue, and open dues cards" },
-  { id: "frontDesk", label: "Front-Desk Check-In & Instructions", description: "Live reception member check-in box, instructions, and launch checklist" },
+  { id: "kpis", label: "Key Business Metrics (KPIs)", description: "Active students, attendance, revenue, and open dues cards" },
+  { id: "frontDesk", label: "Front-Desk Check-In & Instructions", description: "Live reception student check-in box, instructions, and launch checklist" },
   { id: "revenueAndAttention", label: "Revenue Chart & Attention Center", description: "Revenue performance graph and follow-up/maintenance alerts" },
   { id: "scheduleAndAttendance", label: "Today's Schedule & Attendance Trend", description: "Upcoming group sessions and weekly Mon-Sun comparison" },
   { id: "quickActions", label: "Quick Actions Strip", description: "One-click workflow shortcut bar" },
-  { id: "activity", label: "Live Activity Feed", description: "Recent gym check-ins, payments, and audit events" },
+  { id: "activity", label: "Live Activity Feed", description: "Recent academy check-ins, payments, and audit events" },
   { id: "forecastAndInsights", label: "Growth Forecast & Insights", description: "30-day renewal outlook and operational signals" },
 ];
 
@@ -112,7 +112,7 @@ export const ALL_QUICK_ACTIONS: { label: string; href: string }[] = [
   { label: "Billing", href: "/billing" },
   { label: "Plans", href: "/plans" },
   { label: "New Class", href: "/classes/new" },
-  { label: "Trainers", href: "/trainers" },
+  { label: "Instructors", href: "/trainers" },
   { label: "Renewals", href: "/renewals" },
   { label: "Add lead", href: "/leads" },
   { label: "Staff", href: "/accounts" },
@@ -194,7 +194,7 @@ export const ROLE_PRESETS: Record<
 > = {
   default: {
     label: "Standard Studio Desk",
-    description: "Balanced layout for daily gym operations, KPIs, alerts, and full navigation.",
+    description: "Balanced layout for daily academy operations, KPIs, alerts, and full navigation.",
     apply: (current) => ({
       ...createDefaultPreferences(),
       accentPreset: current.accentPreset,
@@ -203,7 +203,7 @@ export const ROLE_PRESETS: Record<
     }),
   },
   front_desk: {
-    label: "Front Desk & Reception",
+    label: "Front Desk",
     description: "Check-in bar, schedule, quick actions, and lead/renewal focus with admin links tucked away.",
     apply: (current) => {
       const base = createDefaultPreferences();
@@ -242,7 +242,7 @@ export const ROLE_PRESETS: Record<
     },
   },
   owner_executive: {
-    label: "Owner & Executive",
+    label: "Super Admin Desk",
     description: "Full KPI visibility, revenue metrics, attention center, growth forecast, and reports upfront.",
     apply: (current) => {
       const base = createDefaultPreferences();
@@ -281,8 +281,8 @@ export const ROLE_PRESETS: Record<
     },
   },
   trainer_floor: {
-    label: "Trainer & Floor Coach",
-    description: "Schedule, attendance trend, member check-in, workouts, and body assessments highlighted.",
+    label: "Instructor Desk",
+    description: "Schedule, attendance trend, student check-in, practice plans, and skill reviews highlighted.",
     apply: (current) => {
       const base = createDefaultPreferences();
       return {

@@ -45,7 +45,7 @@ export default function RetentionPage() {
       setItems(data.items);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Retention review requires Owner role.");
+      setError(err instanceof ApiProblemError ? err.message : "Retention review requires Super admin role.");
     }
   }, [apiFetch, authenticated, demo]);
 
@@ -57,7 +57,7 @@ export default function RetentionPage() {
         if (active) setItems(data.items);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Retention review requires Owner role.");
+        if (active) setError(err instanceof ApiProblemError ? err.message : "Retention review requires Super admin role.");
       });
     return () => {
       active = false;
@@ -71,7 +71,7 @@ export default function RetentionPage() {
   const handleConfirmDelete = async () => {
     if (selectedIds.length === 0) return;
     if (!stepUpPassword.trim()) {
-      setDialogError("Enter your current Owner password to authorize retention erasure.");
+      setDialogError("Enter your current Super admin password to authorize retention erasure.");
       return;
     }
     setDialogError(null);
@@ -92,10 +92,10 @@ export default function RetentionPage() {
       setStepUpPassword("");
       setStepUpTotp("");
       setSelectedIds([]);
-      setFeedback(`Retention deletion complete: ${data.wipedAssessmentCount} assessment(s) wiped and tombstoned.`);
+      setFeedback(`Retention deletion complete: ${data.wipedAssessmentCount} skill review(s) wiped and tombstoned.`);
       await load();
     } catch (err) {
-      setDialogError(err instanceof ApiProblemError ? err.message : "Failed to wipe assessments.");
+      setDialogError(err instanceof ApiProblemError ? err.message : "Failed to wipe skill reviews.");
     }
   };
 
@@ -105,7 +105,7 @@ export default function RetentionPage() {
     setError(null);
     setFeedback(null);
     if (!holdMemberId.trim()) {
-      setError("Select a member from the search list first.");
+      setError("Select a student from the search list first.");
       return;
     }
     setHoldingSubmit(true);
@@ -131,7 +131,7 @@ export default function RetentionPage() {
     setError(null);
     setExportToken(null);
     if (!exportMemberId.trim()) {
-      setError("Select a member from the search list first.");
+      setError("Select a student from the search list first.");
       return;
     }
     setExportingSubmit(true);
@@ -154,11 +154,11 @@ export default function RetentionPage() {
       <div className="space-y-6">
         <PageHeader
           title="Health Retention & Privacy"
-          subtitle="3-year post-membership health record retention review and legal holds"
+          subtitle="3-year post-enrolment health record retention review and legal holds"
         />
         <Card>
           <CardTitle>Health Data Retention (Demo)</CardTitle>
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Owner retention review and tombstones run in server mode.</p>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Super admin retention review and tombstones run in server mode.</p>
         </Card>
       </div>
     );
@@ -171,7 +171,7 @@ export default function RetentionPage() {
     <div className="space-y-6">
       <PageHeader
         title="Health Retention & Privacy"
-        subtitle="3-year post-membership health record retention review and legal holds"
+        subtitle="3-year post-enrolment health record retention review and legal holds"
       />
 
       {error ? (
@@ -194,21 +194,21 @@ export default function RetentionPage() {
             </p>
           </div>
           <Button type="button" variant="danger" disabled={eligibleSelected.length === 0} onClick={() => setConfirmOpen(true)}>
-            Confirm erase ({eligibleSelected.length} members)
+            Confirm erase ({eligibleSelected.length} students)
           </Button>
         </div>
 
         {items.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No members currently due for 3-year health retention erasure.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No students currently due for 3-year health retention erasure.</p>
         ) : (
           <div tabIndex={0} role="region" aria-label="Retention erasure table" className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                   <th className="py-2 pr-3">Select</th>
-                  <th className="py-2 pr-3">Member</th>
-                  <th className="py-2 pr-3">Last Membership End</th>
-                  <th className="py-2 pr-3">Assessments</th>
+                  <th className="py-2 pr-3">Student</th>
+                  <th className="py-2 pr-3">Last Enrolment End</th>
+                  <th className="py-2 pr-3">Skill reviews</th>
                   <th className="py-2">Hold Status</th>
                 </tr>
               </thead>
@@ -247,11 +247,11 @@ export default function RetentionPage() {
           <form onSubmit={handleCreateHold} className="space-y-3">
             <MemberCombobox
               id="lh-mem"
-              label="Member (required)"
+              label="Student (required)"
               required
               value={holdMemberId}
               onChange={(nextId) => setHoldMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
             />
             <div>
               <label htmlFor="lh-reason" className="mb-1 block text-xs font-medium">
@@ -276,11 +276,11 @@ export default function RetentionPage() {
           <form onSubmit={handlePreparePrivacyExport} className="space-y-3">
             <MemberCombobox
               id="px-mem"
-              label="Member (required)"
+              label="Student (required)"
               required
               value={exportMemberId}
               onChange={(nextId) => setExportMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
             />
             <Button type="submit" variant="secondary">
               Prepare export link
@@ -306,10 +306,10 @@ export default function RetentionPage() {
             setDialogError(null);
           }
         }}
-        title="Confirm health assessment retention deletion"
-        description="This permanently wipes assessment measures and notes and records replay-safe privacy tombstones."
-        consequence={`Exact scope: ${eligibleSelected.length} member(s), ${totalSelectedAssessments} assessment record(s).`}
-        confirmLabel={`Erase ${totalSelectedAssessments} assessment(s)`}
+        title="Confirm skill review retention deletion"
+        description="This permanently wipes skill review measures and notes and records replay-safe privacy tombstones."
+        consequence={`Exact scope: ${eligibleSelected.length} student(s), ${totalSelectedAssessments} skill review record(s).`}
+        confirmLabel={`Erase ${totalSelectedAssessments} skill review(s)`}
         onConfirm={() => void handleConfirmDelete()}
       >
         <div className="space-y-2.5">
@@ -320,7 +320,7 @@ export default function RetentionPage() {
           ) : null}
           <div>
             <label htmlFor="ret-stepup-pw" className="mb-1 block text-xs font-medium text-[var(--color-text-primary)]">
-              Owner password (required)
+              Super admin password (required)
             </label>
             <input
               id="ret-stepup-pw"

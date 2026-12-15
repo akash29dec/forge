@@ -119,7 +119,7 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
               </Button>
             ) : null}
             <Button asChild size="sm" variant="secondary">
-              <Link href={`/members/${inv.memberId}`}>Member profile →</Link>
+              <Link href={`/members/${inv.memberId}`}>Student profile →</Link>
             </Button>
             {canVoid ? (
               <Button type="button" size="sm" variant="danger" onClick={() => setVoidOpen(true)}>
@@ -339,7 +339,7 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
             ) : null}
             {member ? (
               <Button asChild size="sm" variant="secondary">
-                <Link href={`/members/${member.id}`}>Member profile →</Link>
+                <Link href={`/members/${member.id}`}>Student profile →</Link>
               </Button>
             ) : null}
             {(state.activeRole === "owner" || state.activeRole === "manager") && inv.status !== "void" ? (

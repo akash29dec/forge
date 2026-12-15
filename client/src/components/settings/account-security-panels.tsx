@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { roleLabel } from "@/lib/wording";
 
 interface MfaStatusResponse {
   mfaEnabled: boolean;
@@ -117,7 +118,7 @@ export function AccountSecurityPanels() {
           <StatusBadge tone="neutral" label="Demo mode" />
         </div>
         <p className="text-xs text-[var(--color-text-secondary)]">
-          Passphrase rotation and Owner Two-Factor Authentication (TOTP MFA) run against PostgreSQL in Server Mode.
+          Passphrase rotation and Super admin Two-Factor Authentication (TOTP MFA) run against PostgreSQL in Server Mode.
         </p>
       </Card>
     );
@@ -129,7 +130,7 @@ export function AccountSecurityPanels() {
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <CardTitle>{user?.displayName ?? "Signed-in account"}</CardTitle>
-            {user ? <StatusBadge tone="active" label={user.role} /> : null}
+            {user ? <StatusBadge tone="active" label={roleLabel(user.role)} /> : null}
           </div>
           <Button
             type="button"
@@ -151,7 +152,7 @@ export function AccountSecurityPanels() {
         {user?.role === "owner" ? (
           <Card className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-              <CardTitle>Owner Two-Factor Authentication (TOTP)</CardTitle>
+              <CardTitle>Super Admin Two-Factor Authentication (TOTP)</CardTitle>
               <StatusBadge
                 tone={mfaStatus?.mfaEnabled ? "active" : "warning"}
                 label={mfaStatus?.mfaEnabled ? "Enabled" : "Not configured"}
@@ -165,7 +166,7 @@ export function AccountSecurityPanels() {
               </p>
             ) : (
               <p className="text-xs text-[var(--color-text-secondary)]">
-                Required for production Owner accounts (Sec 11.1 / Sec 18.4). Enroll an authenticator app and store the 8 recovery codes offline.
+                Required for production Super admin accounts (Sec 11.1 / Sec 18.4). Enrol an authenticator app and store the 8 recovery codes offline.
               </p>
             )}
 

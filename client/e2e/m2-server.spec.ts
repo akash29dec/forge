@@ -26,9 +26,9 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await expect(page.getByRole("heading", { name: "Initial Forge Setup" })).toBeVisible();
     await page.getByLabel(/One-time setup token/i).fill(SETUP_TOKEN);
     await page.getByLabel(/Branch name/i).fill("Forge E2E Branch");
-    await page.getByLabel(/Owner display name/i).fill("E2E Owner");
-    await page.getByLabel(/Owner email/i).fill(OWNER_EMAIL);
-    await page.getByLabel(/Owner password/i).fill(OWNER_PASSWORD);
+    await page.getByLabel(/Super admin display name/i).fill("E2E Owner");
+    await page.getByLabel(/Super admin email/i).fill(OWNER_EMAIL);
+    await page.getByLabel(/Super admin password/i).fill(OWNER_PASSWORD);
     await page.getByRole("button", { name: "Initialize Forge" }).click();
 
     await expect(page).toHaveURL(/\/login$/);
@@ -59,7 +59,7 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await page.getByLabel(/Last name/i).fill("Verma");
     await page.getByLabel("Phone").fill("9876543210");
     await page.getByLabel("Email").fill("ananya.e2e@example.com");
-    await page.getByRole("button", { name: /Confirm enrollment/i }).click();
+    await page.getByRole("button", { name: /Confirm enrolment/i }).click();
 
     await expect(page).toHaveURL(/\/members\/mem_/);
     createdMemberUrl = new URL(page.url()).pathname;
@@ -159,7 +159,7 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await context.setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event("offline")));
     await expect(page.getByText("You are offline. This action needs a connection.")).toBeVisible();
-    const cancelBtn = page.getByRole("button", { name: "Cancel membership" });
+    const cancelBtn = page.getByRole("button", { name: "Cancel enrolment" });
     if (await cancelBtn.isVisible()) {
       await expect(cancelBtn).toBeDisabled();
     }

@@ -34,13 +34,13 @@ function ServerMemberHistoryView({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Membership & Event History" subtitle={`Member #${id.slice(0, 8)}`} backHref={`/members/${id}`} backLabel="Member profile" />
+      <PageHeader title="Enrolment & Event History" subtitle={`Student #${id.slice(0, 8)}`} backHref={`/members/${id}`} backLabel="Student profile" />
       {error ? <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
 
       <Card>
-        <CardTitle>Memberships</CardTitle>
+        <CardTitle>Enrolments</CardTitle>
         {!history || history.memberships.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No memberships recorded.</p>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No enrolments recorded.</p>
         ) : (
           <ul className="mt-3 space-y-2 text-sm">
             {history.memberships.map((m) => (
@@ -56,7 +56,7 @@ function ServerMemberHistoryView({ id }: { id: string }) {
       </Card>
 
       <Card>
-        <CardTitle>Membership events (append-only)</CardTitle>
+        <CardTitle>Enrolment events (append-only)</CardTitle>
         {!history || history.events.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No lifecycle events recorded.</p>
         ) : (
@@ -98,16 +98,16 @@ function DemoMemberHistoryView({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Membership & Event History"
+        title="Enrolment & Event History"
         subtitle={member ? `${member.firstName} ${member.lastName} (${member.memberCode})` : id}
         backHref={`/members/${id}`}
-        backLabel="Member profile"
+        backLabel="Student profile"
       />
 
       <Card>
-        <CardTitle>Memberships</CardTitle>
+        <CardTitle>Enrolments</CardTitle>
         {memberships.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No memberships recorded.</p>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No enrolments recorded.</p>
         ) : (
           <ul className="mt-3 space-y-2 text-sm">
             {memberships.map((m) => (
@@ -123,7 +123,7 @@ function DemoMemberHistoryView({ id }: { id: string }) {
       </Card>
 
       <Card>
-        <CardTitle>Membership events (append-only)</CardTitle>
+        <CardTitle>Enrolment events (append-only)</CardTitle>
         {events.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No lifecycle events recorded.</p>
         ) : (

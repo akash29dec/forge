@@ -53,7 +53,7 @@ export async function member(context: Context, memberId = context.params.id, opt
         WHERE t.member_id=m.id AND t.branch_id=m.branch_id AND t.trainer_id=$4 AND t.assigned_to IS NULL))
     ${options.lock ? "FOR UPDATE OF m" : ""}
   `, [memberId, a.branchId, a.role === "trainer", a.trainerId]);
-  if (!result || (options.active && result.status === "anonymized")) missing("Member not found.");
+  if (!result || (options.active && result.status === "anonymized")) missing("Student not found.");
   return result;
 }
 
@@ -128,7 +128,7 @@ async function phoneConflict(context: Context, branchId: string, phone: string |
     SELECT member_code FROM forge.members WHERE branch_id=$1 AND phone=$2 AND status<>'anonymized'
       AND ($3::text IS NULL OR id<>$3) LIMIT 1
   `, [branchId, phone, except ?? null]);
-  if (duplicate) conflict(`Phone already belongs to member ${duplicate.member_code}.`, "duplicate-phone");
+  if (duplicate) conflict(`Phone already belongs to student ${duplicate.member_code}.`, "duplicate-phone");
 }
 
 export async function createMemberRecord(context: Context, input: Data) {
@@ -139,7 +139,7 @@ export async function createMemberRecord(context: Context, input: Data) {
   const phone = normalizePhone(input.phone, b.defaultCountryCode);
   const allowDuplicatePhone = input.allowDuplicatePhone === true;
   const duplicatePhoneReason = optional(input.duplicatePhoneReason, "duplicatePhoneReason", 300);
-  if (allowDuplicatePhone && a.role !== "owner") forbidden("Only Owners may override duplicate phone checks.");
+  if (allowDuplicatePhone && a.role !== "owner") forbidden("Only Super admins may override duplicate phone checks.");
   if (allowDuplicatePhone && !duplicatePhoneReason) invalid("duplicatePhoneReason is required when allowing a duplicate.");
   await phoneConflict(context, b.id, phone, allowDuplicatePhone);
   const sequence = await context.db.one<{ last_number: number }>(`
@@ -181,7 +181,7 @@ async function patchMember(context: Context) {
       : input.duplicatePhoneReason === undefined
         ? m.duplicatePhoneReason
         : optional(input.duplicatePhoneReason, "duplicatePhoneReason", 300);
-    if (input.allowDuplicatePhone === true && a.role !== "owner") forbidden("Only Owners may override duplicate phone checks.");
+    if (input.allowDuplicatePhone === true && a.role !== "owner") forbidden("Only Super admins may override duplicate phone checks.");
     if (override && !reason) invalid("duplicatePhoneReason is required when allowing a duplicate.");
     if (phone !== m.phone || override !== m.allowDuplicatePhone) await phoneConflict(context, b.id, phone, override, m.id);
     await context.db.rows(`
@@ -292,8 +292,8 @@ async function exportMember(context: Context) {
 export async function assignTrainer(context: Context, memberId: string, trainerId: string, today: string) {
   const a = identify(context);
   const trainer = await context.db.one<{ status: string }>("SELECT status FROM forge.trainers WHERE id=$1 AND branch_id=$2 FOR SHARE", [trainerId, a.branchId]);
-  if (!trainer) missing("Trainer not found.");
-  if (trainer.status !== "active") invalid("Inactive trainers cannot be assigned.");
+  if (!trainer) missing("Instructor not found.");
+  if (trainer.status !== "active") invalid("Inactive instructors cannot be assigned.");
   await context.db.rows("UPDATE forge.trainer_assignments SET assigned_to=$3 WHERE branch_id=$1 AND member_id=$2 AND assigned_to IS NULL", [a.branchId, memberId, today]);
   const assignmentId = id("ta");
   await insert(context.db, "trainer_assignments", {
@@ -313,11 +313,11 @@ async function anonymize(context: Context) {
     const m = await member(context, context.params.id, { lock: true });
     if (m.status === "anonymized") {
       const pending = await context.db.one("SELECT 1 FROM forge.auth_erasure_tasks WHERE member_id=$1", [m.id]);
-      if (!pending) conflict("Member is already anonymized.");
+      if (!pending) conflict("Student is already anonymized.");
       return m;
     }
     if (await context.db.one("SELECT 1 FROM forge.legal_holds WHERE branch_id=$1 AND member_id=$2 AND active LIMIT 1", [a.branchId, m.id])) {
-      conflict("Cannot anonymize a member with an active legal hold.", "legal-hold-active");
+      conflict("Cannot anonymize a student with an active legal hold.", "legal-hold-active");
     }
     await context.db.rows(`
       UPDATE forge.members SET first_name='Anonymized',last_name='Member',phone=NULL,email=NULL,notes=NULL,
@@ -414,8 +414,8 @@ async function evaluateDeleteChecks(context: Context, branchId: string, memberId
   if (summary.membershipCount > 0) {
     blockers.push(
       summary.activeMembershipCount > 0
-        ? `Member has ${summary.activeMembershipCount} active/scheduled/frozen membership(s).`
-        : `Member has ${summary.membershipCount} recorded membership(s) with immutable lifecycle events.`,
+        ? `Student has ${summary.activeMembershipCount} active/scheduled/frozen enrolment(s).`
+        : `Student has ${summary.membershipCount} recorded enrolment(s) with immutable lifecycle events.`,
     );
   }
   if (summary.invoiceCount > 0) blockers.push(`Member has ${summary.invoiceCount} invoice record(s) on ledger.`);
@@ -463,11 +463,11 @@ async function deleteMember(context: Context) {
     }
     const checks = await evaluateDeleteChecks(context, a.branchId, m.id, a.userId);
     if (checks.hasLegalHold) {
-      conflict("Cannot delete a member with an active legal hold.", "legal-hold-active");
+      conflict("Cannot delete a student with an active legal hold.", "legal-hold-active");
     }
     if (checks.blockers.length > 0) {
       conflict(
-        "Member has financial, membership, or attendance ledger history and cannot be permanently deleted. Use Anonymize Member PII instead.",
+        "Student has financial, enrolment, or attendance ledger history and cannot be permanently deleted. Use Anonymize Student PII instead.",
         "member-has-ledger-history",
       );
     }
@@ -535,7 +535,7 @@ async function deleteMember(context: Context) {
   for (const task of tasks) {
     const deleted = await authAdmin().deleteUser(task.auth_user_id);
     if (deleted.error && deleted.error.status !== 404) {
-      throw new Problem(503, "auth-unavailable", "The member was deleted. Retry cleanup or remove the Supabase portal identity.");
+      throw new Problem(503, "auth-unavailable", "The student was deleted. Retry cleanup or remove the Supabase portal identity.");
     }
     await context.db.rows("DELETE FROM forge.auth_erasure_tasks WHERE auth_user_id=$1 AND member_id=$2", [task.auth_user_id, out.id]);
   }

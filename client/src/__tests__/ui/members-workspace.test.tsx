@@ -80,15 +80,15 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByLabelText("Members workspace sections")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter member tools")).toBeInTheDocument();
-    expect(screen.getByLabelText("Collapse members menu")).toBeInTheDocument();
-    expect(screen.getAllByText("Add member & check").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Enroll & fee receipts").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByLabelText("Students workspace sections")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter student tools")).toBeInTheDocument();
+    expect(screen.getByLabelText("Collapse students menu")).toBeInTheDocument();
+    expect(screen.getAllByText("Add student & check").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Enrol & fee receipts").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("Track attendance").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("Monitor renewals").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText("View account").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Member issues").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Student issues").length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByRole("link", { name: "Rohan Deshmukh" }).length).toBeGreaterThanOrEqual(1);
   });
 
@@ -105,10 +105,10 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
     // Step 1: Enroll new member
     fireEvent.change(screen.getByLabelText("First name (required)"), { target: { value: "Vikram" } });
     fireEvent.change(screen.getByLabelText("Last name (required)"), { target: { value: "Sethi" } });
-    fireEvent.click(screen.getByRole("button", { name: /Confirm Enrollment/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Enrolment/i }));
 
     // Step 2: Enrollment Confirmed + Pay Now button visible + Back button available
-    expect(screen.getByText(/Enrollment Confirmed — Payment Ready/i)).toBeInTheDocument();
+    expect(screen.getByText(/Enrolment Confirmed — Payment Ready/i)).toBeInTheDocument();
     const payNowBtn = screen.getByRole("button", { name: /Pay now/i });
     expect(payNowBtn).toBeInTheDocument();
 

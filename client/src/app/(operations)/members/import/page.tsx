@@ -107,9 +107,9 @@ export default function MemberCsvImportPage() {
   if (demo) {
     return (
       <Card>
-        <CardTitle>Member CSV Import (Demo)</CardTitle>
+        <CardTitle>Student CSV Import (Demo)</CardTitle>
         <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Two-stage CSV import preview and Owner-confirmed apply runs in server mode.
+          Two-stage CSV import preview and Super admin-confirmed apply runs in server mode.
         </p>
       </Card>
     );
@@ -118,11 +118,11 @@ export default function MemberCsvImportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Member CSV Import"
-        subtitle="Preview rows with zero writes before Owner confirmation"
+        title="Student CSV Import"
+        subtitle="Preview rows with zero writes before Super admin confirmation"
         actions={
           <Button asChild variant="secondary">
-            <Link href="/members">Back to members</Link>
+            <Link href="/members">Back to students</Link>
           </Button>
         }
       />
@@ -190,7 +190,7 @@ export default function MemberCsvImportPage() {
                 Apply {preview.validRowCount} valid rows
               </Button>
             ) : (
-              <p className="text-xs font-medium text-[var(--color-warning-text)]">Owner confirmation required to apply import.</p>
+              <p className="text-xs font-medium text-[var(--color-warning-text)]">Super admin confirmation required to apply import.</p>
             )}
           </div>
 
@@ -222,8 +222,8 @@ export default function MemberCsvImportPage() {
       <ConfirmDialog
         open={applyOpen}
         onOpenChange={setApplyOpen}
-        title="Confirm member CSV import"
-        description="This will create new active member records for all valid rows not already present by phone or legacy reference."
+        title="Confirm student CSV import"
+        description="This will create new active student records for all valid rows not already present by phone or legacy reference."
         consequence={`Exact import count: ${preview?.validRowCount ?? 0} valid rows (${preview?.errorCount ?? 0} invalid rows excluded).`}
         confirmLabel={`Confirm import (${preview?.validRowCount ?? 0} rows)`}
         destructive={false}

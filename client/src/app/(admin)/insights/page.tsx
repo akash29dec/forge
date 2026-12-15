@@ -75,7 +75,7 @@ function DemoInsightsView() {
           <Button asChild>
             <Link href="/members/new">
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add member</span>
+              <span>Add student</span>
             </Link>
           </Button>
         }
@@ -105,12 +105,12 @@ function DemoInsightsView() {
       <section aria-label="Period metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <Card className="space-y-3">
           <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-            <span>Active members</span>
+            <span>Active students</span>
             <Users className="h-4 w-4" aria-hidden="true" />
           </div>
           <p className="font-display tabular-nums text-2xl font-bold">{activeMembers}</p>
           <p className="text-[11px] text-[var(--color-text-secondary)]">
-            {state.members.length} total members · As recorded in Forge
+            {state.members.length} total students · As recorded in Forge
           </p>
         </Card>
         <Card className="space-y-3">
@@ -262,7 +262,7 @@ function ServerInsightsView() {
             <Button asChild>
               <Link href="/members/new">
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Add member</span>
+                <span>Add student</span>
               </Link>
             </Button>
           </div>
@@ -449,7 +449,7 @@ function ServerInsightsView() {
                   Rule-based · AI not connected
                 </span>
                 <h3 className="font-display text-lg font-bold text-[var(--color-text-primary)]">
-                  Keep your members connected
+                  Keep your students connected
                 </h3>
                 <p className="text-xs text-[var(--color-text-secondary)]">
                   Deterministic counts based only on recorded attendance, invoices, and maintenance records.
@@ -458,7 +458,7 @@ function ServerInsightsView() {
               <div className="space-y-2">
                 <Button asChild className="w-full">
                   <Link href="/members">
-                    <span>Review member attendance</span>
+                    <span>Review student attendance</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>

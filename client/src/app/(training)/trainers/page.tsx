@@ -40,7 +40,7 @@ function ServerTrainersView() {
       setTrainers(data.items);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to load trainers.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to load instructors.");
     }
   }, [apiFetch]);
 
@@ -54,7 +54,7 @@ function ServerTrainersView() {
         setError(null);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load trainers.");
+        if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load instructors.");
       });
     return () => {
       active = false;
@@ -76,10 +76,10 @@ function ServerTrainersView() {
       setSpecialty("");
       setEmail("");
       setPhone("");
-      setFeedback("Trainer created.");
+      setFeedback("Instructor created.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create trainer.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to create instructor.");
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +116,7 @@ function ServerTrainersView() {
 
       {trainers.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No trainers registered yet.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No instructors registered yet.</p>
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -145,7 +145,7 @@ function ServerTrainersView() {
 
       {user?.role === "owner" || user?.role === "manager" ? (
         <Card>
-          <CardTitle>Add trainer</CardTitle>
+          <CardTitle>Add instructor</CardTitle>
           <form onSubmit={handleCreate} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div>
               <label htmlFor="tr-name" className="mb-1 block text-xs font-medium text-[var(--color-text-secondary)]">
@@ -169,7 +169,7 @@ function ServerTrainersView() {
                 required
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
-                placeholder="Strength & conditioning"
+                placeholder="Kathak, hip-hop, contemporary"
                 className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
               />
             </div>
@@ -194,13 +194,13 @@ function ServerTrainersView() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="trainer@example.com"
+                placeholder="instructor@example.com"
                 className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
               />
             </div>
             <div className="flex items-end">
               <Button type="submit" className="w-full" disabled={submitting}>
-                {submitting ? "Adding…" : "Add trainer"}
+                {submitting ? "Adding…" : "Add instructor"}
               </Button>
             </div>
           </form>
@@ -227,14 +227,14 @@ function DemoTrainersView() {
             columns={[
               { id: "specialty", label: "Specialty" },
               { id: "status", label: "Status badge" },
-              { id: "email", label: "Email & member count" },
+              { id: "email", label: "Email & student count" },
             ]}
           />
         }
       />
       {state.trainers.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No trainers registered yet.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No instructors registered yet.</p>
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
@@ -259,7 +259,7 @@ function DemoTrainersView() {
                 </div>
                 {!trView.hiddenColumns.includes("email") ? (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    {tr.email} · {assignedCount} assigned member(s)
+                    {tr.email} · {assignedCount} assigned student(s)
                   </p>
                 ) : null}
               </Card>

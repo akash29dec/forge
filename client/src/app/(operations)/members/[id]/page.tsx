@@ -175,7 +175,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         }
       }
     } catch (err) {
-      setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load member profile.");
+      setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load student profile.");
     }
   }, [apiFetch, id, isDesk, isManagement]);
 
@@ -187,7 +187,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         if (active) setProfile(data);
       })
       .catch((err) => {
-        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Member not found.");
+        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Student not found.");
       });
     if (isDesk) {
       void apiFetch<{ items: ServerTrainerOption[] }>("/api/v1/trainers")
@@ -243,7 +243,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
   if (loadError) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member not found" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student not found" backHref="/members" backLabel="Students" />
         <Card>
           <p role="alert" className="text-sm text-[var(--color-danger-text)]">
             {loadError}
@@ -256,9 +256,9 @@ function ServerMemberDetailView({ id }: { id: string }) {
   if (!profile) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member profile" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student profile" backHref="/members" backLabel="Students" />
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">Loading student profile...</p>
         </Card>
       </div>
     );
@@ -304,7 +304,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         title={`${profile.firstName} ${profile.lastName}`}
         subtitle={`${profile.memberCode} · ${profile.phone ?? "No phone"} · ${profile.email ?? "No email"}`}
         backHref="/members"
-        backLabel="Members"
+        backLabel="Students"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MemberStatusBadge status={profile.accessStatus} />
@@ -344,7 +344,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
-                {enrolledParam ? "Enrollment Confirmed · Payment Pending" : "Outstanding Balance Due"}
+                {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
                 Amount payable:{" "}
@@ -511,7 +511,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
 
       {editOpen && isDesk && profile.status !== "anonymized" ? (
         <Card>
-          <CardTitle className="mb-3">Edit Member Profile</CardTitle>
+          <CardTitle className="mb-3">Edit Student Profile</CardTitle>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -534,7 +534,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   },
                 });
                 setEditOpen(false);
-                return "Member profile updated.";
+                return "Student profile updated.";
               });
             }}
             className="space-y-3"
@@ -585,7 +585,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  placeholder="member@example.com"
+                  placeholder="student@example.com"
                   className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
                 />
               </div>
@@ -610,7 +610,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     checked={editAllowDuplicate}
                     onChange={(e) => setEditAllowDuplicate(e.target.checked)}
                   />
-                  <span>Owner override: allow duplicate branch phone number</span>
+                  <span>Super admin override: allow duplicate branch phone number</span>
                 </label>
                 {editAllowDuplicate ? (
                   <input
@@ -639,7 +639,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <CardTitle>Membership</CardTitle>
+            <CardTitle>Enrolment</CardTitle>
             {currentMs ? (
               <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">
                 {currentMs.planName ? `${currentMs.planName} · ` : ""}{currentMs.startDate} to {currentMs.endDate} ({currentMs.status})
@@ -652,7 +652,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
               <div className="flex flex-wrap gap-2">
                 {currentMs.status === "active" ? (
                   <Button type="button" variant="secondary" onClick={() => setFreezeOpen((v) => !v)}>
-                    Freeze membership
+                    Freeze enrolment
                   </Button>
                 ) : null}
                 {currentMs.status === "frozen" ? (
@@ -664,7 +664,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                           method: "POST",
                           body: { reason: "Staff resume" },
                         });
-                        return "Membership resumed.";
+                        return "Enrolment resumed.";
                       })
                     }
                   >
@@ -673,15 +673,15 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 ) : null}
                 {isManagement && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
                   <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                    Cancel membership
+                    Cancel enrolment
                   </Button>
                 ) : null}
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-sm text-[var(--color-text-secondary)]">No membership on record.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No enrolment on record.</p>
                 <Button asChild>
-                  <Link href={`/enroll?memberId=${profile.id}`}>Enroll in plan</Link>
+                  <Link href={`/enroll?memberId=${profile.id}`}>Enrol in plan</Link>
                 </Button>
               </div>
             )
@@ -697,7 +697,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     body: { startDate: freezeStart, plannedResumeDate: freezeResume, reason: freezeReason },
                   });
                   setFreezeOpen(false);
-                  return "Membership frozen.";
+                  return "Enrolment frozen.";
                 });
               }}
               className="space-y-3 rounded-md bg-[var(--color-bg-subtle)] p-4"
@@ -794,7 +794,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     })
                   }
                 >
-                  Renew membership
+                  Renew enrolment
                 </Button>
               </div>
             </div>
@@ -828,7 +828,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     }
                   }}
                 >
-                  {privacyActionMode === "closed" ? "Owner Delete / Privacy Action" : "Close Owner Verification"}
+                  {privacyActionMode === "closed" ? "Super Admin Delete / Privacy Action" : "Close Super Admin Verification"}
                 </Button>
               </div>
 
@@ -836,7 +836,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 <div className="space-y-3 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger-bg)] p-4 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-[var(--color-danger-text)]">
-                      Owner Verification &amp; Pre-Deletion Validation
+                      Super Admin Verification &amp; Pre-Deletion Validation
                     </p>
                     {deleteCheck ? (
                       <div className="flex gap-1.5">
@@ -875,12 +875,12 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   </div>
 
                   {deleteCheckLoading ? (
-                    <p className="text-[var(--color-text-secondary)]">Checking ledger, memberships, attendance, and legal holds...</p>
+                    <p className="text-[var(--color-text-secondary)]">Checking ledger, enrolments, attendance, and legal holds...</p>
                   ) : deleteCheck ? (
                     <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-[var(--color-text-primary)]">
                       <div className="grid gap-1.5 sm:grid-cols-3">
                         <span>Legal holds: <strong>{deleteCheck.hasLegalHold ? "ACTIVE" : "None"}</strong></span>
-                        <span>Memberships: <strong>{deleteCheck.membershipCount}</strong></span>
+                        <span>Enrolments: <strong>{deleteCheck.membershipCount}</strong></span>
                         <span>Invoices: <strong>{deleteCheck.invoiceCount}</strong></span>
                         <span>Payments/Refunds: <strong>{deleteCheck.paymentCount + deleteCheck.refundCount}</strong></span>
                         <span>Attendance logs: <strong>{deleteCheck.attendanceCount}</strong></span>
@@ -899,7 +899,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                         </div>
                       ) : (
                         <p className="font-medium text-[var(--color-success-text)]">
-                          Pre-checks passed: member has no financial, membership, attendance, or legal-hold blockers and may be permanently deleted.
+                          Pre-checks passed: student has no financial, enrolment, attendance, or legal-hold blockers and may be permanently deleted.
                         </p>
                       )}
                     </div>
@@ -934,7 +934,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                           });
                           setPrivacyActionMode("closed");
                           router.push("/members");
-                          return `Member ${profile.memberCode} permanently deleted after Owner verification.`;
+                          return `Student ${profile.memberCode} permanently deleted after Super admin verification.`;
                         }
                         await apiFetch(`/api/v1/members/${profile.id}/anonymize`, {
                           method: "POST",
@@ -945,14 +945,14 @@ function ServerMemberDetailView({ id }: { id: string }) {
                           },
                         });
                         setPrivacyActionMode("closed");
-                        return "Member PII anonymized while preserving financial/attendance ledger links.";
+                        return "Student PII anonymized while preserving financial/attendance ledger links.";
                       });
                     }}
                     className="space-y-2.5"
                   >
                     <p className="text-[var(--color-danger-text)]">
                       {privacyActionMode === "delete"
-                        ? "Irreversible hard delete: permanently removes this unbilled member profile, portal access, and biometric links, while writing an immutable tombstone."
+                        ? "Irreversible hard delete: permanently removes this unbilled student profile, portal access, and biometric links, while writing an immutable tombstone."
                         : "Irreversible anonymization: scrubs personal details and blocks future check-ins while preserving audited ledger history."}
                     </p>
                     <input
@@ -975,16 +975,16 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     <div className="grid gap-2 sm:grid-cols-2">
                       <input
                         type="password"
-                        aria-label="Owner current password"
+                        aria-label="Super admin current password"
                         required
                         autoComplete="current-password"
-                        placeholder="Owner current password (required)"
+                        placeholder="Super admin current password (required)"
                         value={ownerPassword}
                         onChange={(e) => setOwnerPassword(e.target.value)}
                         className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)]"
                       />
                       <input
-                        aria-label="Owner MFA TOTP code"
+                        aria-label="Super admin MFA TOTP code"
                         inputMode="numeric"
                         maxLength={12}
                         required={Boolean(deleteCheck?.ownerMfaEnabled)}
@@ -1043,19 +1043,19 @@ function ServerMemberDetailView({ id }: { id: string }) {
           ) : null}
 
           <Card>
-            <CardTitle>Trainer assignment</CardTitle>
+            <CardTitle>Instructor assignment</CardTitle>
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
             {isDesk ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <select
-                  aria-label="Assign trainer"
+                  aria-label="Assign instructor"
                   value={selectedTrainerId}
                   onChange={(e) => setSelectedTrainerId(e.target.value)}
                   className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
                 >
-                  <option value="">Select trainer...</option>
+                  <option value="">Select instructor...</option>
                   {trainers
                     .filter((t) => t.status === "active")
                     .map((t) => (
@@ -1075,7 +1075,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                         method: "POST",
                         body: { trainerId: selectedTrainerId },
                       });
-                      return "Trainer assigned.";
+                      return "Instructor assigned.";
                     });
                   }}
                 >
@@ -1198,7 +1198,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
             <div>
               <CardTitle>Biometric Access Terminals (TimeWatch iDMS)</CardTitle>
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                Manage hardware access sync for {profile.memberCode}. Validity windows follow active membership dates.
+                Manage hardware access sync for {profile.memberCode}. Validity windows follow active enrolment dates.
               </p>
             </div>
             <Link href="/settings/integrations" className="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
@@ -1268,7 +1268,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
             <div className="flex flex-wrap items-end gap-2 pt-1">
               <div className="min-w-52 flex-1">
                 <label htmlFor="mem-bio-serial" className="mb-1 block text-xs font-medium">
-                  Enroll on terminal
+                  Enrol on terminal
                 </label>
                 <select
                   id="mem-bio-serial"
@@ -1296,7 +1296,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   })
                 }
               >
-                Enroll / Sync
+                Enrol / Sync
               </Button>
             </div>
           ) : null}
@@ -1307,10 +1307,10 @@ function ServerMemberDetailView({ id }: { id: string }) {
         <ConfirmDialog
           open={cancelConfirmOpen}
           onOpenChange={setCancelConfirmOpen}
-          title="Cancel membership"
-          description={`Cancel ${profile.firstName} ${profile.lastName}'s membership immediately?`}
+          title="Cancel enrolment"
+          description={`Cancel ${profile.firstName} ${profile.lastName}'s enrolment immediately?`}
           consequence="Status becomes cancelled immediately. No automatic refund is issued."
-          confirmLabel="Cancel membership"
+          confirmLabel="Cancel enrolment"
           onConfirm={async () => {
             await runAction(async () => {
               await apiFetch(`/api/v1/memberships/${currentMs.id}/cancel`, {
@@ -1318,7 +1318,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 body: { effectiveDate: null, reason: "Staff cancelled immediately" },
               });
               setCancelConfirmOpen(false);
-              return "Membership cancelled (no automatic refund).";
+              return "Enrolment cancelled (no automatic refund).";
             });
           }}
         />
@@ -1365,9 +1365,9 @@ function DemoMemberDetailView({ id }: { id: string }) {
   if (!member) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member not found" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student not found" backHref="/members" backLabel="Students" />
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No member record exists for ID {id}.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No student record exists for ID {id}.</p>
         </Card>
       </div>
     );
@@ -1391,7 +1391,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
       plannedResumeDate: freezeResume,
       reason: freezeReason,
     });
-    setFeedback(res.ok ? "Membership frozen." : res.error ?? "Freeze rejected.");
+    setFeedback(res.ok ? "Enrolment frozen." : res.error ?? "Freeze rejected.");
     if (res.ok) setFreezeOpen(false);
   };
 
@@ -1401,7 +1401,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
         title={`${member.firstName} ${member.lastName}`}
         subtitle={`${member.memberCode} · ${member.phone ?? "No phone"} · ${member.email ?? "No email"}`}
         backHref="/members"
-        backLabel="Members"
+        backLabel="Students"
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MemberStatusBadge status={derivedStatus} />
@@ -1427,7 +1427,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
-                {enrolledParam ? "Enrollment Confirmed · Payment Pending" : "Outstanding Balance Due"}
+                {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
                 Amount payable:{" "}
@@ -1570,7 +1570,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <CardTitle>Membership</CardTitle>
+            <CardTitle>Enrolment</CardTitle>
             {currentMs ? (
               <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">
                 {currentMs.startDate} to {currentMs.endDate} ({currentMs.status})
@@ -1582,7 +1582,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
             <div className="flex flex-wrap gap-2">
               {currentMs.status === "active" ? (
                 <Button type="button" variant="secondary" onClick={() => setFreezeOpen((v) => !v)}>
-                  Freeze membership
+                  Freeze enrolment
                 </Button>
               ) : null}
               {currentMs.status === "frozen" ? (
@@ -1590,7 +1590,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   type="button"
                   onClick={() => {
                     const res = resumeMembership(currentMs.id);
-                    setFeedback(res.ok ? "Membership resumed." : res.error ?? "Resume failed.");
+                    setFeedback(res.ok ? "Enrolment resumed." : res.error ?? "Resume failed.");
                   }}
                 >
                   Resume now
@@ -1598,15 +1598,15 @@ function DemoMemberDetailView({ id }: { id: string }) {
               ) : null}
               {(state.activeRole === "owner" || state.activeRole === "manager") && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
                 <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                  Cancel membership
+                  Cancel enrolment
                 </Button>
               ) : null}
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-sm text-[var(--color-text-secondary)]">No membership on record.</p>
+              <p className="text-sm text-[var(--color-text-secondary)]">No enrolment on record.</p>
               <Button asChild>
-                <Link href={`/enroll?memberId=${member.id}`}>Enroll in plan</Link>
+                <Link href={`/enroll?memberId=${member.id}`}>Enrol in plan</Link>
               </Button>
             </div>
           )}
@@ -1702,7 +1702,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     );
                   }}
                 >
-                  Renew membership
+                  Renew enrolment
                 </Button>
               </div>
             </div>
@@ -1730,18 +1730,18 @@ function DemoMemberDetailView({ id }: { id: string }) {
           </Card>
 
           <Card>
-            <CardTitle>Trainer assignment</CardTitle>
+            <CardTitle>Instructor assignment</CardTitle>
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <select
-                aria-label="Assign trainer"
+                aria-label="Assign instructor"
                 value={selectedTrainerId}
                 onChange={(e) => setSelectedTrainerId(e.target.value)}
                 className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
               >
-                <option value="">Select trainer...</option>
+                <option value="">Select instructor...</option>
                 {state.trainers
                   .filter((t) => t.status === "active")
                   .map((t) => (
@@ -1757,7 +1757,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 onClick={() => {
                   if (!selectedTrainerId) return;
                   const res = assignTrainer(member.id, selectedTrainerId);
-                  setFeedback(res.ok ? "Trainer assigned." : res.error ?? "Assignment failed.");
+                  setFeedback(res.ok ? "Instructor assigned." : res.error ?? "Assignment failed.");
                 }}
               >
                 Assign
@@ -1822,14 +1822,14 @@ function DemoMemberDetailView({ id }: { id: string }) {
         <ConfirmDialog
           open={cancelConfirmOpen}
           onOpenChange={setCancelConfirmOpen}
-          title="Cancel membership"
-          description={`Cancel ${member.firstName} ${member.lastName}'s membership immediately?`}
+          title="Cancel enrolment"
+          description={`Cancel ${member.firstName} ${member.lastName}'s enrolment immediately?`}
           consequence="Status becomes cancelled immediately. No automatic refund is issued."
-          confirmLabel="Cancel membership"
+          confirmLabel="Cancel enrolment"
           onConfirm={() => {
             cancelMembership(currentMs.id);
             setCancelConfirmOpen(false);
-            setFeedback("Membership cancelled (no automatic refund).");
+            setFeedback("Enrolment cancelled (no automatic refund).");
           }}
         />
       ) : null}
@@ -1840,7 +1840,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
 export default function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>}>
+    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading student profile...</p>}>
       {isDemoMode() ? <DemoMemberDetailView id={id} /> : <ServerMemberDetailView id={id} />}
     </Suspense>
   );

@@ -166,22 +166,22 @@ function ServerRenewalsView() {
     <div className="space-y-6">
       <PageHeader
         title="Renewals"
-        subtitle="A daily follow-up queue for expired and expiring memberships."
+        subtitle="A daily follow-up queue for expired and expiring enrolments."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
-              aria-label="Search renewals by member"
+              aria-label="Search renewals by student"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search member name or code…"
+              placeholder="Search student name or code…"
               className="min-h-11 w-52 rounded-lg border border-[var(--color-border)] px-3 text-sm"
             />
             <ViewCustomizer
               sectionKey="renewals"
               title="Renewals"
               columns={[
-                { id: "memberCode", label: "Member code" },
+                { id: "memberCode", label: "Student code" },
                 { id: "expiry", label: "Expiry date" },
               ]}
             />
@@ -222,7 +222,7 @@ function ServerRenewalsView() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Member</th>
+                  <th className="px-5 py-3 font-medium">Student</th>
                   {!renView.hiddenColumns.includes("expiry") ? (
                     <th className="px-4 py-3 font-medium">Expiry</th>
                   ) : null}
@@ -407,14 +407,14 @@ function DemoRenewalsView() {
     <div className="space-y-6">
       <PageHeader
         title="Renewals"
-        subtitle={`A daily follow-up queue for expired and expiring memberships (+/- ${windowDays}-day window).`}
+        subtitle={`A daily follow-up queue for expired and expiring enrolments (+/- ${windowDays}-day window).`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ViewCustomizer
               sectionKey="renewals"
               title="Renewals"
               columns={[
-                { id: "memberCode", label: "Member code" },
+                { id: "memberCode", label: "Student code" },
                 { id: "expiry", label: "Expiry date" },
               ]}
               filterOptions={[
@@ -456,8 +456,8 @@ function DemoRenewalsView() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Member</th>
-                  <th className="px-4 py-3 font-medium">Membership</th>
+                  <th className="px-5 py-3 font-medium">Student</th>
+                  <th className="px-4 py-3 font-medium">Enrolment</th>
                   {!renView.hiddenColumns.includes("expiry") ? (
                     <th className="px-4 py-3 font-medium">Expiry</th>
                   ) : null}

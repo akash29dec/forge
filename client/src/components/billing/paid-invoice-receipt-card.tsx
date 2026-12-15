@@ -210,7 +210,7 @@ export function PaidInvoiceReceiptCard({
           <div className="flex flex-wrap gap-2">
             {doc.memberId ? (
               <Button asChild size="sm" variant="secondary">
-                <Link href={`/members/${doc.memberId}`}>View member profile →</Link>
+                <Link href={`/members/${doc.memberId}`}>View student profile →</Link>
               </Button>
             ) : null}
             {primaryActionLabel && onPrimaryAction ? (

@@ -387,14 +387,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       if (overlap) {
         return {
           ok: false,
-          error: `Overlaps existing membership (${overlap.startDate} to ${overlap.endDate}).`,
+          error: `Overlaps existing enrolment (${overlap.startDate} to ${overlap.endDate}).`,
         };
       }
 
       let resolvedMember = state.members.find((m) => m.id === input.memberId);
       if (!resolvedMember) {
         if (!input.newMember?.firstName.trim() || !input.newMember?.lastName.trim()) {
-          return { ok: false, error: "Member first and last name are required." };
+          return { ok: false, error: "Student first and last name are required." };
         }
         const nextMemNum = state.memberSeq + 1;
         resolvedMember = {
@@ -498,7 +498,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }): DemoActionResult<void> => {
       const ms = state.memberships.find((m) => m.id === input.membershipId);
       if (!ms || ms.status !== "active") {
-        return { ok: false, error: "Only active memberships can be frozen." };
+        return { ok: false, error: "Only active enrolments can be frozen." };
       }
       if (!input.reason.trim()) {
         return { ok: false, error: "Freeze reason is required." };
@@ -567,7 +567,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const ms = state.memberships.find((m) => m.id === membershipId);
       const frz = state.freezes.find((f) => f.membershipId === membershipId && f.status === "active");
       if (!ms || ms.status !== "frozen" || !frz) {
-        return { ok: false, error: "No active freeze found for this membership." };
+        return { ok: false, error: "No active freeze found for this enrolment." };
       }
       const r = state.todayGymDay;
       const newEndDate = addDaysIso(r, frz.remainingDays - 1);
@@ -615,7 +615,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           membershipId,
           type: "cancelled",
           occurredOn: prev.todayGymDay,
-          detail: "Membership cancelled (no automatic refund)",
+          detail: "Enrolment cancelled (no automatic refund)",
           createdAt: new Date().toISOString(),
         },
         ...prev.membershipEvents,
@@ -631,7 +631,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }): DemoActionResult<{ membership: DemoMembership; invoice: DemoInvoice }> => {
       const target = state.memberships.find((m) => m.id === input.membershipId);
       if (!target || target.status === "frozen" || target.status === "scheduled" || target.status === "cancelled") {
-        return { ok: false, error: "Frozen, scheduled, or cancelled memberships cannot be renewed." };
+        return { ok: false, error: "Frozen, scheduled, or cancelled enrolments cannot be renewed." };
       }
       const plan = state.plans.find((p) => p.versions.some((v) => v.id === input.planVersionId));
       const pv = plan?.versions.find((v) => v.id === input.planVersionId);
@@ -704,7 +704,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     (memberId: string, trainerId: string): DemoActionResult<void> => {
       const trainer = state.trainers.find((t) => t.id === trainerId && t.status === "active");
       if (!trainer) {
-        return { ok: false, error: "Selected trainer is inactive or unavailable." };
+        return { ok: false, error: "Selected instructor is inactive or unavailable." };
       }
       setState((prev) => ({
         ...prev,
@@ -730,7 +730,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     (memberId: string, overrideReason?: string): DemoActionResult<void> => {
       const status = getDerivedMemberStatus(memberId);
       if (status === "anonymized") {
-        return { ok: false, error: "Anonymized member cannot check in." };
+        return { ok: false, error: "Anonymized student cannot check in." };
       }
       const recent = state.attendance.find(
         (a) =>
@@ -742,7 +742,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: `Duplicate check-in blocked (prior check-in at ${recent.checkedInAt}).` };
       }
       if (status !== "active" && !overrideReason?.trim()) {
-        return { ok: false, error: "No active membership covering today. Provide an override reason." };
+        return { ok: false, error: "No active enrolment covering today. Provide an override reason." };
       }
 
       setState((prev) => ({
@@ -1087,7 +1087,7 @@ function normalizeDemoClassDelivery(
             c.endsAt > input.startsAt,
         );
         if (overlap) {
-          return { ok: false, error: `Trainer already assigned to '${overlap.name}' in this slot.` };
+          return { ok: false, error: `Instructor already assigned to '${overlap.name}' in this slot.` };
         }
       }
       const created: DemoClass = {
@@ -1154,7 +1154,7 @@ function normalizeDemoClassDelivery(
           m.endDate >= classDate,
       );
       if (!hasCoverage) {
-        return { ok: false, error: "Member lacks an active/scheduled membership covering class date." };
+        return { ok: false, error: "Student lacks an active/scheduled enrolment covering class date." };
       }
 
       const bookedCount = state.bookings.filter((b) => b.classId === classId && b.status === "booked").length;
@@ -1232,7 +1232,7 @@ function normalizeDemoClassDelivery(
               return { ...b, status: "booked", waitlistSeq: null };
             }
             if (skippedIds.has(b.id)) {
-              return { ...b, status: "skipped", skipReason: "No active covering membership" };
+              return { ...b, status: "skipped", skipReason: "No active covering enrolment" };
             }
             return b;
           }),
