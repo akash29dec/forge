@@ -70,15 +70,15 @@ interface NavGroupItem {
 const TAB_TITLES: Record<MembersTabId, { title: string; subtitle: string }> = {
   directory: {
     title: "Students",
-    subtitle: "Operational directory for intake, billing receipts, attendance, renewals, and member issues",
+    subtitle: "Operational directory for intake, billing receipts, attendance, renewals, and student issues",
   },
   add: {
     title: "Students · Add & Duplicate Check",
     subtitle: "Register new students with real-time duplicate name and phone screening at bottom",
   },
   enroll: {
-    title: "Students · Enroll & Fee Receipts",
-    subtitle: "Assign membership plans, collect payments, and issue printable fee receipts",
+    title: "Students · Enrol & Fee Receipts",
+    subtitle: "Assign fee plans, collect payments, and issue printable fee receipts",
   },
   attendance: {
     title: "Students · Attendance Desk",
@@ -86,15 +86,15 @@ const TAB_TITLES: Record<MembersTabId, { title: string; subtitle: string }> = {
   },
   renewals: {
     title: "Students · Monitor Renewals",
-    subtitle: "Track expiring memberships, log follow-ups, and trigger 1-click renewals",
+    subtitle: "Track expiring enrolments, log follow-ups, and trigger 1-click renewals",
   },
   account: {
-    title: "Members · Member Account 360°",
-    subtitle: "Inspect balances, active memberships, invoices, payment receipts, and activity",
+    title: "Students · Student Account 360°",
+    subtitle: "Inspect balances, active enrolments, invoices, payment receipts, and activity",
   },
   issues: {
-    title: "Members · Handle Member Issues",
-    subtitle: "Triage unpaid dues, failed biometric door syncs, and member deletion requests",
+    title: "Students · Handle Student Issues",
+    subtitle: "Triage unpaid dues, failed biometric door syncs, and student deletion requests",
   },
 };
 
@@ -164,15 +164,15 @@ function MembersHubFrame({
           {
             id: "directory",
             label: "Directory",
-            description: "Search, filter, and quick-view all members",
+            description: "Search, filter, and quick-view all students",
             icon: Users,
           },
           ...(isDesk
             ? [
                 {
                   id: "add" as const,
-                  label: "Add member & check",
-                  description: "Register member with live bottom duplicate screen",
+                  label: "Add student & check",
+                  description: "Register student with live bottom duplicate screen",
                   icon: UserPlus,
                 },
               ]
@@ -186,7 +186,7 @@ function MembersHubFrame({
               items: [
                 {
                   id: "enroll" as const,
-                  label: "Enroll & fee receipts",
+                  label: "Enrol & fee receipts",
                   description: "Assign plans, collect fees, and print receipts",
                   icon: CreditCard,
                 },
@@ -216,7 +216,7 @@ function MembersHubFrame({
                 },
                 {
                   id: "issues" as const,
-                  label: "Member issues",
+                  label: "Student issues",
                   description: "Overdue dues, door sync alerts, and requests",
                   icon: ShieldAlert,
                   ...(issuesBadge ? { badge: issuesBadge } : {}),
@@ -254,7 +254,7 @@ function MembersHubFrame({
         title={headerMeta.title}
         subtitle={headerMeta.subtitle}
         backHref={activeTab !== "directory" ? pathname : undefined}
-        backLabel="All Members"
+        backLabel="All Students"
         onBack={activeTab !== "directory" ? navigateBack : undefined}
         actions={
           activeTab === "directory" || (!demo && isManagement) ? (
@@ -280,7 +280,7 @@ function MembersHubFrame({
             "no-print w-full min-w-0 shrink-0 transition-[width] duration-200 lg:sticky lg:top-20",
             railCollapsed ? "lg:w-[68px]" : "lg:w-64",
           )}
-          aria-label="Members workspace sections"
+          aria-label="Students workspace sections"
         >
           <div className="glass-panel space-y-3 rounded-2xl border border-[var(--color-border)] p-3">
             <div className={cn("flex items-center gap-2", railCollapsed ? "justify-center" : "justify-between")}>
@@ -292,19 +292,19 @@ function MembersHubFrame({
                   />
                   <input
                     type="search"
-                    aria-label="Filter member tools"
+                    aria-label="Filter student tools"
                     value={railQuery}
                     onChange={(e) => setRailQuery(e.target.value)}
-                    placeholder="Filter member tools..."
+                    placeholder="Filter student tools..."
                     className="min-h-9 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] py-1.5 pr-2.5 pl-8 text-xs text-[var(--color-text-primary)]"
                   />
                 </div>
               ) : null}
               <button
                 type="button"
-                aria-label={railCollapsed ? "Expand members menu" : "Collapse members menu"}
+                aria-label={railCollapsed ? "Expand students menu" : "Collapse students menu"}
                 aria-expanded={!railCollapsed}
-                title={railCollapsed ? "Expand members menu" : "Collapse members menu"}
+                title={railCollapsed ? "Expand students menu" : "Collapse students menu"}
                 onClick={() => setRailCollapsed((prev) => !prev)}
                 className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] lg:inline-flex"
               >
@@ -585,7 +585,7 @@ function ServerMembersContent() {
       })
       .catch((err) => {
         if (active) {
-          setError(err instanceof ApiProblemError ? err.message : "Failed to load members.");
+          setError(err instanceof ApiProblemError ? err.message : "Failed to load students.");
           setLoadingList(false);
         }
       });
@@ -609,7 +609,7 @@ function ServerMembersContent() {
       .catch((err) => {
         if (active) {
           setPreviewMember(null);
-          setPreviewError(err instanceof ApiProblemError ? err.message : "Unable to load member preview.");
+          setPreviewError(err instanceof ApiProblemError ? err.message : "Unable to load student preview.");
         }
       });
     return () => {
@@ -664,10 +664,10 @@ function ServerMembersContent() {
   const directoryActions = (
     <ViewCustomizer
       sectionKey="members"
-      title="Members"
+      title="Students"
       columns={[
         { id: "phone", label: "Phone" },
-        { id: "code", label: "Member code" },
+        { id: "code", label: "Student code" },
         { id: "status", label: "Access status" },
       ]}
       filterOptions={[
@@ -699,7 +699,7 @@ function ServerMembersContent() {
             />
             <input
               type="search"
-              aria-label="Search members"
+              aria-label="Search students"
               placeholder="Search name, phone, email, or code (e.g. M-000001)..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -729,12 +729,12 @@ function ServerMembersContent() {
           </select>
 
           <select
-            aria-label="Filter by trainer"
+            aria-label="Filter by instructor"
             value={urlTrainer}
             onChange={(e) => updateFilter("trainerId", e.target.value)}
             className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
           >
-            <option value="all">All trainers</option>
+            <option value="all">All instructors</option>
             {trainers.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -768,19 +768,19 @@ function ServerMembersContent() {
 
       {loadingList && items.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading members...</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">Loading students...</p>
         </Card>
       ) : items.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No members matched the active filters.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No students matched the active filters.</p>
         </Card>
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
+          <div tabIndex={0} role="region" aria-label="Students table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
-                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Member</th>
+                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("code") ? (
                     <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Code</th>
                   ) : null}
@@ -886,11 +886,11 @@ function ServerMembersContent() {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--color-scrim)]/40" />
           <Dialog.Content
-            aria-label="Member quick view"
+            aria-label="Student quick view"
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] glass-popover p-5 text-[var(--color-text-primary)] shadow-xl"
           >
             <Dialog.Description className="sr-only">
-              Member quick view showing profile status, membership details, and balance summary.
+              Student quick view showing profile status, enrolment details, and balance summary.
             </Dialog.Description>
             {previewMember && previewMember.id === previewId ? (
               <>
@@ -936,7 +936,7 @@ function ServerMembersContent() {
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-4">
                   <Button asChild variant="secondary" className="flex-1">
                     <Link href={`${pathname}?tab=enroll&memberId=${encodeURIComponent(previewMember.id)}`}>
-                      Collect / Enroll
+                      Collect / Enrol
                     </Link>
                   </Button>
                   <Button asChild className="flex-1">
@@ -947,7 +947,7 @@ function ServerMembersContent() {
             ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
-                  <Dialog.Title className="text-base font-bold">Member preview</Dialog.Title>
+                  <Dialog.Title className="text-base font-bold">Student preview</Dialog.Title>
                   <Dialog.Close asChild>
                     <button
                       type="button"
@@ -959,7 +959,7 @@ function ServerMembersContent() {
                   </Dialog.Close>
                 </div>
                 <p className={previewError ? "text-sm text-[var(--color-danger-text)]" : "text-sm text-[var(--color-text-secondary)]"}>
-                  {previewError ?? "Loading member preview..."}
+                  {previewError ?? "Loading student preview..."}
                 </p>
               </div>
             )}
@@ -1107,12 +1107,12 @@ function DemoMembersContent() {
   const directoryActions = (
     <ViewCustomizer
       sectionKey="members"
-      title="Members"
+      title="Students"
       columns={[
         { id: "phone", label: "Phone & code" },
         { id: "status", label: "Access status" },
-        { id: "membershipEnd", label: "Membership end" },
-        { id: "trainer", label: "Trainer" },
+        { id: "membershipEnd", label: "Enrolment end" },
+        { id: "trainer", label: "Instructor" },
         { id: "outstanding", label: "Outstanding" },
       ]}
       filterOptions={[
@@ -1138,7 +1138,7 @@ function DemoMembersContent() {
             />
             <input
               type="search"
-              aria-label="Search members"
+              aria-label="Search students"
               placeholder="Search name, phone, email, or code (e.g. M-000001)..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
@@ -1168,12 +1168,12 @@ function DemoMembersContent() {
           </select>
 
           <select
-            aria-label="Filter by trainer"
+            aria-label="Filter by instructor"
             value={urlTrainer}
             onChange={(e) => updateFilter("trainerId", e.target.value)}
             className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
           >
-            <option value="all">All trainers</option>
+            <option value="all">All instructors</option>
             {state.trainers.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name}
@@ -1207,23 +1207,23 @@ function DemoMembersContent() {
 
       {filtered.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No members matched the active filters.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No students matched the active filters.</p>
         </Card>
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Members table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
+          <div tabIndex={0} role="region" aria-label="Students table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
                 <tr>
-                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Member</th>
+                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("status") ? (
                     <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Status</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("membershipEnd") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Membership end</th>
+                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Enrolment end</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("trainer") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Trainer</th>
+                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Instructor</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("outstanding") ? (
                     <th className={cn("px-4 text-right font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Outstanding</th>
@@ -1329,7 +1329,7 @@ function DemoMembersContent() {
           </div>
           {filtered.length > memView.pageSize ? (
             <p className="text-center text-xs text-[var(--color-text-secondary)]">
-              Showing {memView.pageSize} of {filtered.length} matching members (adjust limit in Customize).
+              Showing {memView.pageSize} of {filtered.length} matching students (adjust limit in Customize).
             </p>
           ) : null}
         </>
@@ -1339,11 +1339,11 @@ function DemoMembersContent() {
         <Dialog.Portal>
           <Dialog.Overlay className="fixed inset-0 z-40 bg-[var(--color-scrim)]/40" />
           <Dialog.Content
-            aria-label="Member quick view"
+            aria-label="Student quick view"
             className="fixed inset-y-0 right-0 z-50 flex w-full max-w-md flex-col border-l border-[var(--color-border)] glass-popover p-5 text-[var(--color-text-primary)] shadow-xl"
           >
             <Dialog.Description className="sr-only">
-              Member quick view showing profile status, membership details, and balance summary.
+              Student quick view showing profile status, enrolment details, and balance summary.
             </Dialog.Description>
             {previewMember ? (
               <>
@@ -1389,7 +1389,7 @@ function DemoMembersContent() {
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-4">
                   <Button asChild variant="secondary" className="flex-1">
                     <Link href={`${pathname}?tab=enroll&memberId=${encodeURIComponent(previewMember.id)}`}>
-                      Collect / Enroll
+                      Collect / Enrol
                     </Link>
                   </Button>
                   <Button asChild className="flex-1">
@@ -1400,7 +1400,7 @@ function DemoMembersContent() {
             ) : (
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
-                  <Dialog.Title className="text-base font-bold">Member not found</Dialog.Title>
+                  <Dialog.Title className="text-base font-bold">Student not found</Dialog.Title>
                   <Dialog.Close asChild>
                     <button
                       type="button"
@@ -1412,7 +1412,7 @@ function DemoMembersContent() {
                   </Dialog.Close>
                 </div>
                 <p className="text-sm text-[var(--color-text-secondary)]">
-                  The requested member preview could not be found in this demo workspace.
+                  The requested student preview could not be found in this demo workspace.
                 </p>
               </div>
             )}
@@ -1436,7 +1436,7 @@ function DemoMembersContent() {
 export default function MembersPage() {
   const demo = isDemoMode();
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading members...</p>}>
+    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading students...</p>}>
       {demo ? <DemoMembersContent /> : <ServerMembersContent />}
     </Suspense>
   );

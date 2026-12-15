@@ -18,7 +18,7 @@ async function trainer(context: Context, lock = false): Promise<Trainer> {
     `SELECT id,name,specialty,phone,email,status,version FROM forge.trainers WHERE id=$1 AND branch_id=$2${lock ? " FOR UPDATE" : ""}`,
     [context.params.id, identify(context).branchId],
   );
-  if (!result) missing("Trainer not found.");
+  if (!result) missing("Instructor not found.");
   return result;
 }
 

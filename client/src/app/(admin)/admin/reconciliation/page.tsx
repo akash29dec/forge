@@ -37,7 +37,7 @@ export default function ReconciliationAdminPage() {
       setItems(data.items);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Reconciliation admin requires Owner role.");
+      setError(err instanceof ApiProblemError ? err.message : "Reconciliation admin requires Super admin role.");
     }
   }, [apiFetch, authenticated, demo]);
 
@@ -49,7 +49,7 @@ export default function ReconciliationAdminPage() {
         if (active) setItems(data.items);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Reconciliation admin requires Owner role.");
+        if (active) setError(err instanceof ApiProblemError ? err.message : "Reconciliation admin requires Super admin role.");
       });
     return () => {
       active = false;

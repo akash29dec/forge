@@ -169,7 +169,7 @@ async function getMemberConsent(context: Context) {
 async function updateMemberConsent(context: Context) {
   const actor = identify(context);
   const m = await member(context, context.params.id, { lock: true });
-  if (m.status === "anonymized") conflict("Anonymized members cannot opt in to messaging.");
+  if (m.status === "anonymized") conflict("Anonymized students cannot opt in to messaging.");
   const input = await json(context);
   const smsOptIn = input.smsOptIn === true;
   const whatsappOptIn = input.whatsappOptIn === true;
@@ -235,7 +235,7 @@ async function enqueueReminder(context: Context) {
   const payloadObj = input.payload == null ? {} : object(input.payload);
 
   const m = await member(context, memberId);
-  if (m.status === "anonymized") conflict("Cannot send reminders to an anonymized member.");
+  if (m.status === "anonymized") conflict("Cannot send reminders to an anonymized student.");
 
   const consent = await context.db.one<{
     sms_opt_in: boolean;
@@ -255,7 +255,7 @@ async function enqueueReminder(context: Context) {
 
   const recipient = channel === "email" ? (m.email ?? "") : (m.phone ?? "");
   if (!recipient) {
-    invalid(`Member does not have a ${channel === "email" ? "valid email address" : "phone number"} on file.`);
+    invalid(`Student does not have a ${channel === "email" ? "valid email address" : "phone number"} on file.`);
   }
 
   const jobId = id("rem");
@@ -276,7 +276,7 @@ async function enqueueReminder(context: Context) {
       recipient,
       JSON.stringify(payloadObj),
       initialStatus,
-      optedIn ? null : `Member has not opted in to ${channel} notifications.`,
+      optedIn ? null : `Student has not opted in to ${channel} notifications.`,
       idempotencyKey,
       actor.userId,
     ],

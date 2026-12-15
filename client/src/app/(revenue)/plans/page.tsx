@@ -130,8 +130,8 @@ function ServerPlansView() {
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
             {user?.role === "owner"
-              ? "No membership plans created yet. Use the form below to create your first plan."
-              : "No membership plans created yet. Ask an Owner account to configure branch plans."}
+              ? "No fee plans created yet. Use the form below to create your first plan."
+              : "No fee plans created yet. Ask a Super admin account to configure branch plans."}
           </p>
         </Card>
       ) : (
@@ -345,7 +345,7 @@ function DemoPlansView() {
 
       {state.plans.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No membership plans created yet.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No fee plans created yet.</p>
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-3">

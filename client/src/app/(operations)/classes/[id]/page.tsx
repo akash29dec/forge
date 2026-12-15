@@ -439,14 +439,14 @@ function ServerClassDetailView({ id }: { id: string }) {
 
       {isDesk && cls.status === "scheduled" ? (
         <Card>
-          <CardTitle>Book member (staff only)</CardTitle>
+          <CardTitle>Book student (staff only)</CardTitle>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <MemberCombobox
               id="cls-book-member"
-              label="Member to book"
+              label="Student to book"
               value={selectedMemberId}
               onChange={(nextId) => setSelectedMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
               className="min-w-0 flex-1"
             />
             <Button type="button" onClick={() => void handleBook()}>
@@ -542,7 +542,7 @@ function DemoClassDetailView({ id }: { id: string }) {
     <div className="space-y-6">
       <PageHeader
         title={cls.name}
-        subtitle={`Trainer: ${trainer?.name ?? "Unassigned"} · ${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
+        subtitle={`Instructor: ${trainer?.name ?? "Unassigned"} · ${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
         backHref="/classes"
         backLabel="Classes"
         actions={
@@ -586,15 +586,15 @@ function DemoClassDetailView({ id }: { id: string }) {
 
       {isDesk && cls.status === "scheduled" ? (
         <Card>
-          <CardTitle>Book member (staff only)</CardTitle>
+          <CardTitle>Book student (staff only)</CardTitle>
           <div className="mt-3 flex flex-wrap gap-2">
             <select
-              aria-label="Member to book"
+              aria-label="Student to book"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
               className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
             >
-              <option value="">Select member...</option>
+              <option value="">Select student...</option>
               {state.members.filter((m) => m.status !== "anonymized").map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.firstName} {m.lastName} ({m.memberCode})

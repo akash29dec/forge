@@ -12,7 +12,7 @@ export const ACCESS_SECTIONS = [
   { key: "attendance", label: "Attendance", description: "Check-ins and attendance history", api: ["check-ins", "attendance"], hrefs: ["/attendance"] },
   { key: "classes", label: "Classes & batches", description: "Batches, dance styles, levels, sessions, bookings", api: ["classes", "bookings", "batches", "dance-styles", "dance-levels"], hrefs: ["/classes", "/batches"] },
   { key: "billing", label: "Payments & invoices", description: "Invoices, payments, refunds", api: ["invoices", "payments"], hrefs: ["/billing"] },
-  { key: "plans", label: "Fee plans & renewals", description: "Fee plans, memberships, renewals", api: ["plans", "memberships", "renewals"], hrefs: ["/plans", "/renewals"] },
+  { key: "plans", label: "Fee plans & renewals", description: "Fee plans, enrolments, renewals", api: ["plans", "memberships", "renewals"], hrefs: ["/plans", "/renewals"] },
   { key: "expenses", label: "Expenses", description: "Expense ledger", api: ["expenses"], hrefs: ["/expenses"] },
   { key: "leads", label: "Enquiries", description: "Enquiries and trial-class leads", api: ["leads"], hrefs: ["/leads"] },
   { key: "instructors", label: "Instructors", description: "Instructor roster and practice plans", api: ["trainers", "workout-plans"], hrefs: ["/trainers", "/workouts"] },

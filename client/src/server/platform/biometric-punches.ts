@@ -78,7 +78,7 @@ export function classifyBiometricPunch(input: PunchClassificationInput): PunchCl
       punchAt: parsed,
       punchGymDay,
       clockSkewInvalid: false,
-      reason: "Device UserID is not mapped to a Forge member.",
+      reason: "Device UserID is not mapped to a Forge student.",
     };
   }
 
@@ -89,7 +89,7 @@ export function classifyBiometricPunch(input: PunchClassificationInput): PunchCl
       punchAt: parsed,
       punchGymDay,
       clockSkewInvalid: false,
-      reason: `Member access status is '${input.mapping.accessStatus}' (${input.mapping.memberStatus}).`,
+      reason: `Student access status is '${input.mapping.accessStatus}' (${input.mapping.memberStatus}).`,
     };
   }
 

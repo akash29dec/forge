@@ -38,7 +38,7 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
     await expect(page.getByText("Confirmed trial preference")).toBeVisible();
 
     await page.getByRole("button", { name: "Convert lead" }).click();
-    await page.getByRole("link", { name: "Open member profile" }).click();
+    await page.getByRole("link", { name: "Open student profile" }).click();
     await expect(page).toHaveURL(/\/members\/mem_/);
 
     // 2. Expenses + append-only void reversal
@@ -116,7 +116,7 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
 
     for (const healthRoute of ["/workouts", "/assessments"]) {
       await page.goto(healthRoute);
-      await expect(page.getByText(/non-medical.*do not constitute professional medical advice/i)).toBeVisible();
+      await expect(page.getByText(/not medical or nutrition advice/i)).toBeVisible();
     }
   });
 
@@ -190,7 +190,7 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
 
     await page.goto("/my-account");
     await expect(page.getByRole("heading", { name: "My Account" })).toBeVisible();
-    await expect(page.getByText("Owner Two-Factor Authentication (TOTP)")).toBeVisible();
+    await expect(page.getByText("Super Admin Two-Factor Authentication (TOTP)")).toBeVisible();
     await page.getByRole("button", { name: "Set up TOTP MFA" }).click();
     await expect(page.getByText("Manual secret (Base32):")).toBeVisible();
     await expect(page.getByText(/otpauth:\/\/totp\/Forge:/)).toBeVisible();

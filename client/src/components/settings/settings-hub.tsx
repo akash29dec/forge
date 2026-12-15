@@ -87,7 +87,7 @@ const SECTION_META: Record<
   },
   locations: {
     title: "Locations Settings",
-    subtitle: "Switch active branch or provision additional gym locations",
+    subtitle: "Switch active branch or provision additional academy locations",
     href: "/settings/locations",
   },
   desk: {
@@ -128,7 +128,7 @@ const DEFAULT_POLICIES: BranchPolicyFields = {
 const NAV_CUSTOMIZE_ITEMS: { label: string; href: string; roles?: string[] }[] = [
   { label: "Studio Desk", href: "/overview", roles: ["owner", "manager", "reception"] },
   { label: "Portal", href: "/portal", roles: ["trainer", "member"] },
-  { label: "Members", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Students", href: "/members", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Attendance", href: "/attendance", roles: ["owner", "manager", "reception"] },
   { label: "Classes", href: "/classes" },
   { label: "Payments & Invoices", href: "/billing", roles: ["owner", "manager", "reception"] },
@@ -138,9 +138,9 @@ const NAV_CUSTOMIZE_ITEMS: { label: string; href: string; roles?: string[] }[] =
   { label: "Analytics", href: "/insights", roles: ["owner", "manager"] },
   { label: "Reports", href: "/reports", roles: ["owner", "manager"] },
   { label: "Leads", href: "/leads", roles: ["owner", "manager", "reception"] },
-  { label: "Trainers", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
-  { label: "Workouts", href: "/workouts", roles: ["trainer", "member"] },
-  { label: "Assessments", href: "/assessments", roles: ["trainer", "member"] },
+  { label: "Instructors", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Practice plans", href: "/workouts", roles: ["trainer", "member"] },
+  { label: "Skill reviews", href: "/assessments", roles: ["trainer", "member"] },
   { label: "Inventory", href: "/inventory", roles: ["owner", "manager", "reception"] },
   { label: "Maintenance", href: "/assets", roles: ["owner", "manager", "trainer"] },
   { label: "Announcements", href: "/announcements" },
@@ -361,10 +361,10 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
 
   const sectionSearchIndex: Record<LeafSectionId, string> = {
     branch: "branch identity name timezone currency country financial year policy rules freeze grace duplicate check-in renewal booking horizon json",
-    locations: "locations branches switch create add gym multi-branch currency",
-    desk: "gym desk layout dashboard sections order kpi overview active members attendance revenue outstanding quick actions shortcuts",
+    locations: "locations branches switch create add academy gym multi-branch currency",
+    desk: "academy desk layout dashboard sections order kpi overview active students members attendance revenue outstanding quick actions shortcuts",
     appearance:
-      "appearance branding brand name academy logo upload logo colours colors theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add member role presets sidebar modules pins navigation menu reset branch default",
+      "appearance branding brand name academy logo upload logo colours colors theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add student role presets sidebar modules pins navigation menu reset branch default",
     integrations: "integrations payments sms whatsapp email biometric access control accounting xero quickbooks not connected",
     team: "team compliance staff accounts roles csv import audit log retention privacy gdpr reconciliation",
     account: "account security password passphrase totp mfa two-factor recovery codes sign out session",
@@ -406,13 +406,13 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
               {
                 id: "branch" as const,
                 label: "Branch & Policies",
-                description: data ? `${data.branch.name} · ${data.branch.currency}` : "Timezone, currency & gym rules",
+                description: data ? `${data.branch.name} · ${data.branch.currency}` : "Timezone, currency & academy rules",
                 icon: Building2,
               },
               {
                 id: "locations" as const,
                 label: "Locations",
-                description: !demo && branches.length > 1 ? `${branches.length} accessible locations` : "Switch or add gym locations",
+                description: !demo && branches.length > 1 ? `${branches.length} accessible locations` : "Switch or add academy locations",
                 badge: !demo && branches.length > 1 ? String(branches.length) : undefined,
                 icon: MapPin,
               },
@@ -817,11 +817,11 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   </div>
 
                   <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 p-3.5">
-                    <p className="text-xs font-semibold text-[var(--color-text-primary)]">Gym Policy Rules</p>
+                    <p className="text-xs font-semibold text-[var(--color-text-primary)]">Academy Policy Rules</p>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label htmlFor="pol-grace" className="mb-1 block text-xs text-[var(--color-text-secondary)]">
-                          Membership grace days
+                          Enrolment grace days
                         </label>
                         <input
                           id="pol-grace"
@@ -933,7 +933,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   {user?.role === "owner" ? (
                     <Button type="submit" loading={savingSettings}>Save branch settings &amp; policies</Button>
                   ) : (
-                    <p className="text-xs text-[var(--color-text-secondary)]">Only Owners can modify branch settings.</p>
+                    <p className="text-xs text-[var(--color-text-secondary)]">Only Super admins can modify branch settings.</p>
                   )}
                 </form>
               )}
@@ -945,9 +945,9 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Gym Locations &amp; Branches</CardTitle>
+                  <CardTitle>Academy Locations &amp; Branches</CardTitle>
                   <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                    Switch active locations or provision a new gym branch. Assign staff access under{" "}
+                    Switch active locations or provision a new academy branch. Assign staff access under{" "}
                     <Link href="/accounts" className="font-semibold text-[var(--color-accent-text)] hover:underline">
                       Staff Accounts
                     </Link>
@@ -986,7 +986,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                             {b.isCurrent ? <StatusBadge tone="active" label="Current" /> : null}
                           </div>
                           <p className="mt-0.5 text-xs text-[var(--color-text-secondary)] tabular-nums">
-                            {b.activeMembers} active members · {b.staffCount} staff · {b.currency}
+                            {b.activeMembers} active students · {b.staffCount} staff · {b.currency}
                           </p>
                         </div>
                         {!b.isCurrent ? (
@@ -1181,7 +1181,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                 {isStaff ? (
                   <div>
                     <label htmlFor="pref-add-route" className="mb-1 block text-xs font-medium">
-                      Top bar &ldquo;+ Add Member&rdquo; target
+                      Top bar &ldquo;+ Add Student&rdquo; target
                     </label>
                     <select
                       id="pref-add-route"
@@ -1194,7 +1194,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                       }
                       className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
                     >
-                      <option value="/enroll">Full Enrollment (/enroll)</option>
+                      <option value="/enroll">Full Enrolment (/enroll)</option>
                       <option value="/members/new">Profile Only (/members/new)</option>
                     </select>
                   </div>
@@ -1426,9 +1426,9 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   href="/members/import"
                   className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3.5 transition-colors hover:border-[var(--color-accent)]"
                 >
-                  <p className="text-sm font-semibold text-[var(--color-text-primary)]">Bulk CSV Member Import</p>
+                  <p className="text-sm font-semibold text-[var(--color-text-primary)]">Bulk CSV Student Import</p>
                   <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                    Two-step validated preview and import for migrating existing member rosters.
+                    Two-step validated preview and import for migrating existing student rosters.
                   </p>
                 </Link>
                 {user?.role === "owner" ? (
@@ -1439,7 +1439,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                     >
                       <p className="text-sm font-semibold text-[var(--color-text-primary)]">Audit Log</p>
                       <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                        Append-only ledger of security, preference, billing, and membership events.
+                        Append-only ledger of security, preference, billing, and enrolment events.
                       </p>
                     </Link>
                     <Link
@@ -1448,7 +1448,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                     >
                       <p className="text-sm font-semibold text-[var(--color-text-primary)]">Health Retention &amp; Privacy</p>
                       <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                        Manage member consent, assessment privacy, and GDPR anonymization requests.
+                        Manage student consent, skill review privacy, and GDPR anonymization requests.
                       </p>
                     </Link>
                     <Link

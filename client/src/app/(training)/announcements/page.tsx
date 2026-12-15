@@ -128,8 +128,8 @@ export default function AnnouncementsPage() {
             filterOptions={[
               { value: "all", label: "All audiences" },
               { value: "all_staff", label: "All staff" },
-              { value: "trainers", label: "Trainers only" },
-              { value: "members", label: "Members" },
+              { value: "trainers", label: "Instructors only" },
+              { value: "members", label: "Students" },
             ]}
             onApplyFilter={setAudienceFilterOverride}
           />
@@ -174,8 +174,8 @@ export default function AnnouncementsPage() {
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
               >
                 <option value="all_staff">All staff</option>
-                <option value="trainers">Trainers only</option>
-                <option value="members">Members</option>
+                <option value="trainers">Instructors only</option>
+                <option value="members">Students</option>
               </select>
             </div>
             <div className="sm:col-span-2">

@@ -182,7 +182,7 @@ function ServerAttendanceView() {
       const { data } = await apiFetch<ServerMemberBalance>(`/api/v1/members/${memberId}`);
       setSelected(data);
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Failed to inspect member.");
+      setFeedback(err instanceof ApiProblemError ? err.message : "Failed to inspect student.");
     }
   };
 
@@ -221,14 +221,14 @@ function ServerAttendanceView() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        subtitle={gymDay ? `Check members in and monitor the front desk in real time · Gym day ${gymDay}` : "Check members in and monitor the front desk in real time."}
+        subtitle={gymDay ? `Check students in and monitor the front desk in real time · Academy day ${gymDay}` : "Check students in and monitor the front desk in real time."}
         actions={
           <ViewCustomizer
             sectionKey="attendance"
             title="Attendance"
             columns={[
               { id: "source", label: "Check-in source / override" },
-              { id: "gymDay", label: "Gym day date" },
+              { id: "gymDay", label: "Academy day date" },
             ]}
             filterOptions={[
               { value: "all", label: "All activity" },
@@ -248,8 +248,8 @@ function ServerAttendanceView() {
                 <Fingerprint className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <CardTitle>Member check-in</CardTitle>
-                <p className="text-xs text-[var(--color-text-secondary)]">Find a member to verify access.</p>
+                <CardTitle>Student check-in</CardTitle>
+                <p className="text-xs text-[var(--color-text-secondary)]">Find a student to verify access.</p>
               </div>
             </div>
 
@@ -260,8 +260,8 @@ function ServerAttendanceView() {
               />
               <input
                 type="search"
-                aria-label="Lookup member for check-in"
-                placeholder="Name, member code, or phone..."
+                aria-label="Lookup student for check-in"
+                placeholder="Name, student code, or phone..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-3 pl-9 text-sm"
@@ -270,7 +270,7 @@ function ServerAttendanceView() {
 
             {query.trim().length > 0 && candidates.length === 0 ? (
               <p className="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-                No members matched &ldquo;{query.trim()}&rdquo;.
+                No students matched &ldquo;{query.trim()}&rdquo;.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -319,7 +319,7 @@ function ServerAttendanceView() {
                 ) : user?.role === "owner" || user?.role === "manager" ? (
                   <div className="space-y-2">
                     <p className="text-xs text-[var(--color-danger-text)]">
-                      No active membership covering today. Owner/Manager may override with reason:
+                      No active enrolment covering today. A super admin or branch admin may override with reason:
                     </p>
                     <input
                       aria-label="Override reason"
@@ -334,7 +334,7 @@ function ServerAttendanceView() {
                   </div>
                 ) : (
                   <p className="text-xs font-medium text-[var(--color-danger-text)]">
-                    Check-in blocked: Reception cannot override check-in without an active membership.
+                    Check-in blocked: Front desk cannot override check-in without an active enrolment.
                   </p>
                 )}
               </div>
@@ -343,8 +343,8 @@ function ServerAttendanceView() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-bg-subtle)] text-[var(--color-accent-text)]">
                   <Fingerprint className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <p className="mt-3 text-sm font-medium text-[var(--color-text-primary)]">Ready for the next member</p>
-                <p className="text-xs text-[var(--color-text-secondary)]">Search or pick a member above to verify access.</p>
+                <p className="mt-3 text-sm font-medium text-[var(--color-text-primary)]">Ready for the next student</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">Search or pick a student above to verify access.</p>
               </div>
             )}
 
@@ -389,7 +389,7 @@ function ServerAttendanceView() {
                   aria-label="Search attendance log"
                   value={logSearch}
                   onChange={(e) => setLogSearch(e.target.value)}
-                  placeholder="Filter member or code"
+                  placeholder="Filter student or code"
                   className="min-h-11 w-44 rounded-lg border border-[var(--color-border)] py-1.5 pr-2.5 pl-8 text-xs"
                 />
               </div>
@@ -503,14 +503,14 @@ function DemoAttendanceView() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        subtitle={`Check members in and monitor the front desk in real time · Gym day ${state.todayGymDay}`}
+        subtitle={`Check students in and monitor the front desk in real time · Academy day ${state.todayGymDay}`}
         actions={
           <ViewCustomizer
             sectionKey="attendance"
             title="Attendance"
             columns={[
               { id: "source", label: "Check-in source / override" },
-              { id: "gymDay", label: "Gym day date" },
+              { id: "gymDay", label: "Academy day date" },
             ]}
             filterOptions={[
               { value: "all", label: "All activity" },
@@ -530,8 +530,8 @@ function DemoAttendanceView() {
                 <Fingerprint className="h-5 w-5" aria-hidden="true" />
               </span>
               <div>
-                <CardTitle>Member check-in</CardTitle>
-                <p className="text-xs text-[var(--color-text-secondary)]">Find a member to verify access.</p>
+                <CardTitle>Student check-in</CardTitle>
+                <p className="text-xs text-[var(--color-text-secondary)]">Find a student to verify access.</p>
               </div>
             </div>
 
@@ -542,8 +542,8 @@ function DemoAttendanceView() {
               />
               <input
                 type="search"
-                aria-label="Lookup member for check-in"
-                placeholder="Name, member code, or phone..."
+                aria-label="Lookup student for check-in"
+                placeholder="Name, student code, or phone..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-3 pl-9 text-sm"
@@ -552,7 +552,7 @@ function DemoAttendanceView() {
 
             {query.trim().length > 0 && candidates.length === 0 ? (
               <p className="rounded-lg border border-dashed border-[var(--color-border)] px-3 py-2 text-xs text-[var(--color-text-secondary)]">
-                No members matched &ldquo;{query.trim()}&rdquo;.
+                No students matched &ldquo;{query.trim()}&rdquo;.
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -616,7 +616,7 @@ function DemoAttendanceView() {
                 ) : state.activeRole === "owner" || state.activeRole === "manager" ? (
                   <div className="space-y-2">
                     <p className="text-xs text-[var(--color-danger-text)]">
-                      No active membership covering today. Owner/Manager may override with reason:
+                      No active enrolment covering today. A super admin or branch admin may override with reason:
                     </p>
                     <input
                       aria-label="Override reason"
@@ -640,7 +640,7 @@ function DemoAttendanceView() {
                   </div>
                 ) : (
                   <p className="text-xs font-medium text-[var(--color-danger-text)]">
-                    Check-in blocked: Reception cannot override check-in without an active membership.
+                    Check-in blocked: Front desk cannot override check-in without an active enrolment.
                   </p>
                 )}
               </div>
@@ -649,7 +649,7 @@ function DemoAttendanceView() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-bg-subtle)] text-[var(--color-accent-text)]">
                   <Fingerprint className="h-6 w-6" aria-hidden="true" />
                 </div>
-                <p className="mt-3 text-sm font-medium text-[var(--color-text-primary)]">Ready for the next member</p>
+                <p className="mt-3 text-sm font-medium text-[var(--color-text-primary)]">Ready for the next student</p>
                 <p className="text-xs text-[var(--color-text-secondary)]">Search above to get started.</p>
               </div>
             )}

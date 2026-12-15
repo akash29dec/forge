@@ -260,7 +260,7 @@ function ServerOverviewView() {
         })
         .catch((err) => {
           if (!active) return;
-          setQuickQueryError(err instanceof ApiProblemError ? err.message : "Unable to search members right now.");
+          setQuickQueryError(err instanceof ApiProblemError ? err.message : "Unable to search students right now.");
         });
     }, 180);
     return () => {
@@ -341,8 +341,8 @@ function ServerOverviewView() {
           {
             id: "att-renewals",
             severity: "warning" as const,
-            title: `${renewalsTotal} membership${renewalsTotal === 1 ? "" : "s"} expiring`,
-            detail: renewals.length > 0 ? renewals.map((r) => r.displayName).slice(0, 2).join(", ") : "Follow up with due members",
+            title: `${renewalsTotal} enrolment${renewalsTotal === 1 ? "" : "s"} expiring`,
+            detail: renewals.length > 0 ? renewals.map((r) => r.displayName).slice(0, 2).join(", ") : "Follow up with due students",
             actionLabel: "Renew",
             href: "/renewals",
           },
@@ -353,7 +353,7 @@ function ServerOverviewView() {
           {
             id: "att-trainer",
             severity: "info" as const,
-            title: `Trainer missing for ${unassignedClasses[0]!.name}`,
+            title: `Instructor missing for ${unassignedClasses[0]!.name}`,
             detail: `${unassignedClasses.length} class${unassignedClasses.length === 1 ? "" : "es"} need assignment`,
             actionLabel: "Assign",
             href: `/classes/${unassignedClasses[0]!.id}`,
@@ -422,7 +422,7 @@ function ServerOverviewView() {
 
   return (
     <CommandCenterView
-      ownerName={user?.displayName ?? "Owner"}
+      ownerName={user?.displayName ?? "Super admin"}
       branchName={overview?.branchName ?? "Forge Flagship"}
       totalBranches={overview?.totalBranches ?? branches.length}
       dateLabel={overview?.gymDay ?? "Today"}
@@ -430,11 +430,11 @@ function ServerOverviewView() {
       activeMembers={activeMembers}
       activeMembersTrendLabel={activeMembers > 0 ? "Active" : "0%"}
       activeMembersTrendPositive={activeMembers > 0 ? true : null}
-      activeMembersContext="Active & grace memberships"
+      activeMembersContext="Active & grace enrolments"
       checkInsToday={checkInsToday}
       attendanceTrendLabel={checkInsToday > 0 ? "Live" : "0"}
       attendanceTrendPositive={checkInsToday > 0 ? true : null}
-      attendanceContext={overview ? `Gym day ${overview.gymDay}` : "Today's check-ins"}
+      attendanceContext={overview ? `Academy day ${overview.gymDay}` : "Today's check-ins"}
       monthlyRevenueMinor={monthlyRevenueMinor}
       revenueTrendLabel="30d"
       revenueTrendPositive={monthlyRevenueMinor > 0 ? true : null}
@@ -442,7 +442,7 @@ function ServerOverviewView() {
       outstandingMinor={outstandingMinor}
       outstandingTrendLabel={`${openInvoicesTotal} open`}
       outstandingTrendPositive={outstandingMinor === 0 ? true : false}
-      outstandingContext="Pending member invoices"
+      outstandingContext="Pending student invoices"
       renewalsDueCount={renewalsTotal}
       paymentIssuesCount={openInvoicesTotal}
       revenueSeries={revenueSeries}
@@ -569,7 +569,7 @@ function DemoOverviewView() {
     {
       id: "demo-ren",
       severity: renewalsDue.length > 0 ? "warning" : "success",
-      title: `${renewalsDue.length} membership${renewalsDue.length === 1 ? "" : "s"} expiring`,
+      title: `${renewalsDue.length} enrolment${renewalsDue.length === 1 ? "" : "s"} expiring`,
       detail: "Next 14 days",
       actionLabel: "Renew",
       href: "/renewals",
@@ -588,12 +588,12 @@ function DemoOverviewView() {
   const activityFeed: ActivityFeedItem[] = [
     ...state.attendance.slice(0, 3).map((a) => {
       const m = state.members.find((mem) => mem.id === a.memberId);
-      const memberName = m ? `${m.firstName} ${m.lastName}`.trim() : "Member";
+      const memberName = m ? `${m.firstName} ${m.lastName}`.trim() : "Student";
       return {
         id: a.id,
         timeAgo: formatRelativeMinutes(a.checkedInAt, nowMs),
         title: `${memberName} checked in`,
-        detail: `Gym day ${a.gymDay}`,
+        detail: `Academy day ${a.gymDay}`,
         href: m ? `/members/${m.id}` : "/attendance",
       };
     }),
@@ -625,7 +625,7 @@ function DemoOverviewView() {
 
   return (
     <CommandCenterView
-      ownerName="Owner"
+      ownerName="Super admin"
       branchName={state.branch.name}
       totalBranches={1}
       dateLabel={today}
@@ -633,11 +633,11 @@ function DemoOverviewView() {
       activeMembers={activeMembers}
       activeMembersTrendLabel="Active"
       activeMembersTrendPositive={true}
-      activeMembersContext={`${state.members.length} total members in directory`}
+      activeMembersContext={`${state.members.length} total students in directory`}
       checkInsToday={checkInsToday}
       attendanceTrendLabel="Today"
       attendanceTrendPositive={checkInsToday > 0 ? true : null}
-      attendanceContext={`Gym day ${today}`}
+      attendanceContext={`Academy day ${today}`}
       monthlyRevenueMinor={monthlyRevenueMinor}
       revenueTrendLabel="Collected"
       revenueTrendPositive={true}
@@ -645,7 +645,7 @@ function DemoOverviewView() {
       outstandingMinor={totalOutstandingMinor}
       outstandingTrendLabel={`${openInvoices.length} open`}
       outstandingTrendPositive={openInvoices.length === 0 ? true : false}
-      outstandingContext="Pending member invoices"
+      outstandingContext="Pending student invoices"
       renewalsDueCount={renewalsDue.length}
       paymentIssuesCount={openInvoices.length}
       revenueSeries={revenueSeries}
@@ -661,7 +661,7 @@ function DemoOverviewView() {
       insightsObservations={[
         {
           title: `${upcomingClasses[0]?.name ?? "Morning classes"} leading today's bookings`,
-          detail: "Track live fill rates and trainer coverage from Today's Schedule.",
+          detail: "Track live fill rates and instructor coverage from Today's Schedule.",
           tone: "positive",
         },
         {

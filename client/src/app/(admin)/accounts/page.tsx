@@ -460,7 +460,7 @@ export default function AccountsPage() {
                 {displayedUsers.length === 0 ? (
                   <tr>
                     <td colSpan={colSpanCount} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
-                      No staff or member accounts found.
+                      No staff or student accounts found.
                     </td>
                   </tr>
                 ) : (
@@ -751,7 +751,7 @@ export default function AccountsPage() {
           pendingAction?.kind === "reset_password"
             ? `Account: ${pendingAction.user.email} · Existing active sessions will be revoked.`
             : pendingAction?.kind === "toggle_status"
-              ? `Account: ${pendingAction.user.email} (${pendingAction.user.role})`
+              ? `Account: ${pendingAction.user.email} (${roleLabel(pendingAction.user.role)})`
               : `Session prefix: ${pendingAction?.kind === "revoke_session" ? pendingAction.sessionId.slice(0, 8) : ""}`
         }
         confirmLabel={

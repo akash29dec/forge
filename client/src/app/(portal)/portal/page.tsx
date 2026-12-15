@@ -119,7 +119,7 @@ export default function PortalPage() {
         body: { reason: delReason.trim() },
       });
       setDelReason("");
-      setFeedback("Deletion request submitted to branch Owner.");
+      setFeedback("Deletion request submitted to branch Super admin.");
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to submit deletion request.");
     } finally {
@@ -133,7 +133,7 @@ export default function PortalPage() {
         <PageHeader title="Self-Service Portal" subtitle="Student and instructor portals" />
         <Card>
           <CardTitle>Self-Service Portal (Demo)</CardTitle>
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Member and Trainer read-only portals run in server mode.</p>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Student and Instructor read-only portals run in server mode.</p>
         </Card>
       </div>
     );
@@ -143,7 +143,7 @@ export default function PortalPage() {
     <div className="space-y-6">
       <PageHeader
         title="Self-Service Portal"
-        subtitle={user?.role === "trainer" ? "Your assigned members, classes, and tasks" : "Your membership, bookings, and data rights"}
+        subtitle={user?.role === "trainer" ? "Your assigned students, classes, and tasks" : "Your enrolment, bookings, and data rights"}
       />
 
       {error ? (
@@ -160,7 +160,7 @@ export default function PortalPage() {
       {user?.role !== "member" && user?.role !== "trainer" ? (
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Portal views are scoped to signed-in Member and Trainer accounts. Use the staff Overview for front-desk workflows.
+            Portal views are scoped to signed-in Student and Instructor accounts. Use the staff Overview for front-desk workflows.
           </p>
         </Card>
       ) : null}
@@ -194,9 +194,9 @@ export default function PortalPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardTitle className="mb-2">Memberships</CardTitle>
+              <CardTitle className="mb-2">Enrolments</CardTitle>
               {memberData.memberships.length === 0 ? (
-                <p className="text-sm text-[var(--color-text-secondary)]">No active or historical memberships found.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No active or historical enrolments found.</p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {memberData.memberships.map((ms) => (
@@ -272,10 +272,10 @@ export default function PortalPage() {
               <CardTitle className="mb-2">Quick Links</CardTitle>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="secondary">
-                  <Link href="/workouts">My workouts</Link>
+                  <Link href="/workouts">My practice plans</Link>
                 </Button>
                 <Button asChild variant="secondary">
-                  <Link href="/assessments">My assessments & consent</Link>
+                  <Link href="/assessments">My skill reviews & consent</Link>
                 </Button>
                 <Button asChild variant="secondary">
                   <Link href="/classes">Class schedule</Link>
@@ -340,9 +340,9 @@ export default function PortalPage() {
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardTitle className="mb-2">Assigned Members</CardTitle>
+              <CardTitle className="mb-2">Assigned Students</CardTitle>
               {trainerData.assignedMembers.length === 0 ? (
-                <p className="text-sm text-[var(--color-text-secondary)]">No members currently assigned.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No students currently assigned.</p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {trainerData.assignedMembers.map((m) => (
@@ -355,13 +355,13 @@ export default function PortalPage() {
                           href={`/workouts?memberId=${encodeURIComponent(m.id)}`}
                           className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
                         >
-                          Workouts
+                          Practice plans
                         </Link>
                         <Link
                           href={`/assessments?memberId=${encodeURIComponent(m.id)}`}
                           className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
                         >
-                          Assessments
+                          Skill reviews
                         </Link>
                       </div>
                     </li>

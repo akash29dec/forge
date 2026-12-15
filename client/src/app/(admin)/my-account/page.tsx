@@ -14,7 +14,7 @@ export default function MyAccountPage() {
     <div className="space-y-5">
       <PageHeader
         title="My Account"
-        subtitle="Manage your session, password, and Owner TOTP MFA"
+        subtitle="Manage your session, password, and Super admin TOTP MFA"
         actions={
           !mustChangePassword ? (
             <Button asChild variant="secondary">

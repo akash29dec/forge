@@ -45,7 +45,7 @@ async function writeFollowUp(context: Context) {
   const target = context.params.id;
   const status = ["contacted", "will_renew"].includes(outcome) ? "open" : "closed";
   return context.db.transaction(async () => {
-    if (!await context.db.one("SELECT id FROM forge.memberships WHERE id=$1 AND branch_id=$2 FOR UPDATE", [target, a.branchId])) missing("Membership not found.");
+    if (!await context.db.one("SELECT id FROM forge.memberships WHERE id=$1 AND branch_id=$2 FOR UPDATE", [target, a.branchId])) missing("Enrolment not found.");
     if (input.closePreviousOpen !== false) await context.db.rows(`
       UPDATE forge.renewal_follow_ups SET status='closed',closed_at=now() WHERE branch_id=$1 AND membership_id=$2 AND status='open'
     `, [a.branchId, target]);
@@ -145,14 +145,14 @@ async function convert(context: Context) {
       SELECT id,member_code FROM forge.members WHERE branch_id=$1 AND phone=$2 AND status<>'anonymized' ORDER BY id
     `, [a.branchId, item.phone]);
     const selected = matches.find(match => match.id === confirmed);
-    if (matches.length && !selected) conflict(`Phone matches existing member ${matches[0]?.member_code}. Confirm the member before linking.`, "existing-member-phone-match");
-    if (confirmed && !selected) invalid("The confirmed member does not match this lead.");
+    if (matches.length && !selected) conflict(`Phone matches existing student ${matches[0]?.member_code}. Confirm the student before linking.`, "existing-member-phone-match");
+    if (confirmed && !selected) invalid("The confirmed student does not match this lead.");
     const linked = selected ? await member(context, selected.id, { lock: true, active: true }) : await createMemberRecord(context, {
       firstName: item.firstName, lastName: item.lastName, phone: item.phone, email: item.email,
     });
-    if (linked.phone !== item.phone) conflict("The linked member phone has changed.", "existing-member-phone-match");
+    if (linked.phone !== item.phone) conflict("The linked student phone has changed.", "existing-member-phone-match");
     await context.db.rows("UPDATE forge.leads SET converted_member_id=$2,stage='won',version=version+1 WHERE id=$1", [item.id, linked.id]);
-    await activity(context, item.id, "converted", selected ? `Linked to existing member ${linked.id}` : `Created new member ${linked.id}`);
+    await activity(context, item.id, "converted", selected ? `Linked to existing student ${linked.id}` : `Created new student ${linked.id}`);
     await audit(context, "lead.converted", "lead", item.id, { memberId: linked.id, linkedExisting: !!selected });
     return { status: 200, body: { leadId: item.id, memberId: linked.id, linkedExisting: !!selected } };
   });

@@ -17,7 +17,7 @@ export default function OfflinePage() {
           <StatusBadge tone="warning" label="Offline" />
         </div>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          You are offline. This action needs a connection. No member, booking, or financial records are cached on this
+          You are offline. This action needs a connection. No student, booking, or financial records are cached on this
           device.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">

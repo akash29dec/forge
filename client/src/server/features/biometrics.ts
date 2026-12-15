@@ -375,7 +375,7 @@ async function fetchMappingById(context: Context, branchId: string, mappingId: s
      WHERE mp.branch_id = $1 AND mp.id = $2`,
     [branchId, mappingId, today],
   );
-  if (!row) missing("Biometric member mapping not found.");
+  if (!row) missing("Biometric student mapping not found.");
   return row;
 }
 
@@ -636,9 +636,9 @@ async function enrollMemberMapping(context: Context) {
     `SELECT status AS "memberStatus", member_code AS "memberCode" FROM forge.members WHERE branch_id=$1 AND id=$2`,
     [b.id, memberId],
   );
-  if (!state) missing("Member not found.");
+  if (!state) missing("Student not found.");
   if (state.memberStatus === "anonymized") {
-    conflict("Anonymized members cannot be enrolled onto biometric hardware.");
+    conflict("Anonymized students cannot be enrolled onto biometric hardware.");
   }
   const externalUserId = requestedUserId ?? state.memberCode;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(externalUserId)) {
@@ -653,7 +653,7 @@ async function enrollMemberMapping(context: Context) {
       [b.id, serial, externalUserId, memberId],
     );
     if (conflictingUser) {
-      conflict(`Device user ID "${externalUserId}" is already assigned to another member on ${serial}.`);
+      conflict(`Device user ID "${externalUserId}" is already assigned to another student on ${serial}.`);
     }
 
     const row = await context.db.one<{ id: string }>(
@@ -1040,30 +1040,30 @@ async function resolvePunch(context: Context) {
 
     const resolvedMemberId = targetMemberId ?? punch.member_id;
     if (!resolvedMemberId) {
-      invalid("Select a Forge member to admit this punch.");
+      invalid("Select a Forge student to admit this punch.");
     }
     const m = await member(context, resolvedMemberId, { lock: true });
-    if (m.status === "anonymized") conflict("Anonymized members cannot check in.");
+    if (m.status === "anonymized") conflict("Anonymized students cannot check in.");
 
     const today = gymDay(b.timeZone, punch.punch_at);
     await reconcileMember(context, b, m.id, today);
     const active = (await memberAccess(context, m.id, today)) === "active";
 
     if (action === "assign_and_admit" && !active) {
-      conflict("Member has no active membership covering this punch date. Use Management Override with a reason.");
+      conflict("Student has no active enrolment covering this punch date. Use Management Override with a reason.");
     }
     if (action === "admit_override") {
       if (!overrideReason || overrideReason.length < 3) {
         invalid("A documented reason is required for override admission.");
       }
       if (!active && actor.role !== "owner" && actor.role !== "manager") {
-        forbidden("Only Owners or Managers may admit inactive/frozen biometric punches via override.");
+        forbidden("Only Super admins or Branch admins may admit inactive/frozen biometric punches via override.");
       }
     }
 
     if (targetMemberId) {
       if (actor.role !== "owner" && actor.role !== "manager") {
-        forbidden("Only Owners or Managers may create or overwrite biometric member mappings.");
+        forbidden("Only Super admins or Branch admins may create or overwrite biometric student mappings.");
       }
       await context.db.rows(
         `INSERT INTO forge.biometric_member_mappings
@@ -1108,7 +1108,7 @@ async function revokeDevice(context: Context) {
   const b = await branch(context);
   const serial = string(context.params.serial, "serial", 128);
   const input = await json(context).catch(() => ({} as Record<string, unknown>));
-  const reason = optional(input.reason, "reason", 300) ?? "Owner revoked device credentials.";
+  const reason = optional(input.reason, "reason", 300) ?? "Super admin revoked device credentials.";
 
   const updated = await context.db.transaction(async () => {
     const dev = await context.db.one<{ id: string; revoked_at: Date | null }>(

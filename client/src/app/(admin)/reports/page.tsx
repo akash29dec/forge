@@ -21,7 +21,7 @@ function humanizeReportKey(key: string): string {
 const REPORT_OPTIONS = [
   { id: "cash_summary", label: "Payments & Refunds (Cash Summary)" },
   { id: "outstanding_balances", label: "Invoices & Outstanding Balances" },
-  { id: "membership_status", label: "Membership Status" },
+  { id: "membership_status", label: "Enrolment Status" },
   { id: "renewals", label: "Renewals Due" },
   { id: "attendance", label: "Attendance" },
   { id: "class_bookings", label: "Class Bookings" },

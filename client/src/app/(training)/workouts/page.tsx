@@ -69,7 +69,7 @@ function WorkoutsContent() {
   const [selectedMemberId, setSelectedMemberId] = useState("");
   const [plans, setPlans] = useState<WorkoutPlanItem[]>([]);
   const [disclaimer, setDisclaimer] = useState(
-    "Workouts and body measurements are non-medical, non-nutrition fitness tracking notes and do not constitute professional medical advice.",
+    "Practice plans and skill reviews are dance training notes only. They are not medical or nutrition advice.",
   );
   const [newTitle, setNewTitle] = useState("");
   const [newContent, setNewContent] = useState('{"day1":"Squat 5x5"}');
@@ -118,7 +118,7 @@ function WorkoutsContent() {
       setError(null);
     } catch (err) {
       setPlans([]);
-      setError(err instanceof ApiProblemError ? err.message : "Failed to load workout plans.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to load practice plans.");
     }
   }, [apiFetch, authenticated, demo, selectedMemberId]);
 
@@ -135,7 +135,7 @@ function WorkoutsContent() {
       .catch((err) => {
         if (!active) return;
         setPlans([]);
-        setError(err instanceof ApiProblemError ? err.message : "Workout plans unavailable.");
+        setError(err instanceof ApiProblemError ? err.message : "Practice plans unavailable.");
       });
     return () => {
       active = false;
@@ -154,10 +154,10 @@ function WorkoutsContent() {
         body: { title: newTitle.trim(), contentJson: newContent.trim() },
       });
       setNewTitle("");
-      setFeedback("Draft workout plan created.");
+      setFeedback("Draft practice plan created.");
       await loadPlans();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create workout plan.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to create practice plan.");
     } finally {
       setSubmitting(false);
     }
@@ -192,7 +192,7 @@ function WorkoutsContent() {
     setSubmitting(true);
     try {
       await apiFetch(`/api/v1/workout-plans/${planId}/versions/${versionId}/publish`, { method: "POST", body: {} });
-      setFeedback("Workout plan version published (immutable).");
+      setFeedback("Practice plan version published (immutable).");
       await loadPlans();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to publish version.");
@@ -215,8 +215,8 @@ function WorkoutsContent() {
       <div className="space-y-6">
         <PageHeader title="Practice Plans" subtitle="Versioned practice plans and choreography notes with published snapshots" />
         <Card>
-          <CardTitle>Workout Plans (Demo)</CardTitle>
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Versioned workout plans run in server mode for assigned Trainers and Members.</p>
+          <CardTitle>Practice Plans (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Versioned practice plans run in server mode for assigned Instructors and Students.</p>
         </Card>
       </div>
     );
@@ -259,7 +259,7 @@ function WorkoutsContent() {
       {user?.role !== "trainer" && user?.role !== "member" ? (
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Workout plans are restricted to the assigned Trainer and the Member.
+            Practice plans are restricted to the assigned Instructor and the Student.
           </p>
         </Card>
       ) : (
@@ -268,11 +268,11 @@ function WorkoutsContent() {
             <Card>
               <MemberCombobox
                 id="wrk-member"
-                label="Assigned member"
+                label="Assigned student"
                 value={selectedMemberId}
                 onChange={(nextId) => setSelectedMemberId(nextId)}
                 localOptions={members}
-                placeholder={members.length === 0 ? "No assigned members" : "Search assigned member by name or code…"}
+                placeholder={members.length === 0 ? "No assigned students" : "Search assigned student by name or code…"}
                 disabled={members.length === 0}
                 className="max-w-md"
               />
@@ -281,7 +281,7 @@ function WorkoutsContent() {
 
           {user.role === "trainer" && selectedMemberId ? (
             <Card>
-              <CardTitle className="mb-3">Create workout plan (v1 draft)</CardTitle>
+              <CardTitle className="mb-3">Create practice plan (v1 draft)</CardTitle>
               <form onSubmit={handleCreatePlan} className="space-y-3">
                 <div>
                   <label htmlFor="wrk-title" className="mb-1 block text-xs font-medium">
@@ -315,7 +315,7 @@ function WorkoutsContent() {
           <div className={wrkView.density === "compact" ? "space-y-2.5" : "space-y-4"}>
             {filteredPlans.length === 0 ? (
               <Card>
-                <p className="text-sm text-[var(--color-text-secondary)]">No workout plans match the selected view.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No practice plans match the selected view.</p>
               </Card>
             ) : null}
             {filteredPlans.map((p) => (

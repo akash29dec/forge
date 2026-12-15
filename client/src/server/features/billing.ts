@@ -66,7 +66,7 @@ async function createInvoice(context: Context) {
   });
   const saveInvoice = async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Cannot invoice an anonymized member.");
+    if (m.status === "anonymized") conflict("Cannot invoice an anonymized student.");
     const planIds = [...new Set(lines.flatMap(line => line.planVersionId ? [line.planVersionId] : []))];
     if (planIds.length && (await context.db.rows(`
       SELECT v.id FROM forge.plan_versions v JOIN forge.plans p ON p.id=v.plan_id WHERE p.branch_id=$1 AND v.id=ANY($2::text[])
@@ -154,7 +154,7 @@ function checkAllocation(invoices: Invoice[], requests: Allocation[], memberId: 
   for (const request of requests) {
     const invoice = byId.get(request.invoiceId);
     if (!invoice || invoice.memberId !== memberId || invoice.currency !== currency || invoice.status === "void") {
-      invalid("Allocation invoice must belong to the same member and currency and be payable.");
+      invalid("Allocation invoice must belong to the same student and currency and be payable.");
     }
     const amount = BigInt(request.amountMinor);
     const batched = amount + (totals.get(invoice.id) ?? 0n);
@@ -185,7 +185,7 @@ async function createPayment(context: Context) {
   const explicit = amountRows(input.allocations);
   const response = await idempotent(context, input, async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Cannot record payment for an anonymized member.");
+    if (m.status === "anonymized") conflict("Cannot record payment for an anonymized student.");
     const paymentId = id("pay");
     let remaining = BigInt(amountMinor);
     const candidates = explicit.length ? explicit.map(row => row.invoiceId) : (await context.db.rows<{ id: string }>(`
@@ -314,7 +314,7 @@ export const billingRoutes: Route[] = [
   { method: "POST", path: "/invoices", access: desk, handler: createInvoice },
   { method: "GET", path: "/invoices/{id}", access: "session", async handler(context) {
     const a = identify(context);
-    if (a.role === "trainer") forbidden("Trainers cannot access invoices.");
+    if (a.role === "trainer") forbidden("Instructors cannot access invoices.");
     const invoice = await context.db.one<{ id: string; version: number }>(`
       SELECT ${invoiceList},i.void_reason AS "voidReason"
       FROM forge.invoices i LEFT JOIN forge.members m ON m.id=i.member_id AND m.branch_id=i.branch_id ${invoiceTotals}

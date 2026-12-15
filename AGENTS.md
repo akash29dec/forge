@@ -8,6 +8,21 @@ Forge started as a gym management app and is being turned into a platform for a 
 
 Use dance wording in anything a user sees: students (members), instructors (trainers), batches, styles, levels, recitals. Do not rename database tables or API paths just for wording; change labels in the UI.
 
+Words to use in anything a user reads (pages, toasts, API error messages, demo data):
+
+| Code / database name | Say instead |
+| --- | --- |
+| member | student |
+| membership | enrolment |
+| membership plan | fee plan |
+| trainer, coach | instructor |
+| workout plan | practice plan |
+| assessment | skill review |
+| gym | academy (or studio for the room) |
+| owner / manager / reception role | Super admin / Branch admin / Front desk (use `roleLabel()` from `client/src/lib/wording.ts`) |
+
+Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role keys, enum values, SQL and CSV column names as they are.
+
 ## Stack
 
 - **Web app**: Next.js 16 App Router, React 19, TypeScript (strict), Tailwind CSS v4, in `client/`. This Next.js version has breaking changes from what you may know; read `client/AGENTS.md` and the docs in `client/node_modules/next/dist/docs/` before writing Next.js code.

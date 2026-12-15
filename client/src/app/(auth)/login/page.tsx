@@ -230,7 +230,7 @@ export default function LoginPage() {
               </>
             ) : (
               <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
-                Running in local Demo Mode with fictional gym data. No sign-in credentials are required.
+                Running in local Demo Mode with fictional academy data. No sign-in credentials are required.
               </p>
             )}
 
@@ -342,7 +342,7 @@ export default function LoginPage() {
                   <span>Password recovery</span>
                 </p>
                 <p>
-                  Contact your gym Owner or Manager to issue a temporary password reset, or reach out to your workspace administrator.
+                  Contact your Super admin or Branch admin to issue a temporary password reset, or reach out to your workspace administrator.
                 </p>
               </div>
             ) : null}

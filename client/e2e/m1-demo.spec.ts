@@ -169,12 +169,12 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.goto("/enroll");
     await page.getByLabel("First name (required)").fill("Demo");
     await page.getByLabel("Last name (required)").fill("Tester");
-    await page.getByRole("button", { name: /Confirm enrollment/i }).click();
+    await page.getByRole("button", { name: /Confirm enrolment/i }).click();
     await expect(page.getByRole("heading", { name: "Demo Tester" })).toBeVisible();
 
     // 2. Search & check in active member
     await page.goto("/attendance");
-    await page.getByLabel("Lookup member for check-in").fill("Kabir");
+    await page.getByLabel("Lookup student for check-in").fill("Kabir");
     await page.getByRole("button", { name: /Kabir Malhotra/i }).first().click();
     await page.getByRole("button", { name: "Confirm check-in" }).click();
     await expect(page.getByText(/Checked in Kabir Malhotra/i)).toBeVisible();
@@ -221,7 +221,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByLabel("Revenue (Month)")).not.toBeChecked();
 
     // Apply role preset and verify UI updates + ViewCustomizer persistence + reset works
-    await page.getByRole("button", { name: /Trainer & Floor Coach/i }).click();
+    await page.getByRole("button", { name: /Instructor Desk/i }).click();
     await page.getByRole("button", { name: "Done" }).click();
     await page.goto("/members");
     await page.getByRole("button", { name: "Customize", exact: true }).click();

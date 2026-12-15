@@ -72,7 +72,7 @@ function AssessmentsContent() {
   const [consents, setConsents] = useState<ConsentRow[]>([]);
   const [items, setItems] = useState<AssessmentRow[]>([]);
   const [disclaimer, setDisclaimer] = useState(
-    "Workouts and body measurements are non-medical, non-nutrition fitness tracking notes and do not constitute professional medical advice.",
+    "Practice plans and skill reviews are dance training notes only. They are not medical or nutrition advice.",
   );
 
   const [evidenceNote, setEvidenceNote] = useState("");
@@ -126,7 +126,7 @@ function AssessmentsContent() {
       setError(null);
     } catch (err) {
       setItems([]);
-      setError(err instanceof ApiProblemError ? err.message : "Assessments unavailable.");
+      setError(err instanceof ApiProblemError ? err.message : "Skill reviews unavailable.");
     }
   }, [apiFetch, authenticated, demo, selectedMemberId]);
 
@@ -169,7 +169,7 @@ function AssessmentsContent() {
         body: { purpose: "assessments", evidenceNote: evidenceNote.trim() },
       });
       setEvidenceNote("");
-      setFeedback("Assessment consent recorded.");
+      setFeedback("Skill review consent recorded.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to record consent.");
@@ -185,7 +185,7 @@ function AssessmentsContent() {
     setSubmitting(true);
     try {
       await apiFetch(`/api/v1/consents/${consentId}/withdraw`, { method: "POST", body: {} });
-      setFeedback("Consent withdrawn. New assessments are blocked.");
+      setFeedback("Consent withdrawn. New skill reviews are blocked.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to withdraw consent.");
@@ -216,10 +216,10 @@ function AssessmentsContent() {
         body: { measuresJson: measuresJson.trim(), notes: notes.trim() || null, assessedOn: null },
       });
       setNotes("");
-      setFeedback("Assessment recorded.");
+      setFeedback("Skill review recorded.");
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to record assessment.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to record skill review.");
     } finally {
       setSubmitting(false);
     }
@@ -237,8 +237,8 @@ function AssessmentsContent() {
       <div className="space-y-6">
         <PageHeader title="Skill Reviews" subtitle="Consent-gated grading and skill reviews" />
         <Card>
-          <CardTitle>Body Assessments &amp; Consent (Demo)</CardTitle>
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Consent-gated assessments run in server mode.</p>
+          <CardTitle>Skill Reviews &amp; Consent (Demo)</CardTitle>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Consent-gated skill reviews run in server mode.</p>
         </Card>
       </div>
     );
@@ -252,10 +252,10 @@ function AssessmentsContent() {
         actions={
           <ViewCustomizer
             sectionKey="assessments"
-            title="Assessments"
+            title="Skill reviews"
             filterOptions={[
-              { value: "all", label: "All assessments" },
-              { value: "with_notes", label: "With trainer notes" },
+              { value: "all", label: "All skill reviews" },
+              { value: "with_notes", label: "With instructor notes" },
             ]}
             onApplyFilter={setFilterOverride}
           />
@@ -280,7 +280,7 @@ function AssessmentsContent() {
       {user?.role !== "trainer" && user?.role !== "member" ? (
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Assessments are strictly restricted to the assigned Trainer and the Member.
+            Skill reviews are strictly restricted to the assigned Instructor and the Student.
           </p>
         </Card>
       ) : (
@@ -289,11 +289,11 @@ function AssessmentsContent() {
             <Card>
               <MemberCombobox
                 id="asm-member"
-                label="Assigned member"
+                label="Assigned student"
                 value={selectedMemberId}
                 onChange={(nextId) => setSelectedMemberId(nextId)}
                 localOptions={members}
-                placeholder={members.length === 0 ? "No assigned members" : "Search assigned member by name or code…"}
+                placeholder={members.length === 0 ? "No assigned students" : "Search assigned student by name or code…"}
                 disabled={members.length === 0}
                 className="max-w-md"
               />
@@ -304,7 +304,7 @@ function AssessmentsContent() {
             <div className="grid gap-6 lg:grid-cols-2">
               <Card className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <CardTitle>Assessment Consent</CardTitle>
+                  <CardTitle>Skill Review Consent</CardTitle>
                   <StatusBadge tone={hasActiveConsent ? "active" : "danger"} label={hasActiveConsent ? "Active consent" : "No consent"} />
                 </div>
 
@@ -329,7 +329,7 @@ function AssessmentsContent() {
                   </form>
                 ) : (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    Consent is granted or withdrawn directly by the member in their Self-Service Portal.
+                    Consent is granted or withdrawn directly by the student in their Self-Service Portal.
                   </p>
                 )}
 
@@ -357,7 +357,7 @@ function AssessmentsContent() {
 
               {user.role === "trainer" ? (
                 <Card>
-                  <CardTitle className="mb-3">Record assessment</CardTitle>
+                  <CardTitle className="mb-3">Record skill review</CardTitle>
                   <form onSubmit={handleCreateAssessment} className="space-y-3">
                     <div>
                       <label htmlFor="asm-measures" className="mb-1 block text-xs font-medium">
@@ -383,7 +383,7 @@ function AssessmentsContent() {
                       />
                     </div>
                     <Button type="submit" disabled={!hasActiveConsent || submitting}>
-                      {submitting ? "Saving…" : "Save assessment"}
+                      {submitting ? "Saving…" : "Save skill review"}
                     </Button>
                   </form>
                 </Card>
@@ -392,9 +392,9 @@ function AssessmentsContent() {
           ) : null}
 
           <Card>
-            <CardTitle className="mb-3">Recorded Assessments</CardTitle>
+            <CardTitle className="mb-3">Recorded Skill Reviews</CardTitle>
             {filteredItems.length === 0 ? (
-              <p className="text-sm text-[var(--color-text-secondary)]">No assessments match the selected view.</p>
+              <p className="text-sm text-[var(--color-text-secondary)]">No skill reviews match the selected view.</p>
             ) : (
               <div className={asmView.density === "compact" ? "space-y-1.5" : "space-y-2"}>
                 {filteredItems.map((a) => (

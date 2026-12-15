@@ -130,9 +130,9 @@ function ServerPaymentDetailView({ id }: { id: string }) {
         </Card>
 
         <Card>
-          <CardTitle>Owner refund</CardTitle>
+          <CardTitle>Super admin refund</CardTitle>
           {user?.role !== "owner" ? (
-            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Owner accounts can create refunds.</p>
+            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Super admin accounts can create refunds.</p>
           ) : (
             <div className="mt-3 space-y-3">
               <div>
@@ -186,7 +186,7 @@ function ServerPaymentDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Confirm Owner refund"
+        title="Confirm Super admin refund"
         description={`Refund ${formatMoneyMinor(refundMinor, pay.currency)} on payment ${pay.id}?`}
         consequence={`Consumes ${formatMoneyMinor(Math.min(refundMinor, pay.unallocatedMinor), pay.currency)} unallocated credit and de-allocates ${formatMoneyMinor(excessOverUnalloc, pay.currency)} from linked invoice(s).`}
         confirmLabel={`Refund ${formatMoneyMinor(refundMinor, pay.currency)}`}
@@ -289,9 +289,9 @@ function DemoPaymentDetailView({ id }: { id: string }) {
         </Card>
 
         <Card>
-          <CardTitle>Owner refund</CardTitle>
+          <CardTitle>Super admin refund</CardTitle>
           {state.activeRole !== "owner" ? (
-            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Owner accounts can create refunds.</p>
+            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Super admin accounts can create refunds.</p>
           ) : (
             <div className="mt-3 space-y-3">
               <div>
@@ -345,7 +345,7 @@ function DemoPaymentDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Confirm Owner refund"
+        title="Confirm Super admin refund"
         description={`Refund ${formatMoneyMinor(refundMinor, pay.currency)} on payment ${pay.id}?`}
         consequence={`Consumes ${formatMoneyMinor(Math.min(refundMinor, unalloc), pay.currency)} unallocated credit and de-allocates ${formatMoneyMinor(excessOverUnalloc, pay.currency)} from linked invoice(s).`}
         confirmLabel={`Refund ${formatMoneyMinor(refundMinor, pay.currency)}`}

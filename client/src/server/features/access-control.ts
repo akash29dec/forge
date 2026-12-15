@@ -316,7 +316,7 @@ async function createOverride(context: Context) {
   if (endsAt && endsAt <= now) invalid("endsAt must be in the future.");
   if (startsAt.getTime() > now.getTime() + 366 * 86_400_000) invalid("startsAt must be within a year.");
   if (actor.role === "reception" && (!endsAt || endsAt.getTime() - startsAt.getTime() > DESK_OVERRIDE_MAX_MS)) {
-    forbidden("Reception can allow or block a student for up to 24 hours. Ask a manager for longer.");
+    forbidden("Front desk can allow or block a student for up to 24 hours. Ask a branch admin for longer.");
   }
   const overrideId = id("ao");
   await context.db.transaction(async () => {

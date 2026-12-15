@@ -122,7 +122,7 @@ export default function NewClassPage() {
 
           <div>
             <label htmlFor="cls-trainer" className="mb-1 block text-sm font-medium">
-              Trainer (optional)
+              Instructor (optional)
             </label>
             <select
               id="cls-trainer"
@@ -130,7 +130,7 @@ export default function NewClassPage() {
               onChange={(e) => setTrainerId(e.target.value)}
               className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
             >
-              <option value="">No trainer</option>
+              <option value="">No instructor</option>
               {trainers.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
@@ -226,7 +226,7 @@ export default function NewClassPage() {
                 id="cls-location"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Studio A or Main Barbell Bay"
+                placeholder="e.g. Studio A or Main Hall"
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
               />
             </div>
@@ -293,8 +293,8 @@ export default function NewClassPage() {
         <Card className="space-y-2.5 text-xs text-[var(--color-text-secondary)]">
           <CardTitle className="text-sm">Class Scheduling Rules</CardTitle>
           <ul className="list-disc space-y-1.5 pl-4">
-            <li>Trainers cannot be double-booked on overlapping time slots.</li>
-            <li>Members booking past capacity automatically enter an ordered waitlist.</li>
+            <li>Instructors cannot be double-booked on overlapping time slots.</li>
+            <li>Students booking past capacity automatically enter an ordered waitlist.</li>
             <li>Online and Hybrid classes require a valid Google Meet or Zoom URL.</li>
           </ul>
         </Card>

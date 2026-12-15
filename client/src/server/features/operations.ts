@@ -217,7 +217,7 @@ async function editMaintenance(context: Context) {
     `, [context.params.id, a.branchId]);
     if (!task) missing("Maintenance task not found.");
     if (!management.some(role => a.role === role) && a.userId !== task.assignee_user_id) {
-      forbidden("Only management or the assigned trainer may update maintenance tasks.");
+      forbidden("Only management or the assigned instructor may update maintenance tasks.");
     }
     matchVersion(context, task.version);
     const status = input.status == null ? task.status : choice(input.status, "status", ["open", "in_progress", "done"]);

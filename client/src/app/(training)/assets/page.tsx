@@ -9,6 +9,7 @@ import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
+import { roleLabel } from "@/lib/wording";
 
 interface AssetRow {
   id: string;
@@ -385,7 +386,7 @@ export default function AssetsPage() {
                     <option value="">Unassigned</option>
                     {users.filter((u) => u.role !== "member").map((u) => (
                       <option key={u.id} value={u.id}>
-                        {u.displayName} ({u.role})
+                        {u.displayName} ({roleLabel(u.role)})
                       </option>
                     ))}
                   </select>
