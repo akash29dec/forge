@@ -12,6 +12,19 @@ import { defaultPolicies } from "../branches";
 import { badLogin, normalizedEmail, providerPassword, provisionAccount, throttle, validatePassword } from "./credentials";
 import { issue, logout, refreshCsrf, sessionCookie, sessionUser, switchBranch, type User } from "./session";
 
+/** What `GET /session` returns; `GET /bootstrap` embeds the same object. */
+export function sessionPayload(context: Context) {
+  const s = context.session;
+  const b = s && context.branchCache?.id === s.branchId ? context.branchCache : null;
+  return {
+    authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null),
+    branchId: s?.branchId ?? null, branchName: s?.branchName ?? null,
+    branchTimeZone: b?.timeZone ?? null, branchCurrency: b?.currency ?? null,
+    expiresAt: s?.expiresAt ?? null,
+    csrfToken: context.csrfToken, mustChangePassword: s?.mustChangePassword ?? false,
+  };
+}
+
 async function setup(context: Context) {
   await throttle(context, "setup");
   const body = await json(context);
@@ -187,14 +200,7 @@ async function changePassword(context: Context) {
 export const authRoutes: Route[] = [
   { method: "GET", path: "/setup/status", access: "public", handler: async ({ db }) => ({ initialized: !!await db.one("SELECT 1 FROM forge.branches LIMIT 1") }) },
   { method: "POST", path: "/setup", access: "public", handler: setup },
-  { method: "GET", path: "/session", access: "public", async handler(context) {
-    const s = context.session;
-    return {
-      authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null),
-      branchId: s?.branchId ?? null, branchName: s?.branchName ?? null, expiresAt: s?.expiresAt ?? null,
-      csrfToken: context.csrfToken, mustChangePassword: s?.mustChangePassword ?? false,
-    };
-  } },
+  { method: "GET", path: "/session", access: "public", handler: async context => sessionPayload(context) },
   { method: "POST", path: "/auth/login", access: "public", handler: login },
   { method: "POST", path: "/auth/logout", access: "session", handler: logout },
   { method: "POST", path: "/auth/change-password", access: "session", handler: changePassword },

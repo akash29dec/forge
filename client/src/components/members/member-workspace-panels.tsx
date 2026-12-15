@@ -30,6 +30,7 @@ import { useDemoStore } from "@/demo/demo-store";
 import type { DemoPayment, DerivedMemberStatus } from "@/demo/types";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { addDaysIso, diffDaysIso, formatMoneyMinor } from "@/lib/format";
 
 /* -------------------------------------------------------------------------- */
@@ -82,7 +83,7 @@ export function MemberEnrollReceiptPanel({
   onBack?: () => void;
 }) {
   const demo = isDemoMode();
-  const { authenticated, branchId, branchName, apiFetch } = useSession();
+  const { authenticated, branchId, branchName, branchTimeZone, branchCurrency, apiFetch } = useSession();
   const {
     state: demoState,
     enrollMember,
@@ -142,16 +143,16 @@ export function MemberEnrollReceiptPanel({
     Promise.all([
       apiFetch<{ items: ServerPlan[] }>("/api/v1/plans"),
       apiFetch<{ items: ServerTrainerOpt[] }>("/api/v1/trainers"),
-      apiFetch<{ gymDay: string; currency: string }>("/api/v1/overview"),
     ])
-      .then(([pl, tr, ov]) => {
+      .then(([pl, tr]) => {
         if (!active) return;
         const activePlans = pl.data.items.filter((p) => p.active && p.versions.length > 0);
         setServerPlans(activePlans);
         setServerTrainers(tr.data.items.filter((t) => t.status === "active"));
-        setCurrency(ov.data.currency || "INR");
-        setGymDay(ov.data.gymDay);
-        setStartDate(ov.data.gymDay);
+        const today = branchDay(branchTimeZone);
+        setCurrency(branchCurrency || "INR");
+        setGymDay(today);
+        setStartDate(today);
         setCatalogLoaded(true);
         const latest = activePlans[0]?.versions.at(-1);
         if (latest) setPlanVersionId((prev) => prev || latest.id);
@@ -162,7 +163,7 @@ export function MemberEnrollReceiptPanel({
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, demo]);
+  }, [apiFetch, authenticated, branchCurrency, branchId, branchTimeZone, demo]);
 
   // Ensure default plan & startDate in Demo Mode
   const demoPlans = useMemo(

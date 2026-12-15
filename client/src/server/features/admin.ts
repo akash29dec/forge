@@ -137,6 +137,46 @@ async function overview(context: Context) {
   return { branchId: b.id, branchName: b.name, gymDay: today, currency: b.currency, ...totals, limitations: "As recorded in Forge; not bank-reconciled." };
 }
 
+/**
+ * The small numbers the app header needs on every screen: active students and
+ * whether there is anything to look at in billing, equipment or enquiries.
+ * EXISTS checks stop at the first match, so this stays cheap as the data grows,
+ * unlike the full `/overview` dashboard.
+ */
+export const overviewAlertsSql = `
+  SELECT
+    (SELECT count(DISTINCT member_id)::int FROM forge.memberships WHERE branch_id=$1 AND status='active'
+      AND start_date <= $2 AND end_date >= $2) AS "activeMembers",
+    EXISTS (
+      SELECT 1 FROM forge.invoices i
+      WHERE i.branch_id=$1 AND i.status IN ('open','partially_paid')
+        AND i.total_minor > coalesce((SELECT sum(pa.amount_minor) FROM forge.payment_allocations pa
+          WHERE pa.branch_id=$1 AND pa.invoice_id=i.id), 0)
+    ) AS "billing",
+    EXISTS (SELECT 1 FROM forge.maintenance_tasks WHERE branch_id=$1 AND status <> 'done' AND due_on < $2) AS "maintenance",
+    EXISTS (SELECT 1 FROM forge.leads WHERE branch_id=$1 AND follow_up_on <= $2 AND stage NOT IN ('won','lost')) AS "leads"`;
+
+export type OverviewAlerts = {
+  activeMembers: number;
+  alerts: { billing: boolean; maintenance: boolean; leads: boolean };
+};
+
+export function shapeOverviewAlerts(row: { activeMembers: number; billing: boolean; maintenance: boolean; leads: boolean } | undefined): OverviewAlerts {
+  return {
+    activeMembers: row?.activeMembers ?? 0,
+    alerts: { billing: Boolean(row?.billing), maintenance: Boolean(row?.maintenance), leads: Boolean(row?.leads) },
+  };
+}
+
+async function overviewAlerts(context: Context) {
+  queryKeys(context, []);
+  const b = await branch(context);
+  const row = await context.db.one<{ activeMembers: number; billing: boolean; maintenance: boolean; leads: boolean }>(
+    overviewAlertsSql, [b.id, gymDay(b.timeZone)],
+  );
+  return shapeOverviewAlerts(row);
+}
+
 async function listBranches(context: Context) {
   const a = identify(context);
   const items = await context.db.rows(`
@@ -218,7 +258,7 @@ async function updateSettings(context: Context) {
 }
 
 const workspaceKey = "workspace_preferences";
-function preferenceKey(userId: string) { return `workspace_preferences_user:${userId}`; }
+export function preferenceKey(userId: string) { return `workspace_preferences_user:${userId}`; }
 
 async function getPreferences(context: Context, own: boolean) {
   queryKeys(context, []);
@@ -538,6 +578,7 @@ async function listAudit(context: Context) {
 
 export const adminRoutes: Route[] = [
   { method: "GET", path: "/overview", access: desk, handler: overview },
+  { method: "GET", path: "/overview/alerts", access: desk, handler: overviewAlerts },
   { method: "GET", path: "/branches", access: "session", handler: listBranches },
   { method: "POST", path: "/branches", access: owners, handler: createBranch },
   { method: "GET", path: "/settings", access: management, handler: settings },

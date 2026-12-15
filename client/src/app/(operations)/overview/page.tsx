@@ -183,11 +183,6 @@ function ServerOverviewView() {
         apiFetch<{ items: ClassApiItem[] }>("/api/v1/classes"),
         { items: [] },
       ),
-      safeFeed<{ items: { id: string }[] }>(
-        "plans",
-        apiFetch<{ items: { id: string }[] }>("/api/v1/plans"),
-        { items: [] },
-      ),
       user?.role === "owner"
         ? safeFeed<{ items: AuditApiItem[] }>(
             "audit",
@@ -196,14 +191,15 @@ function ServerOverviewView() {
           )
         : Promise.resolve({ data: { items: [] as AuditApiItem[] } }),
     ])
-      .then(([ov, ins, ren, inv, cls, pln, aud]) => {
+      .then(([ov, ins, ren, inv, cls, aud]) => {
         if (!active) return;
         setOverview(ov.data);
         setInsights(ins.data);
         setRenewals(ren.data.items);
         setOpenInvoices(inv.data.items.filter((i) => i.outstandingMinor > 0));
         setClasses(cls.data.items.filter((c) => c.status !== "cancelled"));
-        setPlansCount(pln.data.items.length);
+        // The dashboard body already counts active fee plans; no separate plans call.
+        setPlansCount(ov.data.plansCount ?? 0);
         setAuditItems(aud.data.items);
         setError(null);
         setPartialWarning(

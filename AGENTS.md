@@ -45,7 +45,7 @@ Use dance wording in anything a user sees: students (members), instructors (trai
 
 The project runs on Supabase Free and Cloudflare Free. Design every feature to stay inside them.
 
-1. **Minimise Supabase reads and egress.** No polling. No `SELECT *` on wide tables. Paginate with the existing keyset helpers. Dashboards read pre-aggregated summary tables, not raw history.
+1. **Minimise Supabase reads and egress.** No polling. No `SELECT *` on wide tables. Paginate with the existing keyset helpers. Dashboards read pre-aggregated summary tables, not raw history. Keep the request budget in `docs/ARCHITECTURE.md`: shell data comes from `/bootstrap`, screens read date and currency from the session instead of `/overview`, reads go through `apiFetch` (in-memory cache), and handlers use `branch(context)` rather than re-querying the branch.
 2. **Offline cache first in the member app.** Paint from IndexedDB/SQLite, then sync only when online and stale, through a delta endpoint (`?since=` cursor) with ETags. One app open should cost about one small request.
 3. **Keep the admin portal's no-cache policy.** The service worker must never cache `/api/*` or authenticated pages on shared desk PCs. Offline data is a member-app feature only.
 4. **Files never go into Postgres or Supabase Storage.** Upload browser → R2 with presigned URLs. Store only keys/links in the database. Compress images in the browser before upload.

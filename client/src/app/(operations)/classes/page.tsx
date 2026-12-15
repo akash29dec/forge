@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import {
@@ -300,7 +301,7 @@ function ClassesScheduleBoard({
 }
 
 function ServerClassesView() {
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
   const { prefs } = useCustomization();
   const clsView = prefs.views.classes;
   const isDesk = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
@@ -308,7 +309,7 @@ function ServerClassesView() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [trainers, setTrainers] = useState<ServerTrainerOpt[]>([]);
-  const [todayIso, setTodayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const todayIso = branchDay(branchTimeZone);
   const [manualViewMode, setManualViewMode] = useState<"week" | "agenda" | null>(null);
 
   useEffect(() => {
@@ -319,14 +320,12 @@ function ServerClassesView() {
       apiFetch<{ items: ServerTrainerOpt[] }>("/api/v1/trainers").catch(() => ({
         data: { items: [] as ServerTrainerOpt[] },
       })),
-      apiFetch<{ gymDay: string }>("/api/v1/overview").catch(() => ({ data: { gymDay: "" } })),
     ])
-      .then(([cls, tr, ov]) => {
+      .then(([cls, tr]) => {
         if (!active) return;
         setClasses(cls.data.items);
         setNextCursor(cls.data.nextCursor ?? null);
         setTrainers(tr.data.items);
-        if (ov.data.gymDay) setTodayIso(ov.data.gymDay);
       })
       .catch(() => {});
     return () => {
