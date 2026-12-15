@@ -430,7 +430,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         membershipId: membership.id,
         number: `INV-2026-${String(nextInvNum).padStart(6, "0")}`,
         issueDate: state.todayGymDay,
-        dueDate: addDaysIso(state.todayGymDay, 7),
+        // Same as the server: a plan's fee is due when the plan starts.
+        dueDate: input.startDate > state.todayGymDay ? input.startDate : state.todayGymDay,
         status: "open",
         totalMinor: version.priceMinor,
         currency: version.currency,
@@ -661,7 +662,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         membershipId: renewal.id,
         number: `INV-2026-${String(nextInv).padStart(6, "0")}`,
         issueDate: state.todayGymDay,
-        dueDate: addDaysIso(state.todayGymDay, 7),
+        dueDate: startDate > state.todayGymDay ? startDate : state.todayGymDay,
         status: "open",
         totalMinor: pv.priceMinor,
         currency: pv.currency,

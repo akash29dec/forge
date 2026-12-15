@@ -52,6 +52,14 @@ export const ACCESS_CODES = [
 ] as const;
 export type AccessCode = (typeof ACCESS_CODES)[number];
 
+/**
+ * When a plan's fee falls due: the day the plan starts, or the day it is invoiced for a
+ * backdated start. The fee rule's "days after the due date" is then the only grace period.
+ */
+export function planFeeDueDate(startDate: string, today: string): string {
+  return startDate > today ? startDate : today;
+}
+
 export interface WeeklyWindow {
   /** ISO weekdays, 1 = Monday … 7 = Sunday. */
   weekdays: number[];
@@ -216,6 +224,14 @@ function baseBlock(ctx: Context): { code: AccessCode; reason: string } | null {
   return null;
 }
 
+/** For an allowed student with an unpaid fee: when the door will block them, so staff do not read "allowed" as "paid". */
+function unpaidNote(ctx: Context): string {
+  const { facts, policy } = ctx;
+  if (!facts.oldestUnpaidDueDate) return "";
+  if (!(policy.enabled && policy.feeBlockEnabled)) return ` Fee due on ${facts.oldestUnpaidDueDate} is unpaid.`;
+  return ` Fee due on ${facts.oldestUnpaidDueDate} is unpaid; blocks from ${addDays(facts.oldestUnpaidDueDate, policy.feeOverdueDays + 1)}.`;
+}
+
 /** When the base rules could next turn an allowed student away (plan end, fee deadline). */
 function baseLimit(ctx: Context): Date | null {
   const { facts, policy, timeZone } = ctx;
@@ -292,7 +308,8 @@ export function evaluateAccess(input: {
 
   if (!windows.length) {
     return {
-      allowed: true, code: "allowed", reason: "Fee plan active and fees up to date.", overrideId: null,
+      allowed: true, code: "allowed",
+      reason: facts.oldestUnpaidDueDate ? `Fee plan active.${unpaidNote(ctx)}` : "Fee plan active and fees up to date.", overrideId: null,
       validUntil: limit, nextCheckAt,
       device: { from: planFrom, to: limit ?? new Date(now.getTime() + OPEN_ENDED_DEVICE_DAYS * DAY) },
     };
@@ -301,7 +318,7 @@ export function evaluateAccess(input: {
   if (current) {
     const validUntil = earliest(current.to, limit)!;
     return {
-      allowed: true, code: "allowed", reason: "Inside allowed class time.", overrideId: null,
+      allowed: true, code: "allowed", reason: `Inside allowed class time.${unpaidNote(ctx)}`, overrideId: null,
       validUntil, nextCheckAt, device: { from: current.from, to: validUntil },
     };
   }

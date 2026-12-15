@@ -6,6 +6,7 @@ import {
   DEFAULT_ACCESS_POLICY,
   evaluateAccess,
   normalizePolicy,
+  planFeeDueDate,
   sameDeviceWindow,
   type AccessFacts,
   type AccessPolicy,
@@ -80,6 +81,31 @@ describe("access engine", () => {
     expect(onDay8.allowed).toBe(false);
     expect(onDay8.code).toBe("fee_overdue");
     expect(onDay8.device).toBeNull();
+  });
+
+  it("says an allowed student's fee is unpaid and when the door will block them", () => {
+    const p = { ...policy, timeWindowsEnabled: false, feeOverdueDays: 1 };
+    const unpaid = evaluateAccess({ now: at("2026-12-15T12:00:00"), timeZone: TZ, policy: p, facts: facts({ oldestUnpaidDueDate: "2026-12-14" }) });
+    expect(unpaid.allowed).toBe(true);
+    expect(unpaid.reason).toBe("Fee plan active. Fee due on 2026-12-14 is unpaid; blocks from 2026-12-16.");
+    const paid = evaluateAccess({ now: at("2026-12-15T12:00:00"), timeZone: TZ, policy: p, facts: facts() });
+    expect(paid.reason).toBe("Fee plan active and fees up to date.");
+  });
+
+  it("makes a plan's fee due when the plan starts, so the grace days are the only free days", () => {
+    // Enrolled today, starting today: due today. With a 1-day grace the door blocks the day after tomorrow.
+    expect(planFeeDueDate("2026-12-14", "2026-12-14")).toBe("2026-12-14");
+    // Backdated start: due the day it is invoiced, not in the past.
+    expect(planFeeDueDate("2026-12-01", "2026-12-13")).toBe("2026-12-13");
+    // Renewal booked ahead: due when the new plan starts.
+    expect(planFeeDueDate("2027-01-12", "2026-12-14")).toBe("2027-01-12");
+
+    const p = { ...policy, timeWindowsEnabled: false, feeOverdueDays: 1 };
+    const f = facts({ planStartDate: "2026-12-14", oldestUnpaidDueDate: planFeeDueDate("2026-12-14", "2026-12-14") });
+    expect(evaluateAccess({ now: at("2026-12-15T20:00:00"), timeZone: TZ, policy: p, facts: f }).allowed).toBe(true);
+    const blocked = evaluateAccess({ now: at("2026-12-16T09:00:00"), timeZone: TZ, policy: p, facts: f });
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.code).toBe("fee_overdue");
   });
 
   it("does not block for fees when rules are switched off", () => {
