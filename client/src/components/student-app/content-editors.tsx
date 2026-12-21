@@ -89,14 +89,15 @@ export function EventEditor({ value, editing, busy, onChange, onSave, onCancel, 
   );
 }
 
-const nextHour = (hours: number) => new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000 + hours * 3_600_000).toISOString();
+/** 6 pm or later at the branch, a week from now: a sensible first guess for a show. */
+const nextWeekAt = (time: string, zone: string) => fromField(`${toField(new Date(Date.now() + 7 * 86_400_000).toISOString(), zone).slice(0, 10)}T${time}`, zone);
 export const emptyBanner = (sortOrder: number): BannerInput => ({
   title: "", body: null, imageRef: null, background: "brand", animationRef: null, buttonLabel: null, buttonTarget: null, audience: "all",
   audienceId: null, startsAt: new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString(), endsAt: null, sortOrder, status: "draft",
 });
-export const emptyEvent = (): EventInput => ({
+export const emptyEvent = (zone: string): EventInput => ({
   title: "", description: null, venue: null, imageRef: null, background: "brand", animationRef: null, audience: "all", audienceId: null,
-  startsAt: nextHour(24 * 7), endsAt: nextHour(24 * 7 + 2), repliesOpen: true, status: "draft",
+  startsAt: nextWeekAt("18:00", zone), endsAt: nextWeekAt("20:00", zone), repliesOpen: true, status: "draft",
 });
 export const bannerInput = (b: AdminBanner): BannerInput => ({
   title: b.title, body: b.body, imageRef: b.imageRef, background: b.background, animationRef: b.animationRef, buttonLabel: b.buttonLabel,

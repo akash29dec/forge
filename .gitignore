@@ -21,5 +21,7 @@ coverage/
 Thumbs.db
 
 # Student app builds (npm run app:build, npm run app:android)
+client/.open-next/
+client/.wrangler/
 client/public/app/
 client/android-web/

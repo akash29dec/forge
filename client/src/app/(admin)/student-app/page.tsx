@@ -84,7 +84,7 @@ export default function StudentAppPage() {
     return () => { active = false; };
   }, [allowed, api, authenticated, dance]);
 
-  const run = async (task: () => Promise<string>) => {
+  const run = async (task: () => Promise<string | null>) => {
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -197,7 +197,11 @@ export default function StudentAppPage() {
               <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void saveDesign(); }}>
                 <HomeDesigner value={design} onChange={setDesign} />
                 <MotionDesigner value={design.motion} onChange={(motion) => setDesign({ ...design, motion })} context={context} />
-                <LinksDesigner value={design.links} onChange={(links) => setDesign({ ...design, links })} />
+                <LinksDesigner value={design.links} onChange={(links) => setDesign({
+                  ...design, links,
+                  // The first link also switches its section on; otherwise nobody would see it.
+                  sections: design.links.length === 0 && links.length ? design.sections.map((s) => (s.type === "links" ? { ...s, visible: true } : s)) : design.sections,
+                })} />
                 <div className="glass-popover sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-border)] p-3">
                   <Button type="submit" loading={busy} disabled={!dirty}>Save design</Button>
                   <Button type="button" variant="ghost" disabled={!dirty || busy} onClick={() => setDesign(saved.settings)}>Undo changes</Button>
@@ -224,9 +228,11 @@ export default function StudentAppPage() {
                               <p className="text-xs text-[var(--color-text-secondary)]">{audienceLabel(banner)} · from {when(banner.startsAt)}{banner.endsAt ? ` until ${when(banner.endsAt)}` : ""}</p>
                             </div>
                             <StatusBadge tone={state.tone} label={state.label} />
-                            <MoveButtons name={banner.title} index={index} count={saved.banners.length} onMove={(to) => void moveBanner(index, to)} />
-                            <Button type="button" size="sm" variant="secondary" onClick={() => setBannerDraft({ input: bannerInput(banner), existing: banner })}><Pencil className="size-3.5" aria-hidden="true" />Edit</Button>
-                            <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${banner.title}`} onClick={() => setRemoval({ kind: "banner", item: banner })}><Trash2 className="size-4" aria-hidden="true" /></Button>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <MoveButtons name={banner.title} index={index} count={saved.banners.length} onMove={(to) => void moveBanner(index, to)} />
+                              <Button type="button" size="sm" variant="secondary" onClick={() => setBannerDraft({ input: bannerInput(banner), existing: banner })}><Pencil className="size-3.5" aria-hidden="true" />Edit</Button>
+                              <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${banner.title}`} onClick={() => setRemoval({ kind: "banner", item: banner })}><Trash2 className="size-4" aria-hidden="true" /></Button>
+                            </div>
                           </li>
                         );
                       })}
@@ -241,7 +247,7 @@ export default function StudentAppPage() {
                 {eventDraft ? (
                   <EventEditor key={eventDraft.existing?.id ?? "new"} value={eventDraft.input} editing={Boolean(eventDraft.existing)} busy={busy} context={context}
                     onChange={(input) => setEventDraft({ ...eventDraft, input })} onSave={(input) => void saveEvent(input)} onCancel={() => setEventDraft(null)} />
-                ) : <Button type="button" onClick={() => setEventDraft({ input: emptyEvent(), existing: null })}><Plus className="size-4" aria-hidden="true" />New event</Button>}
+                ) : <Button type="button" onClick={() => setEventDraft({ input: emptyEvent(zone), existing: null })}><Plus className="size-4" aria-hidden="true" />New event</Button>}
                 {saved.events.length ? (
                   <Card>
                     <ul className="divide-y divide-[var(--color-border)]">
@@ -254,12 +260,14 @@ export default function StudentAppPage() {
                               <p className="text-xs text-[var(--color-text-secondary)]">{when(event.startsAt)} · {audienceLabel(event)}{event.venue ? ` · ${event.venue}` : ""}</p>
                             </div>
                             <StatusBadge tone={state.tone} label={state.label} />
-                            <Button type="button" size="sm" variant="secondary" onClick={() => void run(async () => { setReplies({ event, items: await api.replies(event.id) }); return `Replies for “${event.title}” loaded.`; })}><Users className="size-3.5" aria-hidden="true" />{event.goingCount} coming</Button>
-                            <Button type="button" size="sm" variant="secondary" onClick={() => setEventDraft({ input: eventInput(event), existing: event })}><Pencil className="size-3.5" aria-hidden="true" />Edit</Button>
-                            {event.status === "published" && Date.parse(event.endsAt) > now ? (
-                              <Button type="button" size="sm" variant="ghost" onClick={() => void run(async () => { await api.saveEvent({ status: "cancelled" }, event); await reload(); return "Event cancelled. Students see it marked as cancelled."; })}>Cancel event</Button>
-                            ) : null}
-                            <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${event.title}`} onClick={() => setRemoval({ kind: "event", item: event })}><Trash2 className="size-4" aria-hidden="true" /></Button>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <Button type="button" size="sm" variant="secondary" onClick={() => void run(async () => { setReplies({ event, items: await api.replies(event.id) }); return null; })}><Users className="size-3.5" aria-hidden="true" />{event.goingCount} coming</Button>
+                              <Button type="button" size="sm" variant="secondary" onClick={() => setEventDraft({ input: eventInput(event), existing: event })}><Pencil className="size-3.5" aria-hidden="true" />Edit</Button>
+                              {event.status === "published" && Date.parse(event.endsAt) > now ? (
+                                <Button type="button" size="sm" variant="ghost" onClick={() => void run(async () => { await api.saveEvent({ status: "cancelled" }, event); await reload(); return "Event cancelled. Students see it marked as cancelled."; })}>Cancel event</Button>
+                              ) : null}
+                              <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${event.title}`} onClick={() => setRemoval({ kind: "event", item: event })}><Trash2 className="size-4" aria-hidden="true" /></Button>
+                            </div>
                           </li>
                         );
                       })}

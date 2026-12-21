@@ -42,6 +42,8 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 | `client/src/server/platform` | Postgres, Supabase Auth, crypto, outbound-request safety, biometric iDMS client |
 | `client/src/server/services` | Audit log, idempotency |
 | `client/src/demo` | Browser-only demo mode data and store |
+| `client/student-app` | Student app (Vite): `/app/` PWA and Android web files. Shared types and validation in `client/src/lib/student-app`. See `docs/STUDENT_APP.md` |
+| `client/android` | Capacitor Android project |
 | `supabase/migrations` | SQL migrations, named `YYYYMMDDHHMMSS_description.sql` |
 | `docs/` | Architecture, deployment, runbook, roadmap. `STATUS.md` and `ACCEPTANCE.md` partly describe an older .NET backend; trust the code and `ARCHITECTURE.md` first |
 

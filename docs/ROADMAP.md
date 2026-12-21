@@ -103,6 +103,8 @@ Branch-scoped connectors, devices and member mappings already exist. Add:
 
 ### Phase 3: Member app, Android + iOS (goal 3 and 9)
 
+> Built ahead of Phase 2 in December 2026: app, offline sync, admin-controlled home screen, banners, events and Android build. See [STUDENT_APP.md](STUDENT_APP.md). Still open: push notifications and Google Play release.
+
 - **One codebase, two shells.** Build a separate client-only member app (React + Vite, or a static Next.js export) that talks to the existing `/api/v1`. Wrap it with **Capacitor** to produce the Android APK in Android Studio, and serve the same build as an installable **PWA** for iPhone users. Capacitor gives native push (Firebase Cloud Messaging, free), file cache and a splash screen. **Recommended over a plain WebView or a Trusted Web Activity** because you want proper offline data and push.
 - **Offline first**: all member data (profile, schedule, fees, announcements, cards, chat history) is kept in IndexedDB (or Capacitor SQLite). The app always paints from cache and only calls the server when online **and** the data is stale. Use a single `GET /api/v1/app/sync?since=<cursor>` endpoint that returns only changed rows, with ETags, so one app open costs one small request instead of ten.
 - iOS PWA push works on iOS 16.4+ when the app is added to the Home Screen **(guess: verify current iOS behaviour)**.
