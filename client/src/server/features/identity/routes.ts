@@ -77,6 +77,7 @@ async function setup(context: Context) {
 async function login(context: Context) {
   const body = await json(context);
   const email = normalizedEmail(body.email);
+  const client = body.client === "app" ? "app" : "web";
   await throttle(context, "auth-ip", "", 10, "ip");
   await throttle(context, "auth", email);
   const password = body.password;
@@ -107,6 +108,11 @@ async function login(context: Context) {
       WHERE id=$1 AND (locked_until IS NULL OR locked_until<=now())
     `, [account.id]);
     badLogin();
+  }
+  if (client === "app" && account.role !== "member") {
+    // The password was right, so saying which login this is reveals nothing new.
+    await provider.signOut({ scope: "local" });
+    throw new Problem(403, "student-login-required", "This app is for students. Staff can sign in on the academy website.");
   }
   const claims = await provider.getClaims(data.session.access_token);
   const authSessionId = claims.data?.claims.session_id;
@@ -149,7 +155,7 @@ async function login(context: Context) {
       return { mfaRequired: true, mfaChallengeToken: challenge, user: null, mustChangePassword: false, csrfToken: context.csrfToken, expiresAt: null };
     }
     await context.db.rows("UPDATE forge.users SET last_login_at=now() WHERE id=$1", [current.id]);
-    return { mfaRequired: false, mfaChallengeToken: null, ...await issue(context, current, authSessionId) };
+    return { mfaRequired: false, mfaChallengeToken: null, ...await issue(context, current, authSessionId, undefined, client) };
   });
 }
 

@@ -1,0 +1,188 @@
+import { useSyncExternalStore } from "react";
+import { normalizeSettings, type AppBrand, type AppContent, type AppPersonal, type SyncResponse } from "@/lib/student-app/config";
+import { api, ApiError, isOffline } from "./api";
+import { db } from "./db";
+import { clearFiles, syncFiles } from "./files";
+
+/**
+ * The app's data. It always draws from what is saved on the phone, then asks the
+ * server for changes: one small request that returns only the parts that changed.
+ */
+export interface AppData {
+  phase: "starting" | "signed-out" | "new-password" | "ready";
+  brand: AppBrand | null;
+  content: AppContent | null;
+  me: AppPersonal | null;
+  hashes: { brand?: string; content?: string; me?: string };
+  syncedAt: number | null;
+  syncing: boolean;
+  online: boolean;
+  /** The server no longer accepts this sign-in; saved data stays readable. */
+  needsSignIn: boolean;
+  /** "I'm coming" answers given offline, sent on the next connection. */
+  pendingReplies: Record<string, boolean>;
+  notice: string | null;
+}
+type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies">;
+
+/** Coming back to the app within this time shows saved data without asking the server. */
+export const FRESH_MS = 10 * 60_000;
+
+let state: AppData = {
+  phase: "starting", brand: null, content: null, me: null, hashes: {}, syncedAt: null, syncing: false,
+  online: typeof navigator === "undefined" ? true : navigator.onLine, needsSignIn: false, pendingReplies: {}, notice: null,
+};
+const listeners = new Set<() => void>();
+
+export function setState(patch: Partial<AppData>) {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+}
+export const getState = () => state;
+export function useApp(): AppData {
+  return useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }, getState);
+}
+
+function save(): Promise<unknown> {
+  const { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies } = state;
+  return db.set("state", "data", { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies } satisfies Saved)
+    .catch(() => undefined); // A full phone or private window: the app still works, just not offline.
+}
+
+export async function start(): Promise<void> {
+  const saved = await db.get<Saved>("state", "data").catch(() => undefined);
+  if (saved?.me && saved.content) {
+    setState({ ...saved, content: { ...saved.content, settings: normalizeSettings(saved.content.settings) }, phase: "ready" });
+    void sync();
+  } else {
+    setState({ phase: "signed-out", brand: saved?.brand ?? null });
+  }
+}
+
+let current: Promise<void> | null = null;
+
+export function sync({ manual = false } = {}): Promise<void> {
+  current ??= run(manual).finally(() => { current = null; });
+  return current;
+}
+
+/** Called when the app comes back to the front or gets a connection. */
+export function syncIfStale() {
+  if (state.phase !== "ready" || state.needsSignIn) return;
+  const waiting = Object.keys(state.pendingReplies).length > 0;
+  if (waiting || !state.syncedAt || Date.now() - state.syncedAt > FRESH_MS) void sync();
+}
+
+async function run(manual: boolean): Promise<void> {
+  setState({ syncing: true, ...(manual ? { notice: null } : {}) });
+  try {
+    await sendReplies();
+    const { brand, content, me } = state.hashes;
+    const have = [brand && `brand.${brand}`, content && `content.${content}`, me && `me.${me}`].filter(Boolean).join(",");
+    const update = await api<SyncResponse>("GET", `/app/sync${have ? `?have=${have}` : ""}`);
+    apply(update);
+    await save();
+    if (update.content && state.content) void syncFiles(state.content).catch(() => undefined);
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    if (isOffline(error)) {
+      if (manual) setState({ notice: "You're offline. This is your last saved information." });
+    } else if (error.status === 401) {
+      setState({ needsSignIn: true });
+      await save();
+    } else if (error.code === "password-change-required") {
+      setState({ phase: "new-password" });
+    } else if (manual || state.phase !== "ready") {
+      setState({ notice: error.message });
+    }
+    if (state.phase !== "ready" && error.code !== "password-change-required") throw error;
+  } finally {
+    setState({ syncing: false });
+  }
+}
+
+export function apply(update: SyncResponse) {
+  const hashes = { ...state.hashes };
+  const patch: Partial<AppData> = {};
+  if (update.brand) { hashes.brand = update.brand.hash; patch.brand = update.brand.data; }
+  if (update.content) {
+    hashes.content = update.content.hash;
+    patch.content = { ...update.content.data, settings: normalizeSettings(update.content.data.settings) };
+  }
+  if (update.me) { hashes.me = update.me.hash; patch.me = update.me.data; }
+  setState({ ...patch, hashes, syncedAt: Date.now(), needsSignIn: false });
+}
+
+// ---------- Event replies ----------
+
+export function replyFor(eventId: string, data = state): boolean | undefined {
+  return data.pendingReplies[eventId] ?? data.me?.replies[eventId];
+}
+
+/** Saves the answer on the phone at once, then sends it when there is a connection. */
+export async function reply(eventId: string, going: boolean): Promise<void> {
+  setState({ pendingReplies: { ...state.pendingReplies, [eventId]: going }, notice: null });
+  await save();
+  await sync();
+}
+
+async function sendReplies(): Promise<void> {
+  for (const [eventId, going] of Object.entries(state.pendingReplies)) {
+    try {
+      await api("PUT", `/app/events/${encodeURIComponent(eventId)}/reply`, { going });
+      if (state.me) setState({ me: { ...state.me, replies: { ...state.me.replies, [eventId]: going } } });
+    } catch (error) {
+      // Closed or removed events will never accept the answer; anything else is worth another try.
+      if (!(error instanceof ApiError) || ![404, 409, 422].includes(error.status)) throw error;
+      setState({ notice: error.message });
+    }
+    // The student may have changed their mind while this was being sent.
+    if (state.pendingReplies[eventId] === going) {
+      const rest = { ...state.pendingReplies };
+      delete rest[eventId];
+      setState({ pendingReplies: rest });
+    }
+  }
+  await save();
+}
+
+// ---------- Signing in and out ----------
+
+export async function signIn(email: string, password: string): Promise<void> {
+  const result = await api<{ mustChangePassword: boolean }>("POST", "/auth/login", { email, password, client: "app" });
+  // Never mix two students on one phone.
+  setState({ me: null, content: null, hashes: {}, pendingReplies: {}, needsSignIn: false, syncedAt: null, notice: null });
+  if (result.mustChangePassword) {
+    setState({ phase: "new-password" });
+    return;
+  }
+  await finishSignIn();
+}
+
+async function finishSignIn() {
+  await sync();
+  if (!state.me || !state.content) throw new ApiError(500, "error", state.notice ?? "Could not load your account. Try again.");
+  setState({ phase: "ready", notice: null });
+}
+
+export async function choosePassword(email: string, currentPassword: string, newPassword: string): Promise<void> {
+  await api("POST", "/auth/change-password", { currentPassword, newPassword });
+  await signIn(email, newPassword);
+}
+
+/** Forgets everything on this phone, even when the server cannot be told right now. */
+export async function signOut(): Promise<void> {
+  await api("POST", "/auth/logout").catch(() => undefined);
+  setState({
+    phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice: null,
+  });
+  await save();
+  await clearFiles().catch(() => undefined);
+}
+
+export async function askForDeletion(reason: string): Promise<void> {
+  await api("POST", "/portal/member/deletion-request", { reason });
+}

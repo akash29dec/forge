@@ -1,0 +1,67 @@
+/*
+ * Student app service worker. Its scope is /app/ only; the staff portal keeps its
+ * own worker and its no-cache policy.
+ * - The app itself (pages, scripts, fonts, animations) is stored at install time.
+ * - Pictures linked from other sites are stored after they are first shown.
+ * - /api/* is never touched here: the app keeps its own data in IndexedDB.
+ */
+const APP_CACHE = "forge-student-app-__VERSION__";
+const PICTURE_CACHE = "forge-student-pictures-v1";
+const MAX_PICTURES = 60;
+const FILES = [/* files */];
+const FILE_URLS = new Set(FILES.map((file) => new URL(file, self.registration.scope).href));
+
+/** A redirected response cannot answer a page load, so keep only its body. */
+async function store(cache, url) {
+  const response = await fetch(url, { cache: "reload" });
+  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  await cache.put(url, response.redirected
+    ? new Response(await response.blob(), { status: 200, headers: { "Content-Type": response.headers.get("Content-Type") || "text/html" } })
+    : response);
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(APP_CACHE).then((cache) => Promise.all([...FILE_URLS].map((url) => store(cache, url)))));
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names.filter((name) => name.startsWith("forge-student-app-") && name !== APP_CACHE).map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
+});
+
+async function picture(request) {
+  const cache = await caches.open(PICTURE_CACHE);
+  const saved = await cache.match(request.url);
+  if (saved) return saved;
+  const response = await fetch(request);
+  if (response.ok || response.type === "opaque") {
+    await cache.put(request.url, response.clone());
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_PICTURES)).map((key) => cache.delete(key)));
+  }
+  return response;
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) {
+    if (request.destination === "image") event.respondWith(picture(request));
+    return;
+  }
+  if (request.mode === "navigate") {
+    event.respondWith(caches.match(self.registration.scope, { cacheName: APP_CACHE }).then((page) => page ?? fetch(request)));
+    return;
+  }
+  if (FILE_URLS.has(url.origin + url.pathname)) {
+    event.respondWith(caches.match(url.origin + url.pathname, { cacheName: APP_CACHE }).then((file) => file ?? fetch(request)));
+  }
+});

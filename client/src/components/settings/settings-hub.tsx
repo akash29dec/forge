@@ -144,6 +144,7 @@ const NAV_CUSTOMIZE_ITEMS: { label: string; href: string; roles?: string[] }[] =
   { label: "Inventory", href: "/inventory", roles: ["owner", "manager", "reception"] },
   { label: "Maintenance", href: "/assets", roles: ["owner", "manager", "trainer"] },
   { label: "Announcements", href: "/announcements" },
+  { label: "Student App", href: "/student-app", roles: ["owner", "manager"] },
   { label: "Staff", href: "/accounts", roles: ["owner", "manager"] },
   { label: "Import CSV", href: "/members/import", roles: ["owner", "manager"] },
   { label: "Audit", href: "/audit", roles: ["owner"] },

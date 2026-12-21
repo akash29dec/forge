@@ -84,6 +84,14 @@ function seconds(name: string, number: number, multiplier: number): number {
 function idleSeconds() { return seconds("FORGE_SESSION_IDLE_MINUTES", 30, 60); }
 function absoluteSeconds() { return seconds("FORGE_SESSION_ABSOLUTE_HOURS", 12, 3600); }
 
+/**
+ * "web" is the portal on shared desk PCs: short sessions. "app" is the student app
+ * on the student's own phone: signed in for weeks. Only student logins may use "app".
+ */
+export type ClientKind = "web" | "app";
+function appIdleSeconds() { return seconds("FORGE_APP_SESSION_IDLE_DAYS", 60, 86400); }
+function appAbsoluteSeconds() { return seconds("FORGE_APP_SESSION_ABSOLUTE_DAYS", 180, 86400); }
+
 type SessionBranchColumns = {
   branchTimeZone: string; branchCurrency: string; branchDefaultCountryCode: string;
   branchFinancialYearStartMonth: number; branchIsDefault: boolean; branchVersion: number;
@@ -122,12 +130,13 @@ export async function authenticate(context: Context): Promise<void> {
     ),
     touched AS (
       UPDATE forge.sessions s
-      SET last_seen_at=now(), idle_expires_at=least(s.absolute_expires_at,now()+make_interval(secs=>$4))
+      SET last_seen_at=now(), idle_expires_at=least(s.absolute_expires_at,
+        now()+make_interval(secs=>CASE WHEN s.client_kind='app' THEN $5::int ELSE $4::int END))
       FROM valid v
       WHERE s.id=v.id AND s.revoked_at IS NULL AND s.last_seen_at <= now()-interval '60 seconds'
     )
     SELECT * FROM valid
-  `, [hash(raw), claims.authUserId, claims.authSessionId, idleSeconds()]);
+  `, [hash(raw), claims.authUserId, claims.authSessionId, idleSeconds(), appIdleSeconds()]);
   if (row && roles.includes(row.role)) {
     const {
       branchTimeZone, branchCurrency, branchDefaultCountryCode, branchFinancialYearStartMonth, branchIsDefault, branchVersion,
@@ -165,7 +174,7 @@ export type User = {
   locked_until: Date | null;
 };
 
-export async function issue(context: Context, user: User, authSessionId: string, preferredBranch?: string) {
+export async function issue(context: Context, user: User, authSessionId: string, preferredBranch?: string, client: ClientKind = "web") {
   const branch = await context.db.one<{ id: string }>(`
     SELECT b.id FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id WHERE ub.user_id=$1
     ORDER BY (b.id=$2) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
@@ -173,14 +182,16 @@ export async function issue(context: Context, user: User, authSessionId: string,
   if (!branch) forbidden("This account has no branch assignment.");
   const raw = token();
   const createdAt = new Date();
-  const expiresAt = new Date(+createdAt + absoluteSeconds() * 1000);
+  const lifetime = client === "app" ? appAbsoluteSeconds() : absoluteSeconds();
+  const idle = client === "app" ? appIdleSeconds() : idleSeconds();
+  const expiresAt = new Date(+createdAt + lifetime * 1000);
   await insert(context.db, "sessions", {
     id: hash(raw), user_id: user.id, active_branch_id: branch.id, auth_session_id: authSessionId,
     created_at: createdAt, last_seen_at: createdAt, absolute_expires_at: expiresAt,
-    idle_expires_at: new Date(Math.min(+expiresAt, +createdAt + idleSeconds() * 1000)),
+    idle_expires_at: new Date(Math.min(+expiresAt, +createdAt + idle * 1000)), client_kind: client,
     client_summary: (context.request.headers.get("user-agent") ?? "").slice(0, 180),
   });
-  context.cookie(sessionCookie, raw, absoluteSeconds());
+  context.cookie(sessionCookie, raw, lifetime);
   refreshCsrf(context, true);
   return {
     user: sessionUser(user.id, user.display_name, user.role, user.section_access ?? null),

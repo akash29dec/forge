@@ -4345,6 +4345,349 @@
           }
         }
       }
+    },
+    "/api/v1/app/content": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Student app design, banners and events (management)",
+        "operationId": "GetStudentAppContent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/settings": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Save the home screen, motion and links (management, If-Match; 0 when never saved)",
+        "operationId": "UpdateStudentAppSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/banners": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a banner (management)",
+        "operationId": "CreateStudentAppBanner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/banners/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a banner (management, If-Match)",
+        "operationId": "UpdateStudentAppBanner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a banner (management)",
+        "operationId": "DeleteStudentAppBanner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add an event (management)",
+        "operationId": "CreateStudentAppEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change or cancel an event (management, If-Match)",
+        "operationId": "UpdateStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete an event and its replies (management)",
+        "operationId": "DeleteStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}/replies": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Who is coming (staff)",
+        "operationId": "ListStudentAppEventReplies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}/reply": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Say whether the signed-in student is coming",
+        "operationId": "ReplyToStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/media": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get a short-lived link to upload a picture or animation (management)",
+        "operationId": "CreateStudentAppUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/media/{branchId}/{file}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Redirect to a short-lived download link",
+        "operationId": "OpenStudentAppMedia",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Found"
+          }
+        }
+      }
+    },
+    "/api/v1/app/sync": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Everything the student app shows, only the parts that changed (students)",
+        "operationId": "SyncStudentApp",
+        "parameters": [
+          {
+            "name": "have",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Hashes the app holds: brand.<version>,content.<md5>,me.<md5>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentAppSyncDto"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5513,6 +5856,14 @@
           },
           "password": {
             "type": "string"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "web",
+              "app"
+            ],
+            "description": "app: long-lived sign-in for the student app, students only"
           }
         },
         "additionalProperties": false
@@ -6863,6 +7214,358 @@
           }
         },
         "additionalProperties": false
+      },
+      "StudentAppSettings": {
+        "required": [
+          "sections",
+          "motion",
+          "links"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "required": [
+                "type",
+                "visible"
+              ],
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "banners",
+                    "next_classes",
+                    "events",
+                    "fees",
+                    "announcements",
+                    "attendance",
+                    "batches",
+                    "links"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "motion": {
+            "required": [
+              "entrance",
+              "speed",
+              "bannerSeconds"
+            ],
+            "type": "object",
+            "properties": {
+              "entrance": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "fade",
+                  "rise",
+                  "slide",
+                  "pop"
+                ]
+              },
+              "speed": {
+                "type": "string",
+                "enum": [
+                  "slow",
+                  "normal",
+                  "fast"
+                ]
+              },
+              "opening": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "bannerSeconds": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "celebrate": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "required": [
+                "label",
+                "icon",
+                "url"
+              ],
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "link",
+                    "whatsapp",
+                    "phone",
+                    "instagram",
+                    "youtube",
+                    "map",
+                    "mail"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "StudentAppBannerRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "animationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buttonLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buttonTarget": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "batch",
+              "style"
+            ]
+          },
+          "audienceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        }
+      },
+      "StudentAppEventRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "venue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "animationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "batch",
+              "style"
+            ]
+          },
+          "audienceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repliesOpen": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "StudentAppReplyRequest": {
+        "required": [
+          "going"
+        ],
+        "type": "object",
+        "properties": {
+          "going": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudentAppUploadRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "image/jpeg",
+              "image/png",
+              "application/zip",
+              "application/json"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StudentAppSyncDto": {
+        "required": [
+          "serverTime"
+        ],
+        "type": "object",
+        "properties": {
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "brand": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          },
+          "content": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          },
+          "me": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          }
+        }
       }
     }
   },
