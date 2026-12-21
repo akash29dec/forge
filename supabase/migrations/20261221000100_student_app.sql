@@ -100,3 +100,4 @@ ALTER TABLE sessions DROP CONSTRAINT IF EXISTS "CK_sessions_client_kind";
 ALTER TABLE sessions ADD CONSTRAINT "CK_sessions_client_kind" CHECK (client_kind IN ('web', 'app'));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON app_settings, app_banners, app_events, app_event_replies TO forge_runtime;
+REVOKE ALL ON app_settings, app_banners, app_events, app_event_replies FROM PUBLIC, anon, authenticated;
