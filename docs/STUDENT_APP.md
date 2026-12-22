@@ -13,7 +13,7 @@ Staff control it on **Studio → Student App** (`/student-app`): home sections, 
 
 1. Apply `supabase/migrations/20261221000100_student_app.sql` **before** deploying. Sign-in reads a column it adds.
 2. Deploy: `npm run cf:build`, then `npm run cf:deploy`.
-3. Give each student a login (role Student) on **Staff accounts**. Staff logins are refused in the app.
+3. Give each student a login on the **Staff** page in the sidebar (`/accounts`): choose the role Student, pick the student, check the email and press Create login. Share the one-time password shown; the app asks the student to choose their own at first sign-in. A Student login marked "Not linked to a student" needs **Link student** before it can open the app. Staff logins are refused in the app.
 4. iPhone: open `https://<your address>/app/` in Safari, tap Share, then Add to Home Screen.
 
 ## How offline works

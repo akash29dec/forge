@@ -6244,6 +6244,13 @@
               "null",
               "string"
             ]
+          },
+          "memberId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The student a Student login belongs to. Left as it is when missing or null."
           }
         },
         "additionalProperties": false
