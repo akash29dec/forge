@@ -1,13 +1,14 @@
-import { useState, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, Check, LogOut, MapPin, X } from "lucide-react";
-import type { AppContent, AppPersonal, SectionType } from "@/lib/student-app/config";
-import { formatMoneyMinor } from "@/lib/format";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { Check, LogOut, MapPin, X } from "lucide-react";
+import type { AppContent, AppPersonal, SectionType, ThemeChoice } from "@/lib/student-app/config";
 import { Animation, Empty, Picture, Section, SPEED } from "./components";
-import { Banners, Batches, ClassList, EventList, FeeSummary, isLive, Links, Notices, Practice } from "./blocks";
-import { ago, dayKey, dayName, plainDate, time } from "./lib/dates";
+import { AttendanceCalendar, Banners, Batches, Cards, ClassList, CurrentPlans, EventList, FeeSummary, isLive, Links, NoticeList, PlanCard } from "./blocks";
+import { ago, dayKey, dayName, money, plainDate, time } from "./lib/dates";
+import { newestNotice } from "./lib/notices";
 import { hrefFor } from "./lib/route";
-import { askForDeletion, reply, replyFor, signOut, type AppData } from "./lib/store";
-import { saveStill, savedStill, savedTheme, saveTheme, type ThemeChoice } from "./lib/theme";
+import { askForDeletion, markNoticesSeen, reply, replyFor, signOut, type AppData } from "./lib/store";
+import { saveStill, savedStill } from "./lib/theme";
+import { ThemePicker } from "./menu";
 
 export interface ScreenProps { data: AppData; me: AppPersonal; content: AppContent; now: number }
 
@@ -19,21 +20,19 @@ export function Home({ data, me, content, now }: ScreenProps) {
   // A null block has nothing to show, so its heading is left out too.
   const blocks: Record<SectionType, () => { body: ReactNode; action?: ReactNode } | null> = {
     banners: () => banners.some((b) => isLive(b, now)) ? { body: <Banners banners={banners} motion={settings.motion} now={now} /> } : null,
+    cards: () => settings.cards.some((c) => c.visible) ? { body: <Cards settings={settings} me={me} events={events} now={now} /> } : null,
+    plan: () => ({ body: <CurrentPlans me={me} today={today} />, action: more(hrefFor("fees"), "All fees") }),
     next_classes: () => ({ body: <ClassList me={me} now={now} limit={3} />, action: more(hrefFor("classes"), "All classes") }),
     events: () => events.some((e) => Date.parse(e.endsAt) > now)
       ? { body: <EventList events={events} me={me} now={now} replies={(id) => replyFor(id, data)} limit={3} />, action: more(hrefFor("events"), "All events") } : null,
     fees: () => ({ body: <FeeSummary me={me} today={today} /> }),
-    announcements: () => announcements.length ? { body: <Notices items={announcements} zone={zone} limit={2} />, action: more(hrefFor("events"), "All") } : null,
-    attendance: () => ({ body: <Practice days={me.attendance} today={today} /> }),
+    announcements: () => announcements.length ? { body: <NoticeList items={announcements} zone={zone} limit={2} />, action: more(hrefFor("notices"), "All") } : null,
+    attendance: () => ({ body: <AttendanceCalendar days={me.attendance} today={today} /> }),
     batches: () => ({ body: <Batches me={me} /> }),
     links: () => settings.links.length ? { body: <Links links={settings.links} /> } : null,
   };
   return (
     <>
-      <header className="hello">
-        <p>{me.branch.name}</p>
-        <h1>Hi {me.student.firstName}</h1>
-      </header>
       {settings.sections.filter((s) => s.visible).map((s, index) => {
         const block = blocks[s.type]();
         return block ? <Section key={s.type} title={s.title} action={block.action} motion={settings.motion} index={index}>{block.body}</Section> : null;
@@ -42,19 +41,9 @@ export function Home({ data, me, content, now }: ScreenProps) {
   );
 }
 
-function Title({ children, back }: { children: ReactNode; back?: string }) {
-  return (
-    <header className="title">
-      {back ? <a href={back} className="icon-button" aria-label="Back"><ArrowLeft size={20} aria-hidden="true" /></a> : null}
-      <h1>{children}</h1>
-    </header>
-  );
-}
-
 export function Classes({ me, now }: ScreenProps) {
   return (
     <>
-      <Title>Classes</Title>
       <div className="section"><ClassList me={me} now={now} /></div>
       <div className="section"><div className="section-head"><h2>My batches</h2></div><Batches me={me} /></div>
     </>
@@ -62,19 +51,13 @@ export function Classes({ me, now }: ScreenProps) {
 }
 
 export function Events({ data, me, content, now }: ScreenProps) {
-  return (
-    <>
-      <Title>Events</Title>
-      <div className="section"><EventList events={content.events} me={me} now={now} replies={(id) => replyFor(id, data)} /></div>
-      <div className="section"><div className="section-head"><h2>Announcements</h2></div><Notices items={content.announcements} zone={me.branch.timeZone} /></div>
-    </>
-  );
+  return <EventList events={content.events} me={me} now={now} replies={(id) => replyFor(id, data)} />;
 }
 
 export function EventDetail({ data, me, content, now, id }: ScreenProps & { id: string }) {
   const [celebrating, setCelebrating] = useState(false);
   const event = content.events.find((e) => e.id === id);
-  if (!event) return <><Title back={hrefFor("events")}>Event</Title><Empty>This event is no longer listed.</Empty></>;
+  if (!event) return <Empty>This event is no longer listed.</Empty>;
   const zone = me.branch.timeZone;
   const answer = replyFor(id, data);
   const waiting = data.pendingReplies[id] !== undefined && !data.syncing;
@@ -87,7 +70,7 @@ export function EventDetail({ data, me, content, now, id }: ScreenProps & { id: 
   };
   return (
     <>
-      <Title back={hrefFor("events")}>{event.title}</Title>
+      <h2 className="page-title">{event.title}</h2>
       <div className={`banner event-hero bg-${event.background}${event.imageRef ? " with-picture" : ""}`}>
         {event.imageRef ? <Picture source={event.imageRef} className="banner-picture" /> : null}
         {event.animationRef ? <Animation name={event.animationRef} speed={SPEED[speed]} className="banner-animation" /> : null}
@@ -116,28 +99,31 @@ export function Fees({ me, now }: ScreenProps) {
   const today = dayKey(now, me.branch.timeZone);
   return (
     <>
-      <Title>Fees</Title>
-      <div className="section"><FeeSummary me={me} today={today} /></div>
-      <div className="section">
-        <div className="section-head"><h2>Enrolments</h2></div>
-        {me.enrolments.length ? <ul className="card">{me.enrolments.map((e) => (
-          <li key={e.id} className="row"><span className="row-main"><b>{e.plan}</b><small>{plainDate(e.startDate)} to {plainDate(e.endDate)}</small></span>
-            <span className={`tag${e.status === "active" ? " good" : ""}`}>{e.status[0]!.toUpperCase() + e.status.slice(1)}</span></li>
-        ))}</ul> : <Empty>No fee plan yet. The front desk can enrol you.</Empty>}
+      <div className="section stack">
+        {me.enrolments.length ? me.enrolments.map((e) => <PlanCard key={e.id} item={e} today={today} />) : <Empty>No fee plan yet. The front desk can enrol you.</Empty>}
       </div>
       <div className="section">
         <div className="section-head"><h2>Invoices</h2></div>
         {me.invoices.length ? <ul className="card">{me.invoices.map((i) => (
-          <li key={i.id} className="row"><span className="row-main"><b>{formatMoneyMinor(i.totalMinor, i.currency)}</b><small>{i.number} · {plainDate(i.issueDate)}</small></span>
-            {i.dueMinor > 0 ? <span className={`tag${i.dueDate && i.dueDate < today ? " bad" : ""}`}>{formatMoneyMinor(i.dueMinor, i.currency)} due</span> : <span className="tag good">Paid</span>}</li>
+          <li key={i.id} className="row"><span className="row-main"><b>{money(i.totalMinor, i.currency)}</b><small>{i.number} · {plainDate(i.issueDate)}</small></span>
+            {i.dueMinor > 0 ? <span className={`tag${i.dueDate && i.dueDate < today ? " bad" : ""}`}>{money(i.dueMinor, i.currency)} due</span> : <span className="tag good">Paid</span>}</li>
         ))}</ul> : <Empty>No invoices yet.</Empty>}
       </div>
     </>
   );
 }
 
-export function Profile({ data, me, onTheme }: ScreenProps & { onTheme: () => void }) {
-  const [theme, setTheme] = useState<ThemeChoice>(savedTheme);
+export function Attendance({ me, now }: ScreenProps) {
+  return <AttendanceCalendar days={me.attendance} today={dayKey(now, me.branch.timeZone)} browse />;
+}
+
+export function Notices({ me, content }: ScreenProps) {
+  const newest = newestNotice(content.announcements);
+  useEffect(() => markNoticesSeen(newest), [newest]);
+  return <NoticeList items={content.announcements} zone={me.branch.timeZone} />;
+}
+
+export function Profile({ data, me, theme }: ScreenProps & { theme: ThemeChoice }) {
   const [still, setStill] = useState(savedStill);
   const [deleting, setDeleting] = useState(false);
   const [reason, setReason] = useState("");
@@ -160,7 +146,6 @@ export function Profile({ data, me, onTheme }: ScreenProps & { onTheme: () => vo
 
   return (
     <>
-      <Title>Profile</Title>
       <div className="card id-card">
         <b className="amount">{student.firstName} {student.lastName}</b>
         <span>Student ID {student.code}</span>
@@ -169,11 +154,7 @@ export function Profile({ data, me, onTheme }: ScreenProps & { onTheme: () => vo
       <div className="section">
         <div className="section-head"><h2>App</h2></div>
         <div className="card settings">
-          <label>Colours
-            <select value={theme} onChange={(e) => { const next = e.target.value as ThemeChoice; setTheme(next); saveTheme(next); onTheme(); }}>
-              <option value="system">Same as phone</option><option value="light">Light</option><option value="dark">Dark</option>
-            </select>
-          </label>
+          <div>Colours<ThemePicker value={theme} /></div>
           <label>Reduce motion
             <input type="checkbox" role="switch" checked={still} onChange={(e) => { setStill(e.target.checked); saveStill(e.target.checked); }} />
           </label>

@@ -2561,7 +2561,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save the home screen, motion and links (management, If-Match; 0 when never saved) */
+        /** Save the home screen, cards, side menu, look, motion and links (management, If-Match; 0 when never saved) */
         put: operations["UpdateStudentAppSettings"];
         post?: never;
         delete?: never;
@@ -3289,7 +3289,7 @@ export interface components {
         StudentAppSettings: {
             sections: {
                 /** @enum {string} */
-                type: "banners" | "next_classes" | "events" | "fees" | "announcements" | "attendance" | "batches" | "links";
+                type: "banners" | "cards" | "plan" | "next_classes" | "events" | "announcements" | "attendance" | "batches" | "fees" | "links";
                 visible: boolean;
                 title?: string;
             }[];
@@ -3309,6 +3309,25 @@ export interface components {
                 icon: "link" | "whatsapp" | "phone" | "instagram" | "youtube" | "map" | "mail";
                 url: string;
             }[];
+            cards: {
+                /** @enum {string} */
+                key: "plans" | "expiry" | "balance" | "attendance" | "next_class" | "events";
+                visible: boolean;
+                label: string;
+            }[];
+            menu: {
+                target: string;
+                label: string;
+                /** @enum {string} */
+                icon: "home" | "megaphone" | "calendar" | "trophy" | "wallet" | "attendance" | "user" | "link" | "whatsapp" | "phone" | "instagram" | "youtube" | "map" | "mail" | "video" | "music" | "book" | "image" | "gift" | "star";
+                visible: boolean;
+            }[];
+            look: {
+                /** @enum {string} */
+                theme: "system" | "light" | "dark";
+                /** @enum {string} */
+                cards: "colourful" | "academy";
+            };
         };
         StudentAppBannerRequest: {
             title?: string;
@@ -3329,6 +3348,7 @@ export interface components {
             sortOrder?: number;
             /** @enum {string} */
             status?: "draft" | "published";
+            pictureOnly?: boolean;
         };
         StudentAppEventRequest: {
             title?: string;

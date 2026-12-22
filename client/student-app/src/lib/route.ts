@@ -18,6 +18,13 @@ export const useHash = () => useSyncExternalStore(subscribe, () => location.hash
 
 export const hrefFor = (screen: Screen, id?: string) => `#/${screen}${id ? `/${encodeURIComponent(id)}` : ""}`;
 
+/** Where a menu line, banner or button leads. */
+export function targetHref(target: string): { href: string; outside: boolean } {
+  if (target.startsWith("screen:")) return { href: hrefFor(target.slice(7) as Screen), outside: false };
+  if (target.startsWith("event:")) return { href: hrefFor("events", target.slice(6)), outside: false };
+  return { href: target, outside: true };
+}
+
 /** One step back inside the app. False on the home screen, where back leaves the app. */
 export function goBack(): boolean {
   const { screen, id } = parseRoute(location.hash);

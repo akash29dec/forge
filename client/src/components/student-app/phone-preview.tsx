@@ -1,16 +1,16 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef } from "react";
-import type { AppBrand, AppContent } from "@/lib/student-app/config";
+import type { AppBrand, AppContent, ThemeChoice } from "@/lib/student-app/config";
 
 function show(target: Window, screen: string) {
   target.location.hash = `#/${screen}`;
 }
 
 /** The real student app in a frame, drawing the unsaved design with a made-up student. */
-export function PhonePreview({ brand, content, screen }: { brand: AppBrand; content: AppContent; screen: string }) {
+export function PhonePreview({ brand, content, screen, theme }: { brand: AppBrand; content: AppContent; screen: string; theme: ThemeChoice | null }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const latest = useRef({ brand, content });
+  const latest = useRef({ brand, content, theme });
   const ready = useRef(false);
 
   const send = useCallback(() => {
@@ -18,10 +18,10 @@ export function PhonePreview({ brand, content, screen }: { brand: AppBrand; cont
   }, []);
 
   useEffect(() => {
-    latest.current = { brand, content };
+    latest.current = { brand, content, theme };
     const timer = setTimeout(send, 150);
     return () => clearTimeout(timer);
-  }, [brand, content, send]);
+  }, [brand, content, theme, send]);
 
   useEffect(() => {
     const listen = (event: MessageEvent) => {

@@ -11,8 +11,8 @@ import { audit } from "../services/audit";
 import { branch } from "./branches";
 import { brandProjection } from "./branding";
 import {
-  BACKGROUND_KEYS, ENTRANCES, LINK_ICONS, MEDIA_KEY, SECTION_TYPES, SPEEDS, defaultSettings, isAnimationRef, isButtonTarget,
-  isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
+  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, ENTRANCES, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, THEMES,
+  defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
 } from "../../lib/student-app/config";
 
 /*
@@ -52,6 +52,21 @@ export function settingsInput(body: Data): AppSettings {
     seen.add(type);
     return { type, visible: bool(row?.visible, "visible"), title: optional(row?.title, "Section title", 40) ?? "" };
   });
+  if (!Array.isArray(body.cards) || body.cards.length > CARD_TYPES.length) invalid("cards must be a list.");
+  const cardKeys = CARD_TYPES.map((c) => c.key);
+  const cards = body.cards.map((item) => {
+    const row = item as Data | null;
+    return { key: choice(row?.key, "card", cardKeys), visible: bool(row?.visible, "visible"), label: string(row?.label, "Card name", 24) };
+  });
+  if (new Set(cards.map((c) => c.key)).size !== cards.length) invalid("Each card can be used once.");
+  if (!Array.isArray(body.menu) || body.menu.length > MAX_MENU_ITEMS) invalid(`Keep at most ${MAX_MENU_ITEMS} lines in the side menu.`);
+  const menu = body.menu.map((item) => {
+    const row = item as Data | null;
+    const target = string(row?.target, "Menu address", 600);
+    if (!APP_SCREENS.some((s) => `screen:${s.key}` === target) && !isLinkUrl(target)) invalid("Menu links must start with https://, tel: or mailto:.");
+    return { target, label: string(row?.label, "Menu name", 24), icon: choice(row?.icon, "icon", MENU_ICONS), visible: bool(row?.visible, "visible") };
+  });
+  const look = (body.look ?? {}) as Data;
   const motion = (body.motion ?? {}) as Data;
   const animation = (value: unknown, field: string) =>
     ref(value, field, isAnimationRef, "Choose an animation from the list, upload one, or paste a lottie.host link.");
@@ -63,7 +78,8 @@ export function settingsInput(body: Data): AppSettings {
     return { label: string(row?.label, "Link name", 24), icon: choice(row?.icon, "icon", LINK_ICONS), url };
   });
   return normalizeSettings({
-    sections, links,
+    sections, cards, menu, links,
+    look: { theme: choice(look.theme, "theme", THEMES), cards: choice(look.cards, "card colours", CARD_STYLES) },
     motion: {
       entrance: choice(motion.entrance, "entrance", ENTRANCES),
       speed: choice(motion.speed, "speed", SPEEDS),
@@ -88,7 +104,7 @@ async function audience(context: Context, body: Data, current?: { audience: stri
 
 // ---------- Settings ----------
 
-type SettingsRow = { sections: unknown; motion: unknown; links: unknown; version: number };
+type SettingsRow = { sections: unknown; cards: unknown; menu: unknown; look: unknown; motion: unknown; links: unknown; version: number };
 
 async function putSettings(context: Context) {
   const a = identify(context);
@@ -98,13 +114,15 @@ async function putSettings(context: Context) {
     const current = await context.db.one<{ version: number }>("SELECT version FROM forge.app_settings WHERE branch_id=$1 FOR UPDATE", [a.branchId]);
     matchVersion(context, current?.version ?? 0);
     const saved = await context.db.one<{ version: number }>(`
-      INSERT INTO forge.app_settings (branch_id,sections,motion,links,version,updated_by,updated_at)
-      VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,1,$5,now())
+      INSERT INTO forge.app_settings (branch_id,sections,motion,links,cards,menu,look,version,updated_by,updated_at)
+      VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,1,$5,now())
       ON CONFLICT (branch_id) DO UPDATE SET sections=excluded.sections,motion=excluded.motion,links=excluded.links,
+        cards=excluded.cards,menu=excluded.menu,look=excluded.look,
         version=forge.app_settings.version+1,updated_by=excluded.updated_by,updated_at=now()
         WHERE forge.app_settings.version=$6
       RETURNING version
-    `, [a.branchId, JSON.stringify(next.sections), JSON.stringify(next.motion), JSON.stringify(next.links), a.userId, current?.version ?? 0]);
+    `, [a.branchId, JSON.stringify(next.sections), JSON.stringify(next.motion), JSON.stringify(next.links), a.userId, current?.version ?? 0,
+      JSON.stringify(next.cards), JSON.stringify(next.menu), JSON.stringify(next.look)]);
     if (!saved) conflict("Someone else saved the app design first. Reload and try again.");
     await audit(context, "student_app.design_saved", "app_settings", a.branchId, { version: saved.version });
     etag(context, saved.version);
@@ -117,9 +135,9 @@ async function putSettings(context: Context) {
 type Banner = {
   id: string; title: string; body: string | null; imageRef: string | null; background: string; animationRef: string | null;
   buttonLabel: string | null; buttonTarget: string | null; audience: string; audienceId: string | null;
-  startsAt: Date; endsAt: Date | null; sortOrder: number; status: string; version: number;
+  startsAt: Date; endsAt: Date | null; sortOrder: number; status: string; pictureOnly: boolean; version: number;
 };
-const bannerFields = `id,title,body,image_ref AS "imageRef",background,animation_ref AS "animationRef",button_label AS "buttonLabel",
+const bannerFields = `id,title,body,image_ref AS "imageRef",picture_only AS "pictureOnly",background,animation_ref AS "animationRef",button_label AS "buttonLabel",
   button_target AS "buttonTarget",audience,audience_id AS "audienceId",starts_at AS "startsAt",ends_at AS "endsAt",
   sort_order AS "sortOrder",status,version`;
 
@@ -149,9 +167,13 @@ async function writeBanner(context: Context, isUpdate: boolean) {
       endsAt: pick("endsAt", (v) => (v == null || v === "" ? null : new Date(instant(v, "End"))), null as Date | null),
       sortOrder: pick("sortOrder", (v) => integer(v, "sortOrder", 0, 1000), 0),
       status: pick("status", (v) => choice(v, "status", ["draft", "published"]) as string, "draft"),
+      pictureOnly: pick("pictureOnly", (v) => bool(v, "pictureOnly"), false),
     };
     if (!next.title) invalid("Title is required.");
-    if (!next.buttonLabel !== !next.buttonTarget) invalid("A button needs both its text and where it goes.");
+    if (next.pictureOnly && !next.imageRef) invalid("Add the picture first, or turn off “Show only the picture”.");
+    // On a picture-only banner the whole picture is the button, so it needs no text.
+    if (next.pictureOnly) next.buttonLabel = null;
+    else if (!next.buttonLabel !== !next.buttonTarget) invalid("A button needs both its text and where it goes.");
     if (next.endsAt && next.endsAt <= next.startsAt) invalid("The banner must end after it starts.");
     const target = await audience(context, body, existing);
     if (next.buttonTarget?.startsWith("event:")
@@ -160,7 +182,7 @@ async function writeBanner(context: Context, isUpdate: boolean) {
     const columns = {
       title: next.title, body: next.body, image_ref: next.imageRef, background: next.background, animation_ref: next.animationRef,
       button_label: next.buttonLabel, button_target: next.buttonTarget, audience: target.audience, audience_id: target.audienceId,
-      starts_at: next.startsAt, ends_at: next.endsAt, sort_order: next.sortOrder, status: next.status,
+      starts_at: next.startsAt, ends_at: next.endsAt, sort_order: next.sortOrder, status: next.status, picture_only: next.pictureOnly,
     };
     await save(context, "app_banners", bannerId, columns, Boolean(existing));
     await audit(context, `app_banner.${existing ? "updated" : "created"}`, "app_banner", bannerId, { title: next.title, status: next.status });
@@ -267,7 +289,7 @@ async function eventReplies(context: Context) {
 async function content(context: Context) {
   queryKeys(context, []);
   const a = identify(context);
-  const settings = await context.db.one<SettingsRow>("SELECT sections,motion,links,version FROM forge.app_settings WHERE branch_id=$1", [a.branchId]);
+  const settings = await context.db.one<SettingsRow>("SELECT sections,cards,menu,look,motion,links,version FROM forge.app_settings WHERE branch_id=$1", [a.branchId]);
   const banners = await context.db.rows(`SELECT ${bannerFields} FROM forge.app_banners WHERE branch_id=$1 ORDER BY sort_order,created_at DESC LIMIT ${MAX_BANNERS}`, [a.branchId]);
   const events = await context.db.rows(`
     SELECT ${eventFields},(SELECT count(*)::int FROM forge.app_event_replies r WHERE r.event_id=e.id AND r.going) AS "goingCount"
@@ -338,9 +360,10 @@ const syncSql = `
     WHERE bm.member_id=$2 AND bm.branch_id=$1 AND bm.left_on IS NULL AND b.status<>'archived'
   ), content AS MATERIALIZED (
     SELECT jsonb_build_object(
-      'settings',(SELECT jsonb_build_object('sections',sections,'motion',motion,'links',links) FROM forge.app_settings WHERE branch_id=$1),
+      'settings',(SELECT jsonb_build_object('sections',sections,'cards',cards,'menu',menu,'look',look,'motion',motion,'links',links) FROM forge.app_settings WHERE branch_id=$1),
       'banners',coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'body',b.body,'imageRef',b.image_ref,
           'background',b.background,'animationRef',b.animation_ref,'buttonLabel',b.button_label,'buttonTarget',b.button_target,
+          'pictureOnly',b.picture_only,
           'startsAt',b.starts_at,'endsAt',b.ends_at) ORDER BY b.sort_order,b.created_at DESC)
         FROM forge.app_banners b WHERE b.branch_id=$1 AND b.status='published' AND (b.ends_at IS NULL OR b.ends_at>now())
           AND b.starts_at<now()+interval '14 days' AND ${forStudent("b")}),'[]'),
@@ -360,8 +383,11 @@ const syncSql = `
         WHERE m.id=$2 AND m.branch_id=$1 AND m.status<>'anonymized'),
       'branch',(SELECT jsonb_build_object('name',name,'timeZone',time_zone,'currency',currency) FROM forge.branches WHERE id=$1),
       'enrolments',coalesce((SELECT jsonb_agg(t ORDER BY t."startDate" DESC) FROM (
-        SELECT s.id,p.name AS plan,s.start_date AS "startDate",s.end_date AS "endDate",s.status FROM forge.memberships s
+        SELECT s.id,p.name AS plan,s.start_date AS "startDate",s.end_date AS "endDate",s.status,s.currency,
+          coalesce(f.total,s.price_minor) AS "totalMinor",coalesce(f.paid,0) AS "paidMinor" FROM forge.memberships s
         JOIN forge.plan_versions v ON v.id=s.plan_version_id JOIN forge.plans p ON p.id=v.plan_id
+        LEFT JOIN LATERAL (SELECT sum(i.total_minor) AS total,sum((SELECT sum(amount_minor) FROM forge.payment_allocations WHERE invoice_id=i.id)) AS paid
+          FROM forge.invoices i WHERE i.branch_id=$1 AND i.member_id=$2 AND i.membership_id=s.id AND i.status<>'void') f ON true
         WHERE s.branch_id=$1 AND s.member_id=$2 ORDER BY s.start_date DESC LIMIT 6) t),'[]'),
       'invoices',coalesce((SELECT jsonb_agg(t ORDER BY t."issueDate" DESC,t.id) FROM (
         SELECT i.id,i.number,i.status,i.issue_date AS "issueDate",i.due_date AS "dueDate",i.total_minor AS "totalMinor",i.currency,
@@ -381,7 +407,7 @@ const syncSql = `
           AND (bk.id IS NOT NULL OR c.batch_id IN (SELECT batch_id FROM mine))
         ORDER BY c.starts_at,c.id LIMIT 40) t),'[]'),
       'attendance',coalesce((SELECT jsonb_agg(t.day ORDER BY t.day DESC) FROM (
-        SELECT DISTINCT gym_day AS day FROM forge.attendance WHERE branch_id=$1 AND member_id=$2 ORDER BY gym_day DESC LIMIT 62) t),'[]'),
+        SELECT DISTINCT gym_day AS day FROM forge.attendance WHERE branch_id=$1 AND member_id=$2 ORDER BY gym_day DESC LIMIT 92) t),'[]'),
       'replies',coalesce((SELECT jsonb_object_agg(r.event_id,r.going) FROM forge.app_event_replies r
         JOIN forge.app_events e ON e.id=r.event_id WHERE r.member_id=$2 AND r.branch_id=$1 AND e.ends_at>now()),'{}')
     ) AS body

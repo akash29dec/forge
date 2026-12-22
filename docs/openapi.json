@@ -4365,7 +4365,7 @@
         "tags": [
           "Forge.Api"
         ],
-        "summary": "Save the home screen, motion and links (management, If-Match; 0 when never saved)",
+        "summary": "Save the home screen, cards, side menu, look, motion and links (management, If-Match; 0 when never saved)",
         "operationId": "UpdateStudentAppSettings",
         "requestBody": {
           "content": {
@@ -7225,6 +7225,9 @@
       "StudentAppSettings": {
         "required": [
           "sections",
+          "cards",
+          "menu",
+          "look",
           "motion",
           "links"
         ],
@@ -7243,12 +7246,14 @@
                   "type": "string",
                   "enum": [
                     "banners",
+                    "cards",
+                    "plan",
                     "next_classes",
                     "events",
-                    "fees",
                     "announcements",
                     "attendance",
                     "batches",
+                    "fees",
                     "links"
                   ]
                 },
@@ -7335,6 +7340,108 @@
                 }
               }
             }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "required": [
+                "key",
+                "visible",
+                "label"
+              ],
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "plans",
+                    "expiry",
+                    "balance",
+                    "attendance",
+                    "next_class",
+                    "events"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "required": [
+                "target",
+                "label",
+                "icon",
+                "visible"
+              ],
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "home",
+                    "megaphone",
+                    "calendar",
+                    "trophy",
+                    "wallet",
+                    "attendance",
+                    "user",
+                    "link",
+                    "whatsapp",
+                    "phone",
+                    "instagram",
+                    "youtube",
+                    "map",
+                    "mail",
+                    "video",
+                    "music",
+                    "book",
+                    "image",
+                    "gift",
+                    "star"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "look": {
+            "required": [
+              "theme",
+              "cards"
+            ],
+            "type": "object",
+            "properties": {
+              "theme": {
+                "type": "string",
+                "enum": [
+                  "system",
+                  "light",
+                  "dark"
+                ]
+              },
+              "cards": {
+                "type": "string",
+                "enum": [
+                  "colourful",
+                  "academy"
+                ]
+              }
+            }
           }
         }
       },
@@ -7412,6 +7519,9 @@
               "draft",
               "published"
             ]
+          },
+          "pictureOnly": {
+            "type": "boolean"
           }
         }
       },

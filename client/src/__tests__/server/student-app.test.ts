@@ -26,6 +26,19 @@ describe("Student app design", () => {
     expect(sections.map((s) => s.type).sort()).toEqual(SECTION_TYPES.map((s) => s.type).sort());
   });
 
+  it("keeps a way home in the side menu and refuses unsafe menu links and repeated cards", () => {
+    const design = defaultSettings();
+    const menu = [{ target: "screen:fees", label: "Payment", icon: "wallet", visible: true }, { target: "https://youtube.com/@academy", label: "Videos", icon: "video", visible: true }];
+    const saved = settingsInput({ ...design, menu, cards: [{ key: "balance", label: "Dues", visible: true }], look: { theme: "dark", cards: "academy" } });
+    expect(saved.menu[0]).toMatchObject({ target: "screen:home", visible: true });
+    expect(saved.menu.filter((m) => m.visible).map((m) => m.label)).toEqual(["Home", "Payment", "Videos"]);
+    expect(saved.cards.filter((c) => c.visible)).toEqual([{ key: "balance", label: "Dues", visible: true }]);
+    expect(saved.look).toEqual({ theme: "dark", cards: "academy" });
+    expect(settingsInput({ ...design, menu: [{ ...design.menu[0]!, visible: false }] }).menu[0]!.visible).toBe(true);
+    expect(() => settingsInput({ ...design, menu: [{ ...menu[1]!, target: "javascript:alert(1)" }] })).toThrow(/https/);
+    expect(() => settingsInput({ ...design, cards: [design.cards[0]!, design.cards[0]!] })).toThrow(/once/);
+  });
+
   it("only allows safe pictures, animations and button targets", () => {
     expect(isImageRef("https://example.com/a.jpg")).toBe(true);
     expect(isImageRef("http://example.com/a.jpg")).toBe(false);

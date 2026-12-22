@@ -1,23 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import { CalendarDays, Home as HomeIcon, IndianRupee, RefreshCw, Sparkles, User, WifiOff } from "lucide-react";
-import type { AppSettings } from "@/lib/student-app/config";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, Bell, Menu, WifiOff } from "lucide-react";
+import { APP_SCREENS, type AppSettings } from "@/lib/student-app/config";
 import { Animation, SPEED } from "./components";
+import { isPreview } from "./lib/mode";
 import { hideSplash, isNative, matchStatusBar, onBackButton, onResume } from "./lib/native";
-import { isPreview } from "./lib/preview";
-import { goBack, hrefFor, parseRoute, useHash, type Screen } from "./lib/route";
-import { setState, sync, syncIfStale, useApp, type AppData } from "./lib/store";
-import { applyTheme, savedTheme, useStill } from "./lib/theme";
+import { newestNotice } from "./lib/notices";
+import { goBack, hrefFor, parseRoute, useHash } from "./lib/route";
+import { setState, syncIfStale, useApp, type AppData } from "./lib/store";
+import { applyTheme, useStill } from "./lib/theme";
 import { useAppUpdate } from "./lib/update";
-import { Classes, EventDetail, Events, Fees, Home, Profile } from "./screens";
+import { SideMenu } from "./menu";
+import { Attendance, Classes, EventDetail, Events, Fees, Home, Notices, Profile } from "./screens";
 import { Logo, SignIn } from "./sign-in";
-
-const TABS: { screen: Screen; label: string; icon: typeof HomeIcon }[] = [
-  { screen: "home", label: "Home", icon: HomeIcon },
-  { screen: "classes", label: "Classes", icon: CalendarDays },
-  { screen: "events", label: "Events", icon: Sparkles },
-  { screen: "fees", label: "Fees", icon: IndianRupee },
-  { screen: "profile", label: "Profile", icon: User },
-];
 
 function useClock(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -45,30 +39,51 @@ function Opening({ data, settings, onDone }: { data: AppData; settings: AppSetti
   );
 }
 
+/** Menu or back on the left, the page's name, then notices and the student's own page. */
+function TopBar({ title, note, back, onMenu, unread, initials }: {
+  title: ReactNode; note?: string; back?: string; onMenu: () => void; unread: boolean; initials: string;
+}) {
+  return (
+    <header className="bar">
+      {back ? <a href={back} className="icon-button" aria-label="Back"><ArrowLeft size={24} aria-hidden="true" /></a>
+        : <button type="button" className="icon-button" aria-label="Menu" onClick={onMenu}><Menu size={24} aria-hidden="true" /></button>}
+      <div className="bar-title"><h1>{title}</h1>{note ? <small>{note}</small> : null}</div>
+      <a href={hrefFor("notices")} className="icon-button" aria-label={unread ? "Announcements, new" : "Announcements"}><Bell size={22} aria-hidden="true" />{unread ? <i className="unread" /> : null}</a>
+      <a href={hrefFor("profile")} className="avatar" aria-label="Profile">{initials}</a>
+    </header>
+  );
+}
+
 export function App() {
   const data = useApp();
-  const route = parseRoute(useHash());
+  const hash = useHash();
+  const route = parseRoute(hash);
   const now = useClock();
   const still = useStill();
   const update = useAppUpdate();
   const [opened, setOpened] = useState(isPreview());
   const [signingIn, setSigningIn] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const page = useRef<HTMLElement>(null);
   const palette = data.brand?.palette;
   const [finishOpening] = useState(() => () => setOpened(true));
 
-  const [paint] = useState(() => (colors: readonly string[]) => matchStatusBar(applyTheme(colors, savedTheme())));
+  const theme = data.theme ?? data.content?.settings.look.theme ?? "system";
   useEffect(() => {
-    paint(palette ?? []);
+    const paint = () => matchStatusBar(applyTheme(palette ?? [], theme));
+    paint();
     const media = matchMedia("(prefers-color-scheme: dark)");
-    const change = () => paint(palette ?? []);
-    media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
-  }, [paint, palette]);
+    media.addEventListener("change", paint);
+    return () => media.removeEventListener("change", paint);
+  }, [palette, theme]);
 
   useEffect(() => { if (data.brand) document.title = data.brand.name; }, [data.brand]);
   useEffect(() => { if (data.phase !== "starting") hideSplash(); }, [data.phase]);
-  useEffect(() => onBackButton(goBack), []);
+  useEffect(() => onBackButton(() => {
+    if (!menuOpen) return goBack();
+    setMenuOpen(false);
+    return true;
+  }), [menuOpen]);
   useEffect(() => {
     if (isPreview()) return;
     const online = () => { setState({ online: true }); syncIfStale(); };
@@ -94,9 +109,22 @@ export function App() {
 
   const { me, content } = data;
   const props = { data, me, content, now };
+  const { student } = me;
+  const { menu } = content.settings;
+  // A page is called what the academy named its menu line.
+  const name = menu.find((m) => m.target === `screen:${route.screen}`)?.label ?? APP_SCREENS.find((s) => s.key === route.screen)!.label;
+  const home = route.screen === "home";
+  // The App designer opens the menu by going to #/menu.
+  const previewMenu = isPreview() && hash === "#/menu";
   const showOpening = !opened && !still && Boolean(content.settings.motion.opening);
   return (
     <>
+      <TopBar
+        title={home ? `Hi, ${student.firstName}` : name} note={home ? me.branch.name : undefined}
+        back={route.screen === "events" && route.id ? hrefFor("events") : undefined} onMenu={() => setMenuOpen(true)}
+        unread={newestNotice(content.announcements) > data.seenNotice}
+        initials={`${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase()}
+      />
       <main ref={page} className="page">
         {!data.online ? <p className="strip" role="status"><WifiOff size={16} aria-hidden="true" />Offline. Showing your saved information.</p> : null}
         {data.needsSignIn ? <p className="strip"><span>Sign in again to get updates.</span><button type="button" onClick={() => setSigningIn(true)}>Sign in</button></p> : null}
@@ -106,18 +134,12 @@ export function App() {
           : route.screen === "classes" ? <Classes {...props} />
             : route.screen === "events" ? (route.id ? <EventDetail key={route.id} {...props} id={route.id} /> : <Events {...props} />)
               : route.screen === "fees" ? <Fees {...props} />
-                : <Profile {...props} onTheme={() => paint(palette ?? [])} />}
-        {!isPreview() ? (
-          <button type="button" className="refresh" disabled={data.syncing} onClick={() => void sync({ manual: true })}>
-            <RefreshCw size={16} aria-hidden="true" className={data.syncing ? "spin" : ""} />{data.syncing ? "Updating…" : "Refresh"}
-          </button>
-        ) : null}
+                : route.screen === "attendance" ? <Attendance {...props} />
+                  : route.screen === "notices" ? <Notices {...props} />
+                    : <Profile {...props} theme={theme} />}
       </main>
-      <nav className="tabs" aria-label="Main">
-        {TABS.map(({ screen, label, icon: Icon }) => (
-          <a key={screen} href={hrefFor(screen)} aria-current={route.screen === screen ? "page" : undefined}><Icon size={22} aria-hidden="true" />{label}</a>
-        ))}
-      </nav>
+      <SideMenu open={menuOpen || previewMenu} data={data} items={menu} screen={route.screen} theme={theme}
+        onClose={() => { setMenuOpen(false); if (previewMenu) location.hash = hrefFor("home"); }} />
       {showOpening ? <Opening data={data} settings={content.settings} onDone={finishOpening} /> : null}
       {!isNative && !isPreview() ? <InstallHint /> : null}
     </>

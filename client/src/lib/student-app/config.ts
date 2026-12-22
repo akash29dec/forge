@@ -1,25 +1,49 @@
 /**
- * What an admin can control in the student app: home sections, motion, quick
- * links, banner looks and animations.
+ * What an admin can control in the student app: home sections and cards, the
+ * side menu, colours, motion, quick links, banner looks and animations.
  *
  * Shared by the API (to validate), the App designer page (to edit) and the
  * student app itself (to draw), so all three always agree. No framework or
  * server imports in here: the app bundle includes this file.
  */
 
+/** In the order a new academy starts with. `start` marks the ones switched on at first, to keep the home screen short. */
 export const SECTION_TYPES = [
-  { type: "banners", label: "Banners", hint: "The sliding banners you publish", title: "" },
-  { type: "next_classes", label: "Next classes", hint: "The student's upcoming classes", title: "Your next classes" },
-  { type: "events", label: "Events", hint: "Workshops, recitals and shows", title: "Events" },
-  { type: "fees", label: "Fees", hint: "Fee plan, end date and anything unpaid", title: "Fees" },
-  { type: "announcements", label: "Announcements", hint: "Notices from the Announcements page", title: "Announcements" },
-  { type: "attendance", label: "Attendance", hint: "Classes attended this month", title: "Your practice" },
-  { type: "batches", label: "My batches", hint: "Weekly batch timings", title: "My batches" },
-  { type: "links", label: "Quick links", hint: "Buttons such as WhatsApp, Instagram or Call us", title: "Quick links" },
+  { type: "banners", label: "Banners", hint: "The sliding banners you publish", title: "", start: true },
+  { type: "cards", label: "Summary cards", hint: "Plans, end date, balance and attendance at a glance", title: "", start: true },
+  { type: "plan", label: "Fee plan details", hint: "Each current plan with its fee, amount paid and balance", title: "My fee plan", start: true },
+  { type: "next_classes", label: "Next classes", hint: "The student's upcoming classes", title: "Next classes", start: true },
+  { type: "events", label: "Events", hint: "Workshops, competitions, recitals and shows", title: "Events", start: true },
+  { type: "announcements", label: "Announcements", hint: "Notices from the Announcements page", title: "Announcements", start: false },
+  { type: "attendance", label: "Attendance calendar", hint: "This month, with the days attended", title: "Attendance", start: false },
+  { type: "batches", label: "My batches", hint: "Weekly batch timings", title: "My batches", start: false },
+  { type: "fees", label: "Amount to pay", hint: "One line with anything unpaid", title: "Fees", start: false },
+  { type: "links", label: "Quick links", hint: "Buttons such as WhatsApp, Instagram or Call us", title: "Quick links", start: false },
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number]["type"];
 export interface AppSection { type: SectionType; visible: boolean; title: string }
+
+/** The coloured cards near the top of the home screen. */
+export const CARD_TYPES = [
+  { key: "plans", label: "Active plans", start: true },
+  { key: "expiry", label: "Valid until", start: true },
+  { key: "balance", label: "Balance to pay", start: true },
+  { key: "attendance", label: "Attendance this month", start: true },
+  { key: "next_class", label: "Next class", start: false },
+  { key: "events", label: "Upcoming events", start: false },
+] as const;
+export type CardKey = (typeof CARD_TYPES)[number]["key"];
+export interface AppCard { key: CardKey; visible: boolean; label: string }
+
+export const THEMES = ["system", "light", "dark"] as const;
+export type ThemeChoice = (typeof THEMES)[number];
+export const CARD_STYLES = ["colourful", "academy"] as const;
+export interface AppLook {
+  /** Colour mode for students who have not picked one themselves. */
+  theme: ThemeChoice;
+  cards: (typeof CARD_STYLES)[number];
+}
 
 export const ENTRANCES = ["none", "fade", "rise", "slide", "pop"] as const;
 export const SPEEDS = ["slow", "normal", "fast"] as const;
@@ -37,6 +61,14 @@ export interface AppMotion {
 
 export const LINK_ICONS = ["link", "whatsapp", "phone", "instagram", "youtube", "map", "mail"] as const;
 export interface AppLink { label: string; icon: (typeof LINK_ICONS)[number]; url: string }
+
+export const MENU_ICONS = [
+  "home", "megaphone", "calendar", "trophy", "wallet", "attendance", "user", ...LINK_ICONS, "video", "music", "book", "image", "gift", "star",
+] as const;
+export type MenuIcon = (typeof MENU_ICONS)[number];
+/** One line in the side menu: an app screen, or a link the academy added. */
+export interface AppMenuItem { target: string; label: string; icon: MenuIcon; visible: boolean }
+export const MAX_MENU_ITEMS = 20;
 
 /** Animations that ship inside the app, so they also play offline. */
 export const ANIMATIONS = [
@@ -60,13 +92,15 @@ export const BACKGROUNDS = [
 export type BackgroundKey = (typeof BACKGROUNDS)[number]["key"];
 export const BACKGROUND_KEYS = BACKGROUNDS.map((b) => b.key) as unknown as readonly [BackgroundKey, ...BackgroundKey[]];
 
-/** Screens a banner button can open. */
+/** Screens a menu line or banner can open. */
 export const APP_SCREENS = [
-  { key: "home", label: "Home" },
-  { key: "classes", label: "Classes" },
-  { key: "events", label: "Events" },
-  { key: "fees", label: "Fees" },
-  { key: "profile", label: "Profile" },
+  { key: "home", label: "Home", icon: "home" },
+  { key: "notices", label: "Announcements", icon: "megaphone" },
+  { key: "classes", label: "Classes", icon: "calendar" },
+  { key: "events", label: "Events", icon: "trophy" },
+  { key: "fees", label: "Fees", icon: "wallet" },
+  { key: "attendance", label: "Attendance", icon: "attendance" },
+  { key: "profile", label: "Profile", icon: "user" },
 ] as const;
 
 export const MEDIA_KEY = /^media\/[A-Za-z0-9_-]{2,64}\/[a-f0-9]{32}\.(webp|jpg|png|lottie|json)$/;
@@ -109,13 +143,20 @@ export function isLinkUrl(value: string): boolean {
   return value.length <= 600 && LINK_URL.test(value);
 }
 
-export interface AppSettings { sections: AppSection[]; motion: AppMotion; links: AppLink[] }
+export interface AppSettings { sections: AppSection[]; cards: AppCard[]; menu: AppMenuItem[]; look: AppLook; motion: AppMotion; links: AppLink[] }
 
 export const DEFAULT_MOTION: AppMotion = { entrance: "rise", speed: "normal", opening: "pulse", bannerSeconds: 6, celebrate: "confetti" };
+export const DEFAULT_LOOK: AppLook = { theme: "system", cards: "colourful" };
+
+const defaultCards = (): AppCard[] => CARD_TYPES.map(({ key, label, start }) => ({ key, label, visible: start }));
+const defaultMenu = (): AppMenuItem[] => APP_SCREENS.map(({ key, label, icon }) => ({ target: `screen:${key}`, label, icon, visible: true }));
 
 export function defaultSettings(): AppSettings {
   return {
-    sections: SECTION_TYPES.map(({ type, title }) => ({ type, title, visible: type !== "links" })),
+    sections: SECTION_TYPES.map(({ type, title, start }) => ({ type, title, visible: start })),
+    cards: defaultCards(),
+    menu: defaultMenu(),
+    look: { ...DEFAULT_LOOK },
     motion: { ...DEFAULT_MOTION },
     links: [],
   };
@@ -123,6 +164,44 @@ export function defaultSettings(): AppSettings {
 
 const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+
+function normalizeCards(value: unknown): AppCard[] {
+  if (!Array.isArray(value) || !value.length) return defaultCards();
+  const cards: AppCard[] = [];
+  for (const item of value) {
+    const row = record(item);
+    const known = CARD_TYPES.find((c) => c.key === row.key);
+    if (!known || cards.some((c) => c.key === known.key)) continue;
+    const label = typeof row.label === "string" ? row.label.trim().slice(0, 24) : "";
+    cards.push({ key: known.key, visible: row.visible !== false, label: label || known.label });
+  }
+  for (const known of CARD_TYPES) if (!cards.some((c) => c.key === known.key)) cards.push({ key: known.key, visible: false, label: known.label });
+  return cards;
+}
+
+/** Home can be moved and renamed but never hidden, so there is always a way back. */
+function normalizeMenu(value: unknown): AppMenuItem[] {
+  if (!Array.isArray(value) || !value.length) return defaultMenu();
+  const menu: AppMenuItem[] = [];
+  for (const item of value.slice(0, MAX_MENU_ITEMS)) {
+    const row = record(item);
+    const target = typeof row.target === "string" ? row.target : "";
+    const screen = APP_SCREENS.find((s) => `screen:${s.key}` === target);
+    if (screen ? menu.some((m) => m.target === target) : !isLinkUrl(target)) continue;
+    const label = typeof row.label === "string" ? row.label.trim().slice(0, 24) : "";
+    if (!label && !screen) continue;
+    menu.push({
+      target, label: label || screen!.label, visible: screen?.key === "home" || row.visible !== false,
+      icon: MENU_ICONS.find((i) => i === row.icon) ?? screen?.icon ?? "link",
+    });
+  }
+  for (const item of defaultMenu()) {
+    if (menu.some((m) => m.target === item.target)) continue;
+    if (item.target === "screen:home") menu.unshift(item);
+    else menu.push({ ...item, visible: false });
+  }
+  return menu;
+}
 
 /**
  * Makes any stored or received settings safe to draw. Unknown sections (from a
@@ -165,7 +244,12 @@ export function normalizeSettings(value: unknown): AppSettings {
     if (!label || typeof row.url !== "string" || !isLinkUrl(row.url)) return [];
     return [{ label, url: row.url, icon: LINK_ICONS.find((i) => i === row.icon) ?? "link" }];
   }).slice(0, 8);
-  return { sections, motion, links };
+  const l = record(raw.look);
+  const look: AppLook = {
+    theme: THEMES.find((t) => t === l.theme) ?? DEFAULT_LOOK.theme,
+    cards: CARD_STYLES.find((c) => c === l.cards) ?? DEFAULT_LOOK.cards,
+  };
+  return { sections, cards: normalizeCards(raw.cards), menu: normalizeMenu(raw.menu), look, motion, links };
 }
 
 // ---------- What the app receives ----------
@@ -173,6 +257,8 @@ export function normalizeSettings(value: unknown): AppSettings {
 export interface AppBanner {
   id: string; title: string; body: string | null; imageRef: string | null; background: string; animationRef: string | null;
   buttonLabel: string | null; buttonTarget: string | null; startsAt: string; endsAt: string | null;
+  /** Show the picture whole, without text over it: for posters that already carry their own words. */
+  pictureOnly?: boolean;
 }
 export interface AppEvent {
   id: string; title: string; description: string | null; venue: string | null; imageRef: string | null; background: string;
@@ -186,7 +272,8 @@ export interface AppContent {
 export interface AppPersonal {
   student: { id: string; code: string; firstName: string; lastName: string; phone: string | null; email: string | null; accessStatus: string };
   branch: { name: string; timeZone: string; currency: string };
-  enrolments: { id: string; plan: string; startDate: string; endDate: string; status: string }[];
+  /** The amounts are missing in copies saved by older versions of the app. */
+  enrolments: { id: string; plan: string; startDate: string; endDate: string; status: string; totalMinor?: number; paidMinor?: number; currency?: string }[];
   invoices: { id: string; number: string; status: string; issueDate: string; dueDate: string | null; totalMinor: number; dueMinor: number; currency: string }[];
   batches: { id: string; name: string; style: string; color: string | null; level: string | null; weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; instructor: string | null }[];
   classes: { id: string; name: string; startsAt: string; endsAt: string; status: string; room: string | null; mode: string; meetingUrl: string | null; instructor: string | null; booking: string | null }[];
