@@ -3056,6 +3056,8 @@ export interface components {
         PatchUserRequest: {
             displayName: null | string;
             role: null | string;
+            /** @description The student a Student login belongs to. Left as it is when missing or null. */
+            memberId?: null | string;
         };
         PaymentAllocationInput: {
             invoiceId: string;

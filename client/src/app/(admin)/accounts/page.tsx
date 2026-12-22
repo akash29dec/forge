@@ -8,6 +8,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MemberCombobox } from "@/components/members/member-combobox";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
@@ -23,6 +24,8 @@ interface UserRow {
   version: number;
   branchIds?: string[];
   sectionAccess?: string[] | null;
+  memberId?: string | null;
+  studentName?: string | null;
 }
 
 interface SessionRow {
@@ -49,6 +52,11 @@ export default function AccountsPage() {
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [role, setRole] = useState("reception");
+  const [studentId, setStudentId] = useState("");
+  const [linkingUser, setLinkingUser] = useState<UserRow | null>(null);
+  const [linkStudentId, setLinkStudentId] = useState("");
+  const [savingLink, setSavingLink] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [createBranchIds, setCreateBranchIds] = useState<string[]>([]);
   const [editingBranchUser, setEditingBranchUser] = useState<UserRow | null>(null);
   const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
@@ -136,27 +144,67 @@ export default function AccountsPage() {
     setRevealedPassword(null);
     setSubmittingCreate(true);
     try {
-      const assignedIds = createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : undefined);
+      // The student search covers this branch, and a student's login works only in the student's own branch.
+      const assignedIds = role !== "member" && createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : undefined);
       const { data } = await apiFetch<{ user: UserRow; temporaryPassword: string }>("/api/v1/users", {
         method: "POST",
         body: {
           email: email.trim(),
           displayName: displayName.trim(),
           role,
-          memberId: null,
+          memberId: role === "member" ? studentId : null,
           trainerId: null,
           branchIds: assignedIds,
         },
       });
-      setRevealedPassword({ label: `${email.trim()} (${role})`, password: data.temporaryPassword });
+      setRevealedPassword({ label: `${email.trim()} (${roleLabel(role)})`, password: data.temporaryPassword });
       setEmail("");
       setDisplayName("");
+      setStudentId("");
       setCreateBranchIds([]);
       await loadUsers();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to create account.");
     } finally {
       setSubmittingCreate(false);
+    }
+  };
+
+  // The panel opens below a long table, so move there.
+  const linkingId = linkingUser?.id;
+  useEffect(() => {
+    if (linkingId) document.getElementById("link-student")?.focus();
+  }, [linkingId]);
+
+  /** Fills in the student's own name and email, so the desk only has to check them. */
+  const handlePickStudent = (id: string) => {
+    setStudentId(id);
+    if (!id) return;
+    void apiFetch<{ firstName: string; lastName: string; email: string | null }>(`/api/v1/members/${encodeURIComponent(id)}`)
+      .then(({ data }) => {
+        setDisplayName(`${data.firstName} ${data.lastName}`.trim());
+        setEmail(data.email ?? "");
+      })
+      .catch(() => {});
+  };
+
+  const handleSaveLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkingUser || !linkStudentId || savingLink) return;
+    setLinkError(null);
+    setSavingLink(true);
+    try {
+      await apiFetch(`/api/v1/users/${linkingUser.id}`, {
+        method: "PATCH",
+        ifMatch: linkingUser.version,
+        body: { displayName: null, role: null, memberId: linkStudentId },
+      });
+      setLinkingUser(null);
+      await loadUsers();
+    } catch (err) {
+      setLinkError(err instanceof ApiProblemError ? err.message : "Failed to link the student.");
+    } finally {
+      setSavingLink(false);
     }
   };
 
@@ -260,7 +308,7 @@ export default function AccountsPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Accounts & Roles" subtitle="Provision staff accounts, manage roles, and revoke active sessions" />
+        <PageHeader title="Accounts & Roles" subtitle="Create logins for staff and students, manage roles, and sign people out" />
         <Card>
           <CardTitle>Staff Accounts</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
@@ -284,7 +332,7 @@ export default function AccountsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Accounts & Roles"
-        subtitle="Provision staff accounts, manage roles, and revoke active sessions"
+        subtitle="Create logins for staff and students, manage roles, and sign people out"
         actions={
           <ViewCustomizer
             sectionKey="accounts"
@@ -329,6 +377,33 @@ export default function AccountsPage() {
           <CardTitle className="mb-3">Create account</CardTitle>
           <form onSubmit={handleCreate} className="space-y-3">
             <div>
+              <label htmlFor="acc-role" className="mb-1 block text-xs font-medium">
+                Role
+              </label>
+              <select
+                id="acc-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+              >
+                {currentUser?.role === "owner" ? <option value="owner">{roleLabel("owner")}</option> : null}
+                {currentUser?.role === "owner" ? <option value="manager">{roleLabel("manager")}</option> : null}
+                <option value="reception">{roleLabel("reception")}</option>
+                <option value="trainer">{roleLabel("trainer")}</option>
+                <option value="member">{roleLabel("member")}</option>
+              </select>
+            </div>
+            {role === "member" ? (
+              <MemberCombobox
+                id="acc-student"
+                label="Student (required)"
+                required
+                value={studentId}
+                onChange={handlePickStudent}
+                helperText="Pick who this login is for. Add the student on the Students page first if they are not listed."
+              />
+            ) : null}
+            <div>
               <label htmlFor="acc-name" className="mb-1 block text-xs font-medium">
                 Display name (required)
               </label>
@@ -353,24 +428,7 @@ export default function AccountsPage() {
                 className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
               />
             </div>
-            <div>
-              <label htmlFor="acc-role" className="mb-1 block text-xs font-medium">
-                Role
-              </label>
-              <select
-                id="acc-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              >
-                {currentUser?.role === "owner" ? <option value="owner">{roleLabel("owner")}</option> : null}
-                {currentUser?.role === "owner" ? <option value="manager">{roleLabel("manager")}</option> : null}
-                <option value="reception">{roleLabel("reception")}</option>
-                <option value="trainer">{roleLabel("trainer")}</option>
-                <option value="member">{roleLabel("member")}</option>
-              </select>
-            </div>
-            {currentUser?.role === "owner" && branches.length > 0 ? (
+            {currentUser?.role === "owner" && branches.length > 0 && role !== "member" ? (
               <div>
                 <p className="mb-1.5 text-xs font-medium">Branch access</p>
                 <div className="space-y-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5">
@@ -405,7 +463,7 @@ export default function AccountsPage() {
               </div>
             ) : null}
             <Button type="submit" loading={submittingCreate} className="w-full">
-              Create user
+              Create login
             </Button>
           </form>
         </Card>
@@ -469,6 +527,11 @@ export default function AccountsPage() {
                       <td className={`${cellPad} pr-3`}>
                         <p className="font-medium">{u.displayName}</p>
                         <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
+                        {u.role !== "member" ? null : u.memberId ? (
+                          <p className="text-xs text-[var(--color-text-secondary)]">Student: {u.studentName ?? "linked"}</p>
+                        ) : (
+                          <p className="text-xs font-medium text-[var(--color-danger-text)]">Not linked to a student, so it cannot open the app</p>
+                        )}
                       </td>
                       {showRole ? <td className={`${cellPad} pr-3`}>{roleLabel(u.role)}</td> : null}
                       {showBranches ? (
@@ -509,9 +572,22 @@ export default function AccountsPage() {
                             >
                               {u.status === "active" ? "Disable" : "Enable"}
                             </Button>
+                            {u.role === "member" && branchId && (u.branchIds ?? [branchId]).includes(branchId) ? (
+                              <Button
+                                type="button"
+                                variant={u.memberId ? "secondary" : "primary"}
+                                onClick={() => {
+                                  setLinkingUser(u);
+                                  setLinkStudentId(u.memberId ?? "");
+                                  setLinkError(null);
+                                }}
+                              >
+                                {u.memberId ? "Change student" : "Link student"}
+                              </Button>
+                            ) : null}
                             {currentUser?.role === "owner" ? (
                               <>
-                                {branches.length > 1 ? (
+                                {branches.length > 1 && u.role !== "member" ? (
                                   <Button
                                     type="button"
                                     variant="secondary"
@@ -564,6 +640,31 @@ export default function AccountsPage() {
           ) : null}
         </Card>
       </div>
+
+      {linkingUser ? (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>Which student uses {linkingUser.email}?</CardTitle>
+            <Button type="button" variant="ghost" onClick={() => setLinkingUser(null)}>
+              Cancel
+            </Button>
+          </div>
+          <form onSubmit={handleSaveLink} className="max-w-md space-y-3">
+            <MemberCombobox
+              id="link-student"
+              label="Student"
+              required
+              value={linkStudentId}
+              onChange={(id) => setLinkStudentId(id)}
+              helperText="Saving signs this login out everywhere. The email and password stay the same."
+            />
+            {linkError ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{linkError}</p> : null}
+            <Button type="submit" loading={savingLink} disabled={!linkStudentId || linkStudentId === linkingUser.memberId}>
+              Save student
+            </Button>
+          </form>
+        </Card>
+      ) : null}
 
       {editingBranchUser ? (
         <Card className="space-y-3">

@@ -343,13 +343,21 @@ async function selectedBranches(context: Context, input: unknown, allowDefault =
   return branchIds;
 }
 
-async function validateProfileLink(context: Context, role: Role, memberId: string | null, trainerId: string | null, branchIds: string[]) {
-  if (memberId && (role !== "member" || !await context.db.one(
-    "SELECT 1 FROM forge.members WHERE id=$1 AND branch_id=ANY($2::text[]) AND status<>'anonymized' FOR SHARE", [memberId, branchIds],
-  ))) invalid("Linked student not found in an assigned branch.");
+/** Checks who a login belongs to and returns its branches. A student's login works only in that student's own branch. */
+async function validateProfileLink(context: Context, role: Role, memberId: string | null, trainerId: string | null, branchIds: string[], loginId = ""): Promise<string[]> {
+  if (memberId) {
+    const student = role === "member" ? await context.db.one<{ branchId: string }>(
+      `SELECT branch_id AS "branchId" FROM forge.members WHERE id=$1 AND branch_id=ANY($2::text[]) AND status<>'anonymized' FOR SHARE`, [memberId, branchIds],
+    ) : undefined;
+    if (!student) invalid("Linked student not found in an assigned branch.");
+    const other = await context.db.one<{ email: string }>("SELECT email FROM forge.users WHERE member_id=$1 AND id<>$2", [memberId, loginId]);
+    if (other) conflict(`This student already has a login: ${other.email}. Reset its password instead of making a second one.`, "student-has-login");
+    return [student.branchId];
+  }
   if (trainerId && (role !== "trainer" || !await context.db.one(
     "SELECT 1 FROM forge.trainers WHERE id=$1 AND branch_id=ANY($2::text[]) AND status='active' FOR SHARE", [trainerId, branchIds],
   ))) invalid("Linked active instructor not found in an assigned branch.");
+  return branchIds;
 }
 
 async function createUser(context: Context) {
@@ -362,14 +370,13 @@ async function createUser(context: Context) {
   if (actor.role === "manager" && management.some(value => role === value)) forbidden("Branch admins cannot create Super admin or Branch admin accounts.");
   const memberId = optional(body.memberId, "memberId", 64);
   const trainerId = optional(body.trainerId, "trainerId", 64);
+  if (role === "member" && !memberId) invalid("Choose which student this login is for.");
   const temporaryPassword = `Tmp!${token().slice(0, 16)}`;
-  const branchIds = await selectedBranches(context, body.branchIds);
-  await validateProfileLink(context, role, memberId, trainerId, branchIds);
+  const branchIds = await validateProfileLink(context, role, memberId, trainerId, await selectedBranches(context, body.branchIds));
   if (await context.db.one("SELECT 1 FROM forge.users WHERE lower(email)=$1", [email])) conflict("A user with this email already exists.");
   const authUserId = await provisionAccount(context, email, temporaryPassword, signature(`create-account:${actor.userId}:${email}`));
   return context.db.transaction(async () => {
-    const validBranches = await selectedBranches(context, branchIds, false);
-    await validateProfileLink(context, role, memberId, trainerId, validBranches);
+    const validBranches = await validateProfileLink(context, role, memberId, trainerId, await selectedBranches(context, branchIds, false));
     await context.db.rows("SELECT pg_advisory_xact_lock(hashtext($1))", [`account:${email}`]);
     if (await context.db.one("SELECT 1 FROM forge.users WHERE lower(email)=$1", [email])) conflict("A user with this email already exists.");
     const userId = id("usr");
@@ -381,7 +388,7 @@ async function createUser(context: Context) {
     await context.db.rows("INSERT INTO forge.user_branches (user_id,branch_id) SELECT $1,unnest($2::text[])", [userId, validBranches]);
     await audit(context, "user.created", "user", userId, { targetUserId: userId, role, branches: validBranches.join(",") });
     return created(context, `/users/${userId}`, {
-      user: { id: userId, email, displayName, role, status: "active", mustChangePassword: true, version: 1, branchIds: validBranches },
+      user: { id: userId, email, displayName, role, memberId, status: "active", mustChangePassword: true, version: 1, branchIds: validBranches },
       temporaryPassword,
     });
   });
@@ -398,7 +405,8 @@ async function listUsers(context: Context) {
   const rows = await context.db.rows<{ createdAt: string; id: string }>(`
     SELECT ${userProjection},u.created_at AS "createdAt",
       ARRAY(SELECT ub.branch_id FROM forge.user_branches ub WHERE ub.user_id=u.id
-        AND ($1::bool OR ub.branch_id=$2) ORDER BY ub.branch_id) AS "branchIds"
+        AND ($1::bool OR ub.branch_id=$2) ORDER BY ub.branch_id) AS "branchIds",
+      (SELECT m.first_name||' '||m.last_name||' ('||m.member_code||')' FROM forge.members m WHERE m.id=u.member_id) AS "studentName"
     FROM forge.users u WHERE ($1::bool OR EXISTS
       (SELECT 1 FROM forge.user_branches WHERE user_id=u.id AND branch_id=$2))
       AND ($3::text IS NULL OR (u.display_name||' '||u.email) ILIKE $3)
@@ -411,12 +419,12 @@ async function listUsers(context: Context) {
 async function changeBranches(context: Context) {
   const body = await json(context);
   return context.db.transaction(async () => {
-    const branchIds = await selectedBranches(context, body.branchIds, false);
+    const selected = await selectedBranches(context, body.branchIds, false);
     await context.db.rows("SELECT pg_advisory_xact_lock(hashtext('forge-active-owners'))");
     const target = await account(context, true, true);
     matchVersion(context, target.version);
+    const branchIds = await validateProfileLink(context, target.role, target.memberId, target.trainerId, selected, target.id);
     await lastOwnerGuard(context, target, branchIds);
-    await validateProfileLink(context, target.role, target.memberId, target.trainerId, branchIds);
     await context.db.rows("DELETE FROM forge.user_branches WHERE user_id=$1 AND NOT (branch_id=ANY($2::text[]))", [target.id, branchIds]);
     await context.db.rows("INSERT INTO forge.user_branches (user_id,branch_id) SELECT $1,unnest($2::text[]) ON CONFLICT DO NOTHING", [target.id, branchIds]);
     await context.db.rows("UPDATE forge.sessions SET active_branch_id=$3 WHERE user_id=$1 AND revoked_at IS NULL AND NOT (active_branch_id=ANY($2::text[]))", [target.id, branchIds, branchIds[0]]);
@@ -463,15 +471,23 @@ async function patchUser(context: Context) {
     const role = body.role == null ? target.role : choice(body.role, "role", roles);
     if (body.role != null && (a.userId === target.id || a.role !== "owner")) forbidden("Only Super admins can change another user's role.");
     if (target.role !== role && target.role === "owner") await lastOwnerGuard(context, target);
+    const memberId = optional(body.memberId, "memberId", 64) ?? (role === "member" ? target.memberId : null);
+    if (memberId !== target.memberId && memberId) {
+      const assigned = await context.db.rows<{ id: string }>("SELECT branch_id AS id FROM forge.user_branches WHERE user_id=$1", [target.id]);
+      const [studentBranch] = await validateProfileLink(context, role, memberId, null, assigned.map(b => b.id), target.id);
+      await context.db.rows("DELETE FROM forge.user_branches WHERE user_id=$1 AND branch_id<>$2", [target.id, studentBranch]);
+      // Sign out: a phone must never carry one student's saved information into another student's login.
+      await revokeUserSessions(context, target.id, "student_changed");
+    }
     await context.db.rows(`
-      UPDATE forge.users SET display_name=$2,role=$3,version=version+1,
-        member_id=CASE WHEN $3='member' THEN member_id END,trainer_id=CASE WHEN $3='trainer' THEN trainer_id END,
-        security_stamp=CASE WHEN role<>$3 THEN $4 ELSE security_stamp END WHERE id=$1
-    `, [target.id, displayName, role, id("sec")]);
+      UPDATE forge.users SET display_name=$2,role=$3::text,version=version+1,
+        member_id=$5,trainer_id=CASE WHEN $3::text='trainer' THEN trainer_id END,
+        security_stamp=CASE WHEN role<>$3::text THEN $4 ELSE security_stamp END WHERE id=$1
+    `, [target.id, displayName, role, id("sec"), memberId]);
     if (target.role !== role) await revokeUserSessions(context, target.id, "role_changed");
-    await audit(context, "user.updated", "user", target.id, { targetUserId: target.id, role });
+    await audit(context, "user.updated", "user", target.id, { targetUserId: target.id, role, memberId });
     etag(context, target.version + 1);
-    return { id: target.id, displayName, role, status: target.status, version: target.version + 1 };
+    return { id: target.id, displayName, role, memberId, status: target.status, version: target.version + 1 };
   });
 }
 

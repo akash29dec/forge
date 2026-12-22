@@ -321,7 +321,8 @@ async function openMedia(context: Context) {
 
 function student(context: Context): { branchId: string; memberId: string } {
   const a = identify(context);
-  if (a.role !== "member" || !a.memberId) forbidden("The student app needs a student login.");
+  if (a.role !== "member") forbidden("The student app needs a student login.");
+  if (!a.memberId) forbidden("This login is not linked to a student yet. Ask the front desk to link it.");
   return { branchId: a.branchId, memberId: a.memberId };
 }
 
