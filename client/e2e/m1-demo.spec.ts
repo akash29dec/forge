@@ -261,4 +261,31 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Reset UI defaults" }).click();
   });
+
+  test("App designer shows unsaved changes in the live preview and publishes banners and events", async ({ page }) => {
+    await page.goto("/student-app");
+    const phone = page.frameLocator('iframe[title="Student app preview"]');
+    await expect(phone.getByText("Hi Anaya")).toBeVisible();
+    await page.getByLabel("Heading for Events").fill("Shows");
+    await expect(phone.getByRole("heading", { name: "Shows" })).toBeVisible();
+    await page.getByRole("button", { name: "Save design" }).click();
+    await expect(page.getByText("Everything is saved.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Banners", exact: true }).click();
+    await page.getByRole("button", { name: "New banner" }).click();
+    await page.getByLabel("Title").fill("Summer camp");
+    await expect(phone.getByText("Summer camp")).toBeVisible();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Banner published.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    await page.getByRole("button", { name: "New event" }).click();
+    await page.getByLabel("Title").fill("Garba night");
+    await expect(phone.getByRole("heading", { name: "Garba night" })).toBeVisible();
+    await page.getByRole("button", { name: "Save as draft" }).click();
+    await expect(page.getByText("Students cannot see it.")).toBeVisible();
+    await page.reload();
+    await page.getByRole("button", { name: "Events", exact: true }).click();
+    await expect(page.getByText("Garba night")).toBeVisible();
+  });
 });

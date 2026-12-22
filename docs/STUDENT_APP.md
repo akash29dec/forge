@@ -1,0 +1,74 @@
+# Student app
+
+One app, two builds, from `client/student-app` (Vite and React):
+
+| Build | Command (in `client/`) | Where it goes |
+| --- | --- | --- |
+| iPhone and browsers (PWA) | `npm run app:build`, also part of `npm run build` | `public/app`, served at `/app/` |
+| Android | `npm run app:android` | `android-web`, copied into the Android project in `android/` by Capacitor |
+
+Staff control it on **Studio → Student App** (`/student-app`): home sections, banners, events, animation and quick links, with a live preview. Only Super admins and Branch admins can change it.
+
+## Turning it on
+
+1. Apply `supabase/migrations/20261221000100_student_app.sql` **before** deploying. Sign-in reads a column it adds.
+2. Deploy: `npm run cf:build`, then `npm run cf:deploy`.
+3. Give each student a login (role Student) on **Staff accounts**. Staff logins are refused in the app.
+4. iPhone: open `https://<your address>/app/` in Safari, tap Share, then Add to Home Screen.
+
+## How offline works
+
+- The app draws from the copy saved on the phone (IndexedDB), then sends one request: `GET /api/v1/app/sync?have=...`. `have` lists a hash of each part it holds (brand, content, personal). Postgres compares the hashes and returns only the parts that changed, so an up-to-date app costs one tiny response.
+- It asks when it opens, when it comes back to the front after 10 minutes, when the connection returns and when the student taps Refresh. It never polls.
+- Pictures and animations are downloaded once and kept on the phone. The six built-in animations are inside the app.
+- "I'm coming" works offline and is sent later.
+- A new version of the PWA is fetched in the background and offered with an Update button.
+- The app keeps a student signed in for 60 days without use, 180 days at most (`FORGE_APP_SESSION_IDLE_DAYS`, `FORGE_APP_SESSION_ABSOLUTE_DAYS`). Signing out deletes everything saved on the phone.
+- The service worker covers `/app/` only. The staff portal keeps its no-cache policy.
+
+## Picture and animation uploads (optional)
+
+Until this is set up, staff can paste `https://` links. Files go from the browser straight to Cloudflare R2; only the file name is stored in the database.
+
+1. Create a private R2 bucket, for example `forge-media`.
+2. Create an R2 API token with Object Read & Write on that bucket only.
+3. Set the bucket's CORS policy, with your own address:
+
+   ```json
+   [{ "AllowedOrigins": ["https://<your address>"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   ```
+4. Add four Worker secrets with `npx wrangler secret put <name>`: `FORGE_R2_ACCOUNT_ID`, `FORGE_MEDIA_BUCKET`, `FORGE_R2_ACCESS_KEY_ID`, `FORGE_R2_SECRET_ACCESS_KEY`.
+
+## Android
+
+### Get an APK without Android Studio
+
+GitHub → Actions → **Android student app** → latest run → download `student-app-test-apk`. It installs directly on a phone (allow "install unknown apps"). The workflow also opens the app on a virtual phone and saves a screenshot.
+
+To build locally, install Android Studio, run `npm run app:android`, then `npx cap open android`.
+
+### Name, id and server
+
+They are in `client/student-app/app.config.json`. **Decide `appId` before the first Google Play upload; Google never lets it change.** The launcher icon is `client/android/app/src/main/res/drawable/ic_launcher_foreground.xml`; the iPhone icons are in `client/student-app/public/icons`.
+
+### Google Play
+
+1. Open a Google Play developer account. Google requires personal accounts created after 13 November 2023 to run a [closed test with at least 12 testers for 14 days in a row](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en) before publishing.
+2. Create an upload key once, and keep the file and password safe:
+
+   ```sh
+   keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000
+   ```
+3. Add repository secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` if it differs.
+4. Run the workflow by hand (Run workflow) and upload `student-app-google-play-bundle` to Play Console. The version number rises on its own.
+5. Play Console also asks for a privacy policy link, the data safety form and a test login for the reviewers. The app already has "Delete my account" under Profile; check whether Play also wants a web page for deletion requests.
+
+## Later: courses and offline video
+
+Not built yet. The plan this app leaves room for:
+
+- **Video files**: encrypted in pieces before upload to R2. The app downloads the pieces and keeps them encrypted in its private storage; the server gives a signed-in buyer the key, which Android keeps in its Keystore. Copied files are useless outside the app.
+- **Limits**: Android can also block screenshots and screen recording. An iPhone PWA cannot, and Safari may clear saved data, so protected offline video is an Android feature. Nothing stops a second phone filming the screen.
+- **Selling**: Google Play requires its own billing for digital courses sold inside the app. In India another payment method may be offered [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en). The alternative is to sell on the website and let the app only play what was bought, with [no payment link in the app](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en).
+
+Also not built: push notifications (they need a Firebase project). New banners and events appear the next time the app updates.

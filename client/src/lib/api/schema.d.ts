@@ -2536,6 +2536,195 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Student app design, banners and events (management) */
+        get: operations["GetStudentAppContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the home screen, motion and links (management, If-Match; 0 when never saved) */
+        put: operations["UpdateStudentAppSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/banners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a banner (management) */
+        post: operations["CreateStudentAppBanner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/banners/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a banner (management) */
+        delete: operations["DeleteStudentAppBanner"];
+        options?: never;
+        head?: never;
+        /** Change a banner (management, If-Match) */
+        patch: operations["UpdateStudentAppBanner"];
+        trace?: never;
+    };
+    "/api/v1/app/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add an event (management) */
+        post: operations["CreateStudentAppEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/events/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an event and its replies (management) */
+        delete: operations["DeleteStudentAppEvent"];
+        options?: never;
+        head?: never;
+        /** Change or cancel an event (management, If-Match) */
+        patch: operations["UpdateStudentAppEvent"];
+        trace?: never;
+    };
+    "/api/v1/app/events/{id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who is coming (staff) */
+        get: operations["ListStudentAppEventReplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/events/{id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Say whether the signed-in student is coming */
+        put: operations["ReplyToStudentAppEvent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get a short-lived link to upload a picture or animation (management) */
+        post: operations["CreateStudentAppUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/media/{branchId}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Redirect to a short-lived download link */
+        get: operations["OpenStudentAppMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything the student app shows, only the parts that changed (students) */
+        get: operations["SyncStudentApp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2796,6 +2985,11 @@ export interface components {
         LoginRequest: {
             email: string;
             password: string;
+            /**
+             * @description app: long-lived sign-in for the student app, students only
+             * @enum {string}
+             */
+            client?: "web" | "app";
         };
         MfaChallengeRequest: {
             challengeToken: string;
@@ -3089,6 +3283,93 @@ export interface components {
             preferences: null | Record<string, never>;
             /** @description Front desk roles only. */
             overviewAlerts: null | components["schemas"]["OverviewAlertsDto"];
+        };
+        StudentAppSettings: {
+            sections: {
+                /** @enum {string} */
+                type: "banners" | "next_classes" | "events" | "fees" | "announcements" | "attendance" | "batches" | "links";
+                visible: boolean;
+                title?: string;
+            }[];
+            motion: {
+                /** @enum {string} */
+                entrance: "none" | "fade" | "rise" | "slide" | "pop";
+                /** @enum {string} */
+                speed: "slow" | "normal" | "fast";
+                opening?: null | string;
+                /** Format: int32 */
+                bannerSeconds: number;
+                celebrate?: null | string;
+            };
+            links: {
+                label: string;
+                /** @enum {string} */
+                icon: "link" | "whatsapp" | "phone" | "instagram" | "youtube" | "map" | "mail";
+                url: string;
+            }[];
+        };
+        StudentAppBannerRequest: {
+            title?: string;
+            body?: null | string;
+            imageRef?: null | string;
+            background?: string;
+            animationRef?: null | string;
+            buttonLabel?: null | string;
+            buttonTarget?: null | string;
+            /** @enum {string} */
+            audience?: "all" | "batch" | "style";
+            audienceId?: null | string;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: null | string;
+            /** Format: int32 */
+            sortOrder?: number;
+            /** @enum {string} */
+            status?: "draft" | "published";
+        };
+        StudentAppEventRequest: {
+            title?: string;
+            description?: null | string;
+            venue?: null | string;
+            imageRef?: null | string;
+            background?: string;
+            animationRef?: null | string;
+            /** @enum {string} */
+            audience?: "all" | "batch" | "style";
+            audienceId?: null | string;
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: string;
+            repliesOpen?: boolean;
+            /** @enum {string} */
+            status?: "draft" | "published" | "cancelled";
+        };
+        StudentAppReplyRequest: {
+            going: boolean;
+        };
+        StudentAppUploadRequest: {
+            /** @enum {string} */
+            contentType: "image/webp" | "image/jpeg" | "image/png" | "application/zip" | "application/json";
+            /** Format: int32 */
+            size: number;
+        };
+        StudentAppSyncDto: {
+            /** Format: date-time */
+            serverTime: string;
+            brand?: {
+                hash: string;
+                data: Record<string, never>;
+            };
+            content?: {
+                hash: string;
+                data: Record<string, never>;
+            };
+            me?: {
+                hash: string;
+                data: Record<string, never>;
+            };
         };
     };
     responses: never;
@@ -7156,6 +7437,288 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetStudentAppContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateStudentAppSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentAppBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppBannerRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeleteStudentAppBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateStudentAppBanner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppBannerRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentAppEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppEventRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeleteStudentAppEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateStudentAppEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppEventRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ListStudentAppEventReplies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ReplyToStudentAppEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentAppUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    OpenStudentAppMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                branchId: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Found */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SyncStudentApp: {
+        parameters: {
+            query?: {
+                /** @description Hashes the app holds: brand.<version>,content.<md5>,me.<md5> */
+                have?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAppSyncDto"];
+                };
             };
         };
     };
