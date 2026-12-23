@@ -231,6 +231,7 @@ export function Profile({ data, me, theme }: ScreenProps & { theme: ThemeChoice 
             <input type="checkbox" role="switch" checked={still} onChange={(e) => { setStill(e.target.checked); saveStill(e.target.checked); }} />
           </label>
           <p><span>Last updated</span><span>{data.syncedAt ? ago(data.syncedAt) : "Never"}</span></p>
+          <p><span>App version</span><span>{new Date(__BUILT_AT__).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}</span></p>
         </div>
       </div>
       {message ? <p className="alert" role="status">{message}</p> : null}

@@ -7811,7 +7811,8 @@
             "required": [
               "theme",
               "cards",
-              "font"
+              "font",
+              "size"
             ],
             "type": "object",
             "properties": {
@@ -7834,9 +7835,17 @@
               "font": {
                 "type": "string",
                 "enum": [
+                  "clean",
                   "stage",
-                  "friendly",
-                  "simple"
+                  "friendly"
+                ]
+              },
+              "size": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "normal",
+                  "large"
                 ]
               }
             }

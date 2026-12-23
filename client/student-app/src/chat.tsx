@@ -8,8 +8,8 @@ import type { ScreenProps } from "./screens";
 
 /*
  * Group chat: the screens and the academy's sending rules. Messages are not
- * connected yet, so outside the App designer's preview the groups are shown
- * empty and nothing can be sent.
+ * connected yet, so everyone sees the same marked example, and only the App
+ * designer's preview lets you type.
  */
 
 interface Message { from: string | null; text: string; at: string; media?: "pictures" | "videos" }
@@ -37,7 +37,7 @@ export function Chats({ data, me, content }: ScreenProps) {
       {groups.map((g) => (
         <a key={g.id} className="chat-row" href={hrefFor("chat", g.id)}>
           <span className="face" aria-hidden="true">{initials(g.name)}</span>
-          <span className="row-main"><b>{g.name}</b><small>{isPreview() ? "Meera Nair: Yes, red. Reach by 5 pm." : g.note}</small></span>
+          <span className="row-main"><b>{g.name}</b><small>{g.note}</small></span>
           <ChevronRight size={18} aria-hidden="true" />
         </a>
       ))}
@@ -68,24 +68,24 @@ export function ChatThread({ data, me, content, id }: ScreenProps & { id: string
   };
   return (
     <>
-      <p className="chat-note">{rulesText(rules)}</p>
+      <p className="chat-note"><b>Example messages.</b> {live ? rulesText(rules) : "Chat opens soon. The academy will tell you when."}</p>
       <div className="thread">
-        {live ? [...SAMPLE, ...own].map((m, i) => (
+        {[...SAMPLE, ...own].map((m, i) => (
           <div key={i} className={`bubble${m.from ? "" : " own"}`}>
             {m.from ? <b>{m.from}</b> : null}
             {m.media ? <div className="thumb bg-ocean"><span><Play size={20} aria-hidden="true" /></span></div> : null}
             {m.text}<time>{m.at}</time>
           </div>
-        )) : <EmptyScreen icon={MessagesSquare} title="Chat opens soon">Your group is ready. The academy will tell you when messages start.</EmptyScreen>}
+        ))}
       </div>
-      {live && (rules.text || rules.links) ? (
+      {rules.text || rules.links ? (
         <form className="composer" onSubmit={send}>
           {(["pictures", "videos", "files"] as const).filter((key) => rules[key]).map((key) => {
             const Icon = MEDIA_ICONS[key];
-            return <button key={key} type="button" className="icon-button" aria-label={`Send ${CHAT_MEDIA.find((m) => m.key === key)!.label.toLowerCase()}`}><Icon size={22} aria-hidden="true" /></button>;
+            return <button key={key} type="button" className="icon-button" disabled={!live} aria-label={`Send ${CHAT_MEDIA.find((m) => m.key === key)!.label.toLowerCase()}`}><Icon size={22} aria-hidden="true" /></button>;
           })}
-          <input aria-label="Message" placeholder={rules.links ? "Message or link" : "Message"} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="icon-button send" aria-label="Send"><Send size={20} aria-hidden="true" /></button>
+          <input aria-label="Message" disabled={!live} placeholder={!live ? "Chat opens soon" : rules.links ? "Message or link" : "Message"} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+          <button className="icon-button send" disabled={!live} aria-label="Send"><Send size={20} aria-hidden="true" /></button>
         </form>
       ) : null}
     </>

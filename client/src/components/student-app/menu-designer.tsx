@@ -95,9 +95,14 @@ export function LookDesigner({ value, onChange }: { value: AppLook; onChange: (v
             <option value="colourful">A different colour each</option><option value="soft">Soft colours</option><option value="academy">Plain, with the academy&apos;s colour</option>
           </select>
         </Field>
-        <Field id="look-font" label="Lettering" hint="Used for headings and big numbers.">
+        <Field id="look-font" label="Lettering">
           <select id="look-font" className={inputClass} value={value.font} onChange={(e) => onChange({ ...value, font: e.target.value as AppLook["font"] })}>
-            <option value="stage">Stage: wide and bold</option><option value="friendly">Friendly: rounded</option><option value="simple">Simple: same as the text</option>
+            <option value="clean">Clean: slim and modern</option><option value="stage">Stage: wide and bold headings</option><option value="friendly">Friendly: rounded headings</option>
+          </select>
+        </Field>
+        <Field id="look-size" label="Text size">
+          <select id="look-size" className={inputClass} value={value.size} onChange={(e) => onChange({ ...value, size: e.target.value as AppLook["size"] })}>
+            <option value="small">Small</option><option value="normal">Normal</option><option value="large">Large</option>
           </select>
         </Field>
       </div>

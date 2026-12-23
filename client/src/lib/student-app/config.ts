@@ -44,13 +44,15 @@ export interface AppCard { key: CardKey; visible: boolean; label: string }
 export const THEMES = ["system", "light", "dark"] as const;
 export type ThemeChoice = (typeof THEMES)[number];
 export const CARD_STYLES = ["colourful", "soft", "academy"] as const;
-export const FONTS = ["stage", "friendly", "simple"] as const;
+export const FONTS = ["clean", "stage", "friendly"] as const;
+export const TEXT_SIZES = ["small", "normal", "large"] as const;
 export interface AppLook {
   /** Colour mode for students who have not picked one themselves. */
   theme: ThemeChoice;
   cards: (typeof CARD_STYLES)[number];
   /** Lettering of headings and big numbers. */
   font: (typeof FONTS)[number];
+  size: (typeof TEXT_SIZES)[number];
 }
 
 export const ENTRANCES = ["none", "fade", "rise", "slide", "pop"] as const;
@@ -113,7 +115,7 @@ export const APP_SCREENS = [
   { key: "slots", label: "Slot booking", icon: "clock", start: true },
   { key: "batch", label: "My batch", icon: "users", start: true },
   { key: "videos", label: "Videos", icon: "video", start: true },
-  { key: "chat", label: "Group chat", icon: "chat", start: false },
+  { key: "chat", label: "Group chat", icon: "chat", start: true },
   { key: "fees", label: "Payments", icon: "wallet", start: true },
   { key: "attendance", label: "Attendance", icon: "attendance", start: true },
   { key: "leave", label: "Leave", icon: "leave", start: true },
@@ -212,7 +214,7 @@ function normalizeExtras(value: unknown): AppExtras {
 export interface AppSettings { sections: AppSection[]; cards: AppCard[]; menu: AppMenuItem[]; look: AppLook; motion: AppMotion; links: AppLink[]; extras: AppExtras }
 
 export const DEFAULT_MOTION: AppMotion = { entrance: "rise", speed: "normal", opening: "pulse", bannerSeconds: 6, celebrate: "confetti" };
-export const DEFAULT_LOOK: AppLook = { theme: "system", cards: "colourful", font: "stage" };
+export const DEFAULT_LOOK: AppLook = { theme: "system", cards: "colourful", font: "clean", size: "normal" };
 
 const defaultCards = (): AppCard[] => CARD_TYPES.map(({ key, label, start }) => ({ key, label, visible: start }));
 const defaultMenu = (): AppMenuItem[] => APP_SCREENS.map(({ key, label, icon, start }) => ({ target: `screen:${key}`, label, icon, visible: start }));
@@ -316,6 +318,7 @@ export function normalizeSettings(value: unknown): AppSettings {
     theme: THEMES.find((t) => t === l.theme) ?? DEFAULT_LOOK.theme,
     cards: CARD_STYLES.find((c) => c === l.cards) ?? DEFAULT_LOOK.cards,
     font: FONTS.find((f) => f === l.font) ?? DEFAULT_LOOK.font,
+    size: TEXT_SIZES.find((t) => t === l.size) ?? DEFAULT_LOOK.size,
   };
   return { sections, cards: normalizeCards(raw.cards), menu: normalizeMenu(raw.menu), look, motion, links, extras: normalizeExtras(raw.extras) };
 }

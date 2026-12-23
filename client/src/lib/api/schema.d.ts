@@ -3520,7 +3520,9 @@ export interface components {
                 /** @enum {string} */
                 cards: "colourful" | "soft" | "academy";
                 /** @enum {string} */
-                font: "stage" | "friendly" | "simple";
+                font: "clean" | "stage" | "friendly";
+                /** @enum {string} */
+                size: "small" | "normal" | "large";
             };
             extras: {
                 pay: {

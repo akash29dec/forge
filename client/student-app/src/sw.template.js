@@ -58,6 +58,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (request.mode === "navigate") {
+    // The live preview on the staff page must always be the newest version.
+    if (url.searchParams.has("preview")) return;
     event.respondWith(caches.match(self.registration.scope, { cacheName: APP_CACHE }).then((page) => page ?? fetch(request)));
     return;
   }
