@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { ArrowUpRight, Moon, RefreshCw, Smartphone, Sun, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Moon, RefreshCw, Smartphone, Sun, X } from "lucide-react";
 import type { AppMenuItem, ThemeChoice } from "@/lib/student-app/config";
 import { ICONS } from "./icons";
 import { ago } from "./lib/dates";
@@ -39,7 +39,7 @@ export function SideMenu({ open, onClose, data, items, screen, theme }: {
     <dialog ref={dialog} className="drawer" aria-label="Menu" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="drawer-body">
         <button type="button" className="icon-button" aria-label="Close menu" onClick={onClose}><X size={24} aria-hidden="true" /></button>
-        <div className="drawer-brand"><Logo brand={data.brand} /><b>{data.brand?.name}</b></div>
+        <div className="drawer-brand"><Logo brand={data.brand} /><span className="display">{data.brand?.name}</span></div>
         <nav aria-label="Main">
           {items.filter((item) => item.visible).map((item) => {
             const Icon = ICONS[item.icon];
@@ -47,7 +47,7 @@ export function SideMenu({ open, onClose, data, items, screen, theme }: {
             return (
               <a key={item.target + item.label} href={link.href} onClick={onClose} aria-current={!link.outside && link.href === hrefFor(screen) ? "page" : undefined}
                 {...(link.outside ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                <Icon size={21} aria-hidden="true" /><span>{item.label}</span>{link.outside ? <ArrowUpRight size={16} aria-hidden="true" /> : null}
+                <Icon size={22} aria-hidden="true" /><span>{item.label}</span>{link.outside ? <ArrowUpRight size={18} aria-hidden="true" /> : <ChevronRight size={18} aria-hidden="true" />}
               </a>
             );
           })}

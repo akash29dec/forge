@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { demoStudentApp } from "@/demo/student-app";
-import type { AppBanner, AppEvent, AppSettings } from "./config";
+import type { AppBanner, AppEvent, AppItem, AppLeave, AppSettings, AppSlot, ItemKind, PlanSection } from "./config";
 
 /** Data access for the App designer page (server or demo mode). */
 export type Audience = "all" | "batch" | "style";
@@ -18,6 +18,29 @@ export interface AdminContent {
   events: AdminEvent[];
   uploadsReady: boolean;
 }
+export interface ItemInput {
+  kind: ItemKind; title: string; body: string | null; imageRef: string | null; background: string; link: string | null;
+  data: { people?: { memberId: string; note: string | null }[]; ranked?: boolean; sections?: PlanSection[]; group?: string | null };
+  targets: string[]; startsAt: string; endsAt: string | null; status: "draft" | "published";
+}
+export type AdminItem = ItemInput & { id: string; version: number; updatedAt: string };
+/** Names of the students that `targets` and shout outs mention, by id. */
+export type StudentNames = Record<string, string>;
+export type SlotInput = Omit<AppSlot, "id"> & { targets: string[]; status: "active" | "paused" };
+export type AdminSlot = SlotInput & { id: string; version: number; upcoming?: number };
+export interface AdminBooking { id: string; slotId: string; name: string; startsAt: string; endsAt: string; memberId: string; memberCode: string; memberName: string }
+export type AdminLeave = AppLeave & { version: number; createdAt: string; memberId: string; memberCode: string; memberName: string };
+
+/** An item as students will see it: other students show with a first name and initial. */
+export function previewItem(item: ItemInput & { id: string; updatedAt?: string }, students: StudentNames): AppItem {
+  const { id, kind, title, body, imageRef, background, link, startsAt, endsAt, data } = item;
+  const short = (memberId: string) => (students[memberId] ?? "Student").replace(/ \([^)]*\)$/, "").replace(/^(\S+)\s+(?:.*\s)?(\S)\S*$/, "$1 $2.");
+  return {
+    id, kind, title, body, imageRef, background, link, startsAt, endsAt, updatedAt: item.updatedAt ?? item.startsAt, ranked: data.ranked, sections: data.sections, group: data.group,
+    people: data.people?.map((p) => ({ name: short(p.memberId), note: p.note, you: false })),
+  };
+}
+
 export interface EventReply { memberId: string; memberCode: string; firstName: string; lastName: string; going: boolean; updatedAt: string }
 
 export function useStudentAppApi() {
@@ -37,6 +60,19 @@ export function useStudentAppApi() {
         existing ? write<AdminEvent>("PATCH", `/events/${existing.id}`, input, existing.version) : write<AdminEvent>("POST", "/events", input),
       deleteEvent: (id: string) => write<unknown>("DELETE", `/events/${id}`),
       replies: async (id: string) => (await apiFetch<{ items: EventReply[] }>(`/api/v1/app/events/${id}/replies`, { fresh: true })).data.items,
+      items: async () => (await apiFetch<{ items: AdminItem[]; students: StudentNames }>("/api/v1/app/items", { fresh: true })).data,
+      saveItem: (input: Partial<ItemInput>, existing?: { id: string; version: number }) =>
+        existing ? write<AdminItem>("PATCH", `/items/${existing.id}`, input, existing.version) : write<AdminItem>("POST", "/items", input),
+      deleteItem: (id: string) => write<unknown>("DELETE", `/items/${id}`),
+      slots: async () => (await apiFetch<{ items: AdminSlot[]; students: StudentNames }>("/api/v1/app/slots", { fresh: true })).data,
+      saveSlot: (input: Partial<SlotInput>, existing?: { id: string; version: number }) =>
+        existing ? write<AdminSlot>("PATCH", `/slots/${existing.id}`, input, existing.version) : write<AdminSlot>("POST", "/slots", input),
+      deleteSlot: (id: string) => write<unknown>("DELETE", `/slots/${id}`),
+      bookings: async () => (await apiFetch<{ items: AdminBooking[] }>("/api/v1/app/bookings", { fresh: true })).data.items,
+      cancelBooking: (id: string) => write<unknown>("POST", `/bookings/${id}/cancel`, {}),
+      leave: async () => (await apiFetch<{ items: AdminLeave[] }>("/api/v1/app/leave", { fresh: true })).data.items,
+      answerLeave: (request: { id: string; version: number }, answer: { status: "approved" | "declined"; staffNote: string | null }) =>
+        write<unknown>("PATCH", `/leave/${request.id}`, answer, request.version),
       /** Sends a file straight to R2 and returns the reference to save. */
       async upload(file: Blob): Promise<string> {
         const ticket = await write<{ ref: string; uploadUrl: string; contentType: string }>("POST", "/media", { contentType: file.type, size: file.size });
@@ -92,24 +128,4 @@ export async function readAnimation(file: File): Promise<Blob> {
     // Not JSON: fall through to the message below.
   }
   throw new Error("Choose a .lottie or Lottie .json file.");
-}
-
-// ---------- Dates in the branch's time zone ----------
-
-function wallTime(date: Date, zone: string): string {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-  }).formatToParts(date).map((p) => [p.type, p.value]));
-  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
-}
-
-/** An instant as the value of a datetime-local field, in the branch's time zone. */
-export const toField = (iso: string | null, zone: string) => (iso ? wallTime(new Date(iso), zone) : "");
-
-export function fromField(value: string, zone: string): string {
-  const wanted = Date.parse(`${value}:00Z`);
-  let guess = wanted;
-  // Two passes settle the offset, also around a clock change.
-  for (let i = 0; i < 2; i += 1) guess += wanted - Date.parse(`${wallTime(new Date(guess), zone)}:00Z`);
-  return new Date(guess).toISOString();
 }

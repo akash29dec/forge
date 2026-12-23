@@ -151,7 +151,7 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Costumes & Merchandise", category: "Operations", href: "/inventory", roles: ["owner", "manager", "reception"] },
   { label: "Studio Equipment", category: "Operations", href: "/assets", roles: ["owner", "manager", "trainer"] },
   { label: "Announcements", category: "Operations", href: "/announcements" },
-  { label: "Student App (banners, events, home screen)", category: "Studio", href: "/student-app", roles: ["owner", "manager"] },
+  { label: "Student App (banners, shout outs, plans, slots, leave)", category: "Studio", href: "/student-app", roles: ["owner", "manager"] },
   { label: "Instructors Roster", category: "Instructors", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Practice Plans", category: "Studio", href: "/workouts", roles: ["trainer", "member"] },
   { label: "Skill Reviews", category: "Studio", href: "/assessments", roles: ["trainer", "member"] },

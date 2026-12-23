@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import wasmUrl from "@lottiefiles/dotlottie-web/dotlottie-player.wasm?url";
+import type { LucideIcon } from "lucide-react";
 import type { AppMotion } from "@/lib/student-app/config";
 import confetti from "./animations/confetti.lottie?url";
 import hearts from "./animations/hearts.lottie?url";
@@ -71,6 +72,20 @@ export function Section({ title, action, motion, index, children }: {
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
+
+/** A whole screen with nothing on it yet: what will be here, and what to do. */
+export function EmptyScreen({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
+  return <div className="empty tall"><Icon size={40} strokeWidth={1.5} aria-hidden="true" /><b>{title}</b><p>{children}</p></div>;
+}
+
+/** Progress counted in eights, as dancers do. */
+export function Beats({ value, label }: { value: number; label: string }) {
+  const on = value <= 0 ? 0 : Math.min(8, Math.max(1, Math.round(value * 8)));
+  return <div className="beats" role="img" aria-label={label}>{Array.from({ length: 8 }, (_, i) => <i key={i} className={i < on ? "on" : undefined} />)}</div>;
+}
+
+export const initials = (name: string) => name.split(/\s+/).map((part) => part[0] ?? "").slice(0, 2).join("").toUpperCase();
+
 
 export function DateTile({ day, month }: { day: string; month: string }) {
   return <span className="date-tile" aria-hidden="true"><b>{day}</b>{month}</span>;

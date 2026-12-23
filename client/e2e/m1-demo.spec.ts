@@ -262,6 +262,41 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByRole("button", { name: "Reset UI defaults" }).click();
   });
 
+  test("App designer manages shout outs, plans, slots, leave and chat rules", async ({ page }) => {
+    await page.goto("/student-app");
+    const phone = page.frameLocator('iframe[title="Student app preview"]');
+    await page.getByRole("button", { name: "Content", exact: true }).click();
+    await page.getByRole("button", { name: "New shout out" }).click();
+    await page.getByLabel(/^Title/).fill("Best beginner");
+    await page.getByLabel("Add a student").fill("Neha");
+    await page.getByRole("option", { name: /Neha Kapoor/ }).click();
+    await expect(phone.getByText("Neha K.")).toBeVisible();
+    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    await expect(page.getByText("Shout out published.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Diet plans", exact: true }).click();
+    await page.getByRole("button", { name: "New diet plan" }).click();
+    await page.getByLabel("Plan name").fill("Light week");
+    await page.getByLabel("Breakfast, line 1", { exact: true }).fill("Idli and sambar");
+    await expect(phone.getByText("Idli and sambar")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
+
+    await page.getByRole("button", { name: /^Requests/ }).click();
+    await page.getByRole("button", { name: "Pause Studio practice" }).click();
+    await expect(phone.getByRole("link", { name: /Studio practice/ })).toHaveCount(0);
+    await page.getByRole("button", { name: /^Leave/ }).click();
+    await page.getByLabel("Note to Sneha Patel (optional)").fill("Have fun");
+    await page.getByRole("button", { name: "Approve" }).first().click();
+    await expect(page.getByText("Leave approved for Sneha Patel.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Settings", exact: true }).last().click();
+    await page.getByRole("button", { name: "Group chat", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Photos" }).check();
+    await expect(phone.getByText(/photos/i)).toBeVisible();
+    await page.getByRole("button", { name: "Save settings" }).click();
+    await expect(page.getByText("Everything is saved.")).toBeVisible();
+  });
+
   test("App designer shows unsaved changes in the live preview and publishes banners and events", async ({ page }) => {
     await page.goto("/student-app");
     const phone = page.frameLocator('iframe[title="Student app preview"]');
@@ -273,8 +308,8 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
     await page.getByRole("button", { name: "Side menu", exact: true }).click();
     const menu = phone.getByRole("dialog", { name: "Menu" });
-    await page.getByLabel("Menu name for Announcements").fill("Shout outs");
-    await expect(menu.getByRole("link", { name: "Shout outs" })).toBeVisible();
+    await page.getByLabel("Menu name for Practice plan").fill("Workout plan");
+    await expect(menu.getByRole("link", { name: "Workout plan" })).toBeVisible();
     await page.getByRole("checkbox", { name: "Attendance" }).uncheck();
     await expect(menu.getByRole("link", { name: "Attendance" })).toHaveCount(0);
     await page.getByRole("button", { name: "Dark", exact: true }).click();
@@ -289,6 +324,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     await expect(page.getByText("Banner published.")).toBeVisible();
 
+    await page.getByRole("button", { name: "Content", exact: true }).click();
     await page.getByRole("button", { name: "Events", exact: true }).click();
     await page.getByRole("button", { name: "New event" }).click();
     await page.getByLabel("Title").fill("Garba night");
@@ -296,6 +332,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByRole("button", { name: "Save as draft" }).click();
     await expect(page.getByText("Students cannot see it.")).toBeVisible();
     await page.reload();
+    await page.getByRole("button", { name: "Content", exact: true }).click();
     await page.getByRole("button", { name: "Events", exact: true }).click();
     await expect(page.getByText("Garba night")).toBeVisible();
   });

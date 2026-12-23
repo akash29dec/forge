@@ -4688,6 +4688,380 @@
           }
         }
       }
+    },
+    "/api/v1/app/items": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Shout outs, plans, videos and notifications (management)",
+        "operationId": "ListStudentAppItems",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a shout out, plan, video or notification (management)",
+        "operationId": "CreateStudentAppItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/items/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change one (management, If-Match)",
+        "operationId": "UpdateStudentAppItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete one (management)",
+        "operationId": "DeleteStudentAppItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Bookable slots (management)",
+        "operationId": "ListStudentAppSlots",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a weekly slot for booking (management)",
+        "operationId": "CreateStudentAppSlot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change or pause a slot (management, If-Match)",
+        "operationId": "UpdateStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a slot nobody has booked (management)",
+        "operationId": "DeleteStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}/taken": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Places taken at each upcoming time (students)",
+        "operationId": "GetStudentAppSlotTaken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}/bookings": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Book one time for the signed-in student",
+        "operationId": "BookStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/bookings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upcoming slot bookings (management)",
+        "operationId": "ListStudentAppBookings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/bookings/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel a booking (the student in time, or management)",
+        "operationId": "CancelStudentAppBooking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Leave requests, unanswered first (management)",
+        "operationId": "ListStudentAppLeave",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask for leave (students)",
+        "operationId": "RequestStudentAppLeave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Approve or decline leave (management, If-Match)",
+        "operationId": "AnswerStudentAppLeave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppLeaveAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Take back a leave request (students)",
+        "operationId": "CancelStudentAppLeave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7229,7 +7603,8 @@
           "menu",
           "look",
           "motion",
-          "links"
+          "links",
+          "extras"
         ],
         "type": "object",
         "properties": {
@@ -7246,10 +7621,15 @@
                   "type": "string",
                   "enum": [
                     "banners",
+                    "shortcuts",
                     "cards",
+                    "bookings",
+                    "shoutouts",
+                    "today",
                     "plan",
                     "next_classes",
                     "events",
+                    "videos",
                     "announcements",
                     "attendance",
                     "batches",
@@ -7410,7 +7790,15 @@
                     "book",
                     "image",
                     "gift",
-                    "star"
+                    "star",
+                    "award",
+                    "dumbbell",
+                    "food",
+                    "clock",
+                    "users",
+                    "chat",
+                    "leave",
+                    "bell"
                   ]
                 },
                 "visible": {
@@ -7422,7 +7810,8 @@
           "look": {
             "required": [
               "theme",
-              "cards"
+              "cards",
+              "font"
             ],
             "type": "object",
             "properties": {
@@ -7438,8 +7827,100 @@
                 "type": "string",
                 "enum": [
                   "colourful",
+                  "soft",
                   "academy"
                 ]
+              },
+              "font": {
+                "type": "string",
+                "enum": [
+                  "stage",
+                  "friendly",
+                  "simple"
+                ]
+              }
+            }
+          },
+          "extras": {
+            "required": [
+              "pay",
+              "chat",
+              "leave"
+            ],
+            "type": "object",
+            "properties": {
+              "pay": {
+                "type": "object",
+                "properties": {
+                  "upiId": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "payee": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
+              },
+              "chat": {
+                "required": [
+                  "students",
+                  "academyGroup"
+                ],
+                "type": "object",
+                "properties": {
+                  "students": {
+                    "required": [
+                      "text",
+                      "links",
+                      "pictures",
+                      "videos",
+                      "files"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "boolean"
+                      },
+                      "links": {
+                        "type": "boolean"
+                      },
+                      "pictures": {
+                        "type": "boolean"
+                      },
+                      "videos": {
+                        "type": "boolean"
+                      },
+                      "files": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "academyGroup": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "leave": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -7681,6 +8162,285 @@
                 "type": "object"
               }
             }
+          }
+        }
+      },
+      "StudentAppItemRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "shoutout",
+              "practice",
+              "diet",
+              "video",
+              "notification"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ranked": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "memberId"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  }
+                }
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "heading",
+                    "days",
+                    "items"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "format": "int32"
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "name"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "link": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "group": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        }
+      },
+      "StudentAppSlotRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instructor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "room": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "slotMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "places": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "daysAhead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancelHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxActive": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closedDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          }
+        }
+      },
+      "StudentAppBookingRequest": {
+        "required": [
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StudentAppLeaveRequest": {
+        "required": [
+          "fromDate",
+          "toDate",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "StudentAppLeaveAnswer": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "declined"
+            ]
+          },
+          "staffNote": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       }
