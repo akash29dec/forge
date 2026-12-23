@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Globe, Link as LinkIcon, Mail, MapPin, MessageCircle, Phone, PlaySquare, Camera, Video } from "lucide-react";
-import type { AppBanner, AppContent, AppEvent, AppLink, AppMotion, AppPersonal } from "@/lib/student-app/config";
-import { formatMoneyMinor } from "@/lib/format";
+import { CalendarCheck, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, IdCard, Trophy, Video, Wallet, type LucideIcon } from "lucide-react";
+import type { AppBanner, AppContent, AppEvent, AppLink, AppMotion, AppPersonal, AppSettings, CardKey } from "@/lib/student-app/config";
+import { diffDaysIso } from "@/lib/format";
 import { Animation, DateTile, Empty, Picture, SPEED } from "./components";
-import { clock, dayKey, dayName, dayNumber, fullDate, monthShort, plainDate, time } from "./lib/dates";
-import { hrefFor, type Screen } from "./lib/route";
+import { clock, dayKey, dayName, dayNumber, fullDate, money, monthName, monthShort, plainDate, shortDate, time } from "./lib/dates";
+import { ICONS } from "./icons";
+import { hrefFor, targetHref } from "./lib/route";
 import { useStill } from "./lib/theme";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -13,14 +14,14 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const isLive = (item: { startsAt: string; endsAt: string | null }, now: number) =>
   Date.parse(item.startsAt) <= now && (!item.endsAt || Date.parse(item.endsAt) > now);
 
-export function targetHref(target: string): { href: string; outside: boolean } {
-  if (target.startsWith("screen:")) return { href: hrefFor(target.slice(7) as Screen), outside: false };
-  if (target.startsWith("event:")) return { href: hrefFor("events", target.slice(6)), outside: false };
-  return { href: target, outside: true };
-}
-
 function BannerCard({ banner, motion }: { banner: AppBanner; motion: AppMotion }) {
   const link = banner.buttonTarget ? targetHref(banner.buttonTarget) : null;
+  const outside = link?.outside ? { target: "_blank", rel: "noopener noreferrer" } : {};
+  if (banner.pictureOnly && banner.imageRef) {
+    const poster = <Picture source={banner.imageRef} alt={banner.title} className="poster" />;
+    return link ? <a className={`banner bg-${banner.background}`} href={link.href} aria-label={banner.title} {...outside}>{poster}</a>
+      : <div className={`banner bg-${banner.background}`}>{poster}</div>;
+  }
   return (
     <article className={`banner bg-${banner.background}${banner.imageRef ? " with-picture" : ""}`}>
       {banner.imageRef ? <Picture source={banner.imageRef} className="banner-picture" /> : null}
@@ -29,7 +30,7 @@ function BannerCard({ banner, motion }: { banner: AppBanner; motion: AppMotion }
         <h3>{banner.title}</h3>
         {banner.body ? <p>{banner.body}</p> : null}
         {link && banner.buttonLabel ? (
-          <a className="banner-button" href={link.href} {...(link.outside ? { target: "_blank", rel: "noopener noreferrer" } : {})}>{banner.buttonLabel}</a>
+          <a className="banner-button" href={link.href} {...outside}>{banner.buttonLabel}</a>
         ) : null}
       </div>
     </article>
@@ -129,16 +130,117 @@ export function EventList({ events, me, now, replies, limit }: {
   return <div className="stack">{items.map((e) => <EventCard key={e.id} event={e} zone={me.branch.timeZone} going={replies(e.id)} />)}</div>;
 }
 
+type Enrolment = AppPersonal["enrolments"][number];
+
+export function enrolmentState(e: Enrolment, today: string): { label: string; tone: "" | " good" | " bad"; current: boolean } {
+  if (e.status === "cancelled") return { label: "Cancelled", tone: "", current: false };
+  if (e.endDate < today) return { label: "Ended", tone: " bad", current: false };
+  if (e.startDate > today) return { label: `From ${shortDate(e.startDate)}`, tone: "", current: false };
+  return e.status === "frozen" ? { label: "Paused", tone: "", current: true } : { label: "Active", tone: " good", current: true };
+}
+
+const daysLeft = (endDate: string, today: string) => {
+  const days = diffDaysIso(endDate, today);
+  return days === 0 ? "Last day today" : days === 1 ? "1 day left" : `${days} days left`;
+};
+
+function owed(me: AppPersonal, today: string) {
+  const open = me.invoices.filter((i) => i.dueMinor > 0);
+  const nextDue = open.flatMap((i) => i.dueDate ?? []).sort()[0];
+  return { due: open.reduce((sum, i) => sum + i.dueMinor, 0), nextDue, late: Boolean(nextDue && nextDue < today) };
+}
+
+/** What each summary card says: a big value, one short note and where a tap leads. */
+function cardFacts(key: CardKey, me: AppPersonal, events: AppEvent[], now: number): { value: string; note: string; href: string; icon: LucideIcon } {
+  const zone = me.branch.timeZone;
+  const today = dayKey(now, zone);
+  const current = me.enrolments.filter((e) => enrolmentState(e, today).current);
+  switch (key) {
+    case "plans":
+      return { value: String(current.length), note: current.length ? current.map((e) => e.plan).join(", ") : "Ask the front desk", href: hrefFor("fees"), icon: IdCard };
+    case "expiry": {
+      const end = current.map((e) => e.endDate).sort()[0];
+      const last = me.enrolments.filter((e) => e.status !== "cancelled" && e.endDate < today).map((e) => e.endDate).sort().at(-1);
+      const renewed = me.enrolments.some((e) => e.status !== "cancelled" && e.startDate > today);
+      return {
+        value: end ?? last ? shortDate((end ?? last)!) : "None", href: hrefFor("fees"), icon: CalendarClock,
+        note: end ? (renewed ? "Already renewed" : daysLeft(end, today)) : renewed ? "Next plan is ready" : last ? "Ended" : "No fee plan yet",
+      };
+    }
+    case "balance": {
+      const { due, nextDue, late } = owed(me, today);
+      return { value: money(due, me.branch.currency), note: due === 0 ? "All paid" : nextDue ? `${late ? "Was due" : "Due"} ${shortDate(nextDue)}` : "To pay", href: hrefFor("fees"), icon: Wallet };
+    }
+    case "attendance": {
+      const days = me.attendance.filter((d) => d.startsWith(today.slice(0, 7)));
+      return { value: String(days.length), note: me.attendance[0] ? `Last on ${shortDate(me.attendance[0])}` : "No visits yet", href: hrefFor("attendance"), icon: CalendarCheck };
+    }
+    case "next_class": {
+      const next = me.classes.find((c) => c.status !== "cancelled" && Date.parse(c.endsAt) > now);
+      return { value: next ? time(next.startsAt, zone) : "None", note: next ? `${dayName(next.startsAt, zone, now)}, ${next.name}` : "Nothing scheduled", href: hrefFor("classes"), icon: CalendarDays };
+    }
+    case "events": {
+      const coming = events.filter((e) => e.status !== "cancelled" && Date.parse(e.endsAt) > now);
+      return { value: String(coming.length), note: coming[0]?.title ?? "Nothing planned yet", href: hrefFor("events"), icon: Trophy };
+    }
+  }
+}
+
+export function Cards({ settings, me, events, now }: { settings: AppSettings; me: AppPersonal; events: AppEvent[]; now: number }) {
+  return (
+    <div className={`tiles ${settings.look.cards}`}>
+      {settings.cards.filter((c) => c.visible).map((card) => {
+        const { value, note, href, icon: Icon } = cardFacts(card.key, me, events, now);
+        return (
+          <a key={card.key} href={href} className={`tile ${card.key}`}>
+            <span className="tile-label">{card.label}</span><Icon size={20} aria-hidden="true" />
+            <b className={value.length > 7 ? "long" : undefined}>{value}</b>
+            <span className="tile-note">{note}</span>
+          </a>
+        );
+      })}
+    </div>
+  );
+}
+
+/** One enrolment: how far through it is, and what is paid. */
+export function PlanCard({ item, today }: { item: Enrolment; today: string }) {
+  const state = enrolmentState(item, today);
+  const length = Math.max(1, diffDaysIso(item.endDate, item.startDate) + 1);
+  const used = Math.min(1, Math.max(0, (diffDaysIso(today, item.startDate) + 1) / length));
+  const { totalMinor, paidMinor = 0, currency } = item;
+  return (
+    <article className="card plan">
+      <div className="plan-head"><h3>{item.plan}</h3><span className={`tag${state.tone}`}>{state.label}</span></div>
+      <p><span>{shortDate(item.startDate)} to {plainDate(item.endDate)}</span>{state.current ? <b>{daysLeft(item.endDate, today)}</b> : null}</p>
+      {state.current ? <div className="bar-track" aria-hidden="true"><i style={{ width: `${used * 100}%` }} /></div> : null}
+      {totalMinor !== undefined && item.status !== "cancelled" ? (
+        <dl>
+          <div><dt>Fee</dt><dd>{money(totalMinor, currency)}</dd></div>
+          <div><dt>Paid</dt><dd>{money(paidMinor, currency)}</dd></div>
+          <div className={totalMinor > paidMinor ? "owing" : undefined}><dt>Balance</dt><dd>{money(Math.max(0, totalMinor - paidMinor), currency)}</dd></div>
+        </dl>
+      ) : null}
+    </article>
+  );
+}
+
+/** Current and coming plans; if there are none, the latest one, so the student sees when it ended. */
+export function CurrentPlans({ me, today }: { me: AppPersonal; today: string }) {
+  const running = me.enrolments.filter((e) => e.status !== "cancelled" && e.endDate >= today);
+  const shown = running.length ? running : me.enrolments.slice(0, 1);
+  if (!shown.length) return <Empty>No fee plan yet. The front desk can enrol you.</Empty>;
+  return <div className="stack">{shown.map((e) => <PlanCard key={e.id} item={e} today={today} />)}</div>;
+}
+
 export function FeeSummary({ me, today }: { me: AppPersonal; today: string }) {
-  const due = me.invoices.reduce((sum, i) => sum + Math.max(0, i.dueMinor), 0);
-  const nextDue = me.invoices.filter((i) => i.dueMinor > 0 && i.dueDate).map((i) => i.dueDate!).sort()[0];
-  const plan = me.enrolments.find((e) => e.status === "active") ?? me.enrolments[0];
-  const late = Boolean(nextDue && nextDue < today);
+  const { due, nextDue, late } = owed(me, today);
+  const plan = me.enrolments.find((e) => enrolmentState(e, today).current) ?? me.enrolments[0];
   return (
     <a className={`card fee${late ? " late" : ""}`} href={hrefFor("fees")}>
       <span className="row-main">
         <small>{due > 0 ? (late ? "Overdue" : "To pay") : "Fees"}</small>
-        <b className="amount">{due > 0 ? formatMoneyMinor(due, me.branch.currency) : "All paid"}</b>
+        <b className="amount">{due > 0 ? money(due, me.branch.currency) : "All paid"}</b>
         <small>
           {due > 0 && nextDue ? `${late ? "Was due" : "Due"} ${plainDate(nextDue)}`
             : plan ? `${plan.plan}, until ${plainDate(plan.endDate)}` : "No fee plan yet"}
@@ -149,7 +251,7 @@ export function FeeSummary({ me, today }: { me: AppPersonal; today: string }) {
   );
 }
 
-export function Notices({ items, zone, limit }: { items: AppContent["announcements"]; zone: string; limit?: number }) {
+export function NoticeList({ items, zone, limit }: { items: AppContent["announcements"]; zone: string; limit?: number }) {
   if (!items.length) return <Empty>No announcements right now.</Empty>;
   return (
     <div className="stack">
@@ -164,18 +266,35 @@ export function Notices({ items, zone, limit }: { items: AppContent["announcemen
   );
 }
 
-/** This month in rows of eight, the way dancers count. Filled counts are days with a class. */
-export function Practice({ days, today }: { days: string[]; today: string }) {
-  const month = today.slice(0, 7);
+const shiftMonth = (month: string, by: number) => {
+  const [y = 0, m = 1] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
+};
+/** How many months back the app holds attendance for: the server sends the last 92 days attended. */
+const MONTHS_BACK = 2;
+
+/** A month with the attended days filled in. With `browse`, the student can step back. */
+export function AttendanceCalendar({ days, today, browse = false }: { days: string[]; today: string; browse?: boolean }) {
+  const [back, setBack] = useState(0);
+  const month = shiftMonth(today, -back);
   const total = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const blanks = (new Date(`${month}-01T00:00:00Z`).getUTCDay() + 6) % 7;
   const attended = new Set(days.filter((d) => d.startsWith(month)));
   return (
-    <div className="card practice">
-      <p><b className="amount">{attended.size}</b> {attended.size === 1 ? "class day" : "class days"} this month</p>
-      <div className="counts" aria-hidden="true">
+    <div className="card calendar">
+      <div className="calendar-head">
+        <h3>{monthName(month)}</h3>
+        {browse ? <span>
+          <button type="button" className="icon-button" aria-label="Month before" disabled={back >= MONTHS_BACK} onClick={() => setBack(back + 1)}><ChevronLeft size={20} aria-hidden="true" /></button>
+          <button type="button" className="icon-button" aria-label="Month after" disabled={back === 0} onClick={() => setBack(back - 1)}><ChevronRight size={20} aria-hidden="true" /></button>
+        </span> : null}
+      </div>
+      <p aria-live="polite"><b className="amount">{attended.size}</b> {attended.size === 1 ? "day" : "days"} attended</p>
+      <div className="days" aria-hidden="true">
+        {WEEKDAYS.map((d) => <small key={d}>{d[0]}</small>)}
         {Array.from({ length: total }, (_, i) => {
           const day = `${month}-${String(i + 1).padStart(2, "0")}`;
-          return <i key={day} className={attended.has(day) ? "hit" : day === today ? "today" : day > today ? "ahead" : ""}>{i + 1}</i>;
+          return <i key={day} style={i === 0 ? { gridColumnStart: blanks + 1 } : undefined} className={`${attended.has(day) ? "hit" : day > today ? "ahead" : ""}${day === today ? " today" : ""}`}>{i + 1}</i>;
         })}
       </div>
     </div>
@@ -197,9 +316,6 @@ export function Batches({ me }: { me: AppPersonal }) {
   );
 }
 
-const ICONS: Record<AppLink["icon"], typeof LinkIcon> = {
-  link: Globe, whatsapp: MessageCircle, phone: Phone, instagram: Camera, youtube: PlaySquare, map: MapPin, mail: Mail,
-};
 export function Links({ links }: { links: AppLink[] }) {
   if (!links.length) return null;
   return (

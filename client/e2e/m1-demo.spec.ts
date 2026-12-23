@@ -265,9 +265,20 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
   test("App designer shows unsaved changes in the live preview and publishes banners and events", async ({ page }) => {
     await page.goto("/student-app");
     const phone = page.frameLocator('iframe[title="Student app preview"]');
-    await expect(phone.getByText("Hi Anaya")).toBeVisible();
+    await expect(phone.getByText("Hi, Anaya")).toBeVisible();
     await page.getByLabel("Heading for Events").fill("Shows");
     await expect(phone.getByRole("heading", { name: "Shows" })).toBeVisible();
+    await page.getByRole("button", { name: "Save design" }).click();
+    await expect(page.getByText("Everything is saved.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Side menu", exact: true }).click();
+    const menu = phone.getByRole("dialog", { name: "Menu" });
+    await page.getByLabel("Menu name for Announcements").fill("Shout outs");
+    await expect(menu.getByRole("link", { name: "Shout outs" })).toBeVisible();
+    await page.getByRole("checkbox", { name: "Attendance" }).uncheck();
+    await expect(menu.getByRole("link", { name: "Attendance" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await expect(phone.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.getByRole("button", { name: "Save design" }).click();
     await expect(page.getByText("Everything is saved.")).toBeVisible();
 

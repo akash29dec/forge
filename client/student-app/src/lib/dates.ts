@@ -1,3 +1,5 @@
+import { formatMoneyMinor } from "@/lib/format";
+
 /** Dates are always shown in the academy's time zone, wherever the phone is. */
 const cache = new Map<string, Intl.DateTimeFormat>();
 function format(zone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
@@ -24,6 +26,12 @@ export function dayName(value: string, zone: string, now = Date.now()): string {
 
 /** A plain YYYY-MM-DD date, which has no time zone of its own. */
 export const plainDate = (value: string) => format("UTC", { day: "numeric", month: "short", year: "numeric" }).format(new Date(`${value}T00:00:00Z`));
+
+export const shortDate = (value: string) => format("UTC", { day: "numeric", month: "short" }).format(new Date(`${value}T00:00:00Z`));
+export const monthName = (month: string) => format("UTC", { month: "long", year: "numeric" }).format(new Date(`${month}-01T00:00:00Z`));
+
+/** Whole amounts lose their ".00": ₹1,500, but ₹1,500.50. */
+export const money = (minor: number, currency?: string) => formatMoneyMinor(minor, currency).replace(/\.00$/, "");
 
 export function clock(startTime: string): string {
   const [h = 0, m = 0] = startTime.split(":").map(Number);

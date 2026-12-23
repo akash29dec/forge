@@ -2,7 +2,7 @@ import type { AdminBanner, AdminContent, AdminEvent, BannerInput, EventInput, Ev
 import { defaultSettings, normalizeSettings, type AppSettings } from "@/lib/student-app/config";
 
 /** Browser-only App designer data for demo mode. */
-const KEY = "forge.demo.student-app.v1";
+const KEY = "forge.demo.student-app.v2";
 
 function seed(): AdminContent {
   const inDays = (days: number, hour: number) => {

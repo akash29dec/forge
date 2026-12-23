@@ -50,11 +50,11 @@ export function Animation({ name, loop = true, speed = 1, className, onDone }: {
 
 export const SPEED: Record<AppMotion["speed"], number> = { slow: 0.7, normal: 1, fast: 1.4 };
 
-export function Picture({ source, className }: { source: string; className?: string }) {
+export function Picture({ source, className, alt = "" }: { source: string; className?: string; alt?: string }) {
   const url = useFile(source);
   const [failed, setFailed] = useState<string | null>(null);
   if (!url || failed === url) return null;
-  return <img src={url} alt="" className={className} draggable={false} onError={() => setFailed(url)} />;
+  return <img src={url} alt={alt} className={className} draggable={false} onError={() => setFailed(url)} />;
 }
 
 export function Section({ title, action, motion, index, children }: {

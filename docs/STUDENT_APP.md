@@ -7,11 +7,21 @@ One app, two builds, from `client/student-app` (Vite and React):
 | iPhone and browsers (PWA) | `npm run app:build`, also part of `npm run build` | `public/app`, served at `/app/` |
 | Android | `npm run app:android` | `android-web`, copied into the Android project in `android/` by Capacitor |
 
-Staff control it on **Studio → Student App** (`/student-app`): home sections, banners, events, animation and quick links, with a live preview. Only Super admins and Branch admins can change it.
+Staff control it on **Studio → Student App** (`/student-app`), with a live preview in light and dark. Only Super admins and Branch admins can change it.
+
+| Tab | What it controls |
+| --- | --- |
+| Home screen | Sections, the coloured summary cards (which, names, order) and quick links |
+| Side menu | Lines, names, icons and order, plus links of your own such as a video playlist. Page headings follow these names. Home cannot be hidden |
+| Look | Light or dark for students who have not chosen, card colours and animation |
+| Banners | Text banners, or "Show only the picture" for ready-made posters (best at 2:1, for example 1200 × 600) |
+| Events | Events and who is coming |
+
+The logo in the side menu and the academy's colour come from **Appearance & menu**.
 
 ## Turning it on
 
-1. Apply `supabase/migrations/20261221000100_student_app.sql` **before** deploying. Sign-in reads a column it adds.
+1. Apply `supabase/migrations/20261221000100_student_app.sql` and `20261222000100_student_app_menu.sql` **before** deploying. Sign-in and the app's update read columns they add.
 2. Deploy: `npm run cf:build`, then `npm run cf:deploy`.
 3. Give each student a login on the **Staff** page in the sidebar (`/accounts`): choose the role Student, pick the student, check the email and press Create login. Share the one-time password shown; the app asks the student to choose their own at first sign-in. A Student login marked "Not linked to a student" needs **Link student** before it can open the app. Staff logins are refused in the app.
 4. iPhone: open `https://<your address>/app/` in Safari, tap Share, then Add to Home Screen.
@@ -19,7 +29,7 @@ Staff control it on **Studio → Student App** (`/student-app`): home sections, 
 ## How offline works
 
 - The app draws from the copy saved on the phone (IndexedDB), then sends one request: `GET /api/v1/app/sync?have=...`. `have` lists a hash of each part it holds (brand, content, personal). Postgres compares the hashes and returns only the parts that changed, so an up-to-date app costs one tiny response.
-- It asks when it opens, when it comes back to the front after 10 minutes, when the connection returns and when the student taps Refresh. It never polls.
+- It asks when it opens, when it comes back to the front after 10 minutes, when the connection returns and when the student taps Refresh in the side menu. It never polls.
 - Pictures and animations are downloaded once and kept on the phone. The six built-in animations are inside the app.
 - "I'm coming" works offline and is sent later.
 - A new version of the PWA is fetched in the background and offered with an Update button.

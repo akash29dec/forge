@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { isNative } from "./native";
-import { isPreview } from "./preview";
+import { isPreview } from "./mode";
 
 /** Registers the service worker and returns a function that switches to a new version, when there is one. */
 export function useAppUpdate(): (() => void) | null {

@@ -24,30 +24,37 @@ const chosenStatus = (e: React.FormEvent) => ((e.nativeEvent as SubmitEvent).sub
 export function BannerEditor({ value, editing, busy, onChange, onSave, onCancel, context, events }: EditorProps<BannerInput> & { events: AdminEvent[] }) {
   const set = (patch: Partial<BannerInput>) => onChange({ ...value, ...patch });
   const target = value.buttonTarget;
+  const posterOnly = Boolean(value.pictureOnly && value.imageRef);
   const [linking, setLinking] = useState(Boolean(target && !/^(screen|event):/.test(target)));
   return (
     <Card className="space-y-4">
       <CardTitle>{editing ? "Edit banner" : "New banner"}</CardTitle>
-      <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave({ ...value, status: chosenStatus(e) }); }}>
+      <form className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); onSave({ ...value, pictureOnly: posterOnly, status: chosenStatus(e) }); }}>
         <Field id="banner-title" label="Title" wide><input id="banner-title" required maxLength={80} value={value.title} onChange={(e) => set({ title: e.target.value })} className={inputClass} /></Field>
         <Field id="banner-body" label="Text (optional)" wide><textarea id="banner-body" rows={2} maxLength={240} value={value.body ?? ""} onChange={(e) => set({ body: e.target.value || null })} className={`${inputClass} py-2`} /></Field>
         <PictureField id="banner-picture" value={value.imageRef} onChange={(imageRef) => set({ imageRef })} context={context} />
+        {value.imageRef ? (
+          <label className="flex min-h-11 items-start gap-3 text-sm font-semibold sm:col-span-2">
+            <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={value.pictureOnly ?? false} onChange={(e) => set({ pictureOnly: e.target.checked })} />
+            <span>Show only the picture<span className="block text-xs font-normal text-[var(--color-text-secondary)]">For posters that already have their own words. A picture twice as wide as it is tall fills the banner.</span></span>
+          </label>
+        ) : null}
         <BackgroundField id="banner-background" value={value.background} onChange={(background) => set({ background })} />
         <AnimationField id="banner-animation" label="Animation" value={value.animationRef} onChange={(animationRef) => set({ animationRef })} context={context} />
-        <Field id="banner-target" label="Button opens">
+        <Field id="banner-target" label={posterOnly ? "Tapping it opens" : "Button opens"}>
           <select id="banner-target" className={inputClass} value={linking ? "link" : target ?? ""}
             onChange={(e) => {
               const next = e.target.value;
               setLinking(next === "link");
               set(next === "" ? { buttonTarget: null, buttonLabel: null } : { buttonTarget: next === "link" ? "" : next, buttonLabel: value.buttonLabel ?? "Open" });
             }}>
-            <option value="">No button</option>
+            <option value="">{posterOnly ? "Nothing" : "No button"}</option>
             <optgroup label="App screen">{APP_SCREENS.filter((s) => s.key !== "home").map((s) => <option key={s.key} value={`screen:${s.key}`}>{s.label}</option>)}</optgroup>
             {events.length ? <optgroup label="Event">{events.map((e) => <option key={e.id} value={`event:${e.id}`}>{e.title}</option>)}</optgroup> : null}
             <option value="link">A link</option>
           </select>
         </Field>
-        {target !== null ? <Field id="banner-label" label="Button text"><input id="banner-label" required maxLength={24} value={value.buttonLabel ?? ""} onChange={(e) => set({ buttonLabel: e.target.value })} className={inputClass} /></Field> : null}
+        {target !== null && !posterOnly ? <Field id="banner-label" label="Button text"><input id="banner-label" required maxLength={24} value={value.buttonLabel ?? ""} onChange={(e) => set({ buttonLabel: e.target.value })} className={inputClass} /></Field> : null}
         {linking ? <Field id="banner-link" label="Link" wide><input id="banner-link" required placeholder="https://" value={target ?? ""} onChange={(e) => set({ buttonTarget: e.target.value.trim() })} className={inputClass} /></Field> : null}
         <AudienceField id="banner-audience" audience={value.audience} audienceId={value.audienceId} onChange={set} context={context} />
         <Field id="banner-start" label="Show from"><input id="banner-start" type="datetime-local" required value={toField(value.startsAt, context.zone)} onChange={(e) => { if (e.target.value) set({ startsAt: fromField(e.target.value, context.zone) }); }} className={inputClass} /></Field>
@@ -93,7 +100,7 @@ export function EventEditor({ value, editing, busy, onChange, onSave, onCancel, 
 const nextWeekAt = (time: string, zone: string) => fromField(`${toField(new Date(Date.now() + 7 * 86_400_000).toISOString(), zone).slice(0, 10)}T${time}`, zone);
 export const emptyBanner = (sortOrder: number): BannerInput => ({
   title: "", body: null, imageRef: null, background: "brand", animationRef: null, buttonLabel: null, buttonTarget: null, audience: "all",
-  audienceId: null, startsAt: new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString(), endsAt: null, sortOrder, status: "draft",
+  audienceId: null, startsAt: new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString(), endsAt: null, sortOrder, status: "draft", pictureOnly: false,
 });
 export const emptyEvent = (zone: string): EventInput => ({
   title: "", description: null, venue: null, imageRef: null, background: "brand", animationRef: null, audience: "all", audienceId: null,
@@ -102,6 +109,7 @@ export const emptyEvent = (zone: string): EventInput => ({
 export const bannerInput = (b: AdminBanner): BannerInput => ({
   title: b.title, body: b.body, imageRef: b.imageRef, background: b.background, animationRef: b.animationRef, buttonLabel: b.buttonLabel,
   buttonTarget: b.buttonTarget, audience: b.audience, audienceId: b.audienceId, startsAt: b.startsAt, endsAt: b.endsAt, sortOrder: b.sortOrder, status: b.status,
+  pictureOnly: b.pictureOnly ?? false,
 });
 export const eventInput = (e: AdminEvent): EventInput => ({
   title: e.title, description: e.description, venue: e.venue, imageRef: e.imageRef, background: e.background, animationRef: e.animationRef,

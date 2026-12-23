@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { normalizeSettings, type AppBrand, type AppContent, type AppPersonal, type SyncResponse } from "@/lib/student-app/config";
+import { normalizeSettings, type AppBrand, type AppContent, type AppPersonal, type SyncResponse, type ThemeChoice } from "@/lib/student-app/config";
 import { api, ApiError, isOffline } from "./api";
 import { db } from "./db";
 import { clearFiles, syncFiles } from "./files";
+import { isPreview } from "./mode";
+import { saveSeenNotice, seenNotice } from "./notices";
+import { savedTheme, saveTheme } from "./theme";
 
 /**
  * The app's data. It always draws from what is saved on the phone, then asks the
@@ -22,6 +25,10 @@ export interface AppData {
   /** "I'm coming" answers given offline, sent on the next connection. */
   pendingReplies: Record<string, boolean>;
   notice: string | null;
+  /** The student's own colour mode; null follows the academy's default. */
+  theme: ThemeChoice | null;
+  /** When the newest announcement the student has opened was published. */
+  seenNotice: number;
 }
 type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies">;
 
@@ -30,7 +37,7 @@ export const FRESH_MS = 10 * 60_000;
 
 let state: AppData = {
   phase: "starting", brand: null, content: null, me: null, hashes: {}, syncedAt: null, syncing: false,
-  online: typeof navigator === "undefined" ? true : navigator.onLine, needsSignIn: false, pendingReplies: {}, notice: null,
+  online: typeof navigator === "undefined" ? true : navigator.onLine, needsSignIn: false, pendingReplies: {}, notice: null, theme: savedTheme(), seenNotice: seenNotice(),
 };
 const listeners = new Set<() => void>();
 
@@ -44,6 +51,17 @@ export function useApp(): AppData {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   }, getState);
+}
+
+export function chooseTheme(theme: ThemeChoice) {
+  if (!isPreview()) saveTheme(theme);
+  setState({ theme });
+}
+
+export function markNoticesSeen(at: number) {
+  if (at <= state.seenNotice) return;
+  if (!isPreview()) saveSeenNotice(at);
+  setState({ seenNotice: at });
 }
 
 function save(): Promise<unknown> {

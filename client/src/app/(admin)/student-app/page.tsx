@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ExternalLink, Eye, EyeOff, Moon, Pencil, Plus, Sun, Trash2, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -10,6 +10,7 @@ import { StatusBadge, type ForgeStatusTone } from "@/components/ui/status-badge"
 import { BannerEditor, bannerInput, emptyBanner, emptyEvent, EventEditor, eventInput } from "@/components/student-app/content-editors";
 import type { FieldContext } from "@/components/student-app/fields";
 import { HomeDesigner, LinksDesigner, MotionDesigner, moved, MoveButtons } from "@/components/student-app/home-designer";
+import { CardsDesigner, LookDesigner, MenuDesigner } from "@/components/student-app/menu-designer";
 import { PhonePreview } from "@/components/student-app/phone-preview";
 import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
@@ -20,10 +21,14 @@ import { useStudentAppApi, type AdminBanner, type AdminContent, type AdminEvent,
 
 const TABS = [
   { key: "home", label: "Home screen" },
+  { key: "menu", label: "Side menu" },
+  { key: "look", label: "Look" },
   { key: "banners", label: "Banners" },
   { key: "events", label: "Events" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
+/** Only the parts an admin edits, so the version number never counts as a change. */
+const designOnly = ({ sections, cards, menu, look, motion, links }: AppSettings): AppSettings => ({ sections, cards, menu, look, motion, links });
 type Draft<T, Row> = { input: T; existing: Row | null };
 type Removal = { kind: "banner"; item: AdminBanner } | { kind: "event"; item: AdminEvent };
 
@@ -60,6 +65,7 @@ export default function StudentAppPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [previewTheme, setPreviewTheme] = useState<"light" | "dark" | null>(null);
   const [now] = useState(() => Date.now());
 
   const reload = useCallback(async () => {
@@ -97,8 +103,7 @@ export default function StudentAppPage() {
     }
   };
 
-  const dirty = Boolean(saved && design && JSON.stringify({ s: design.sections, m: design.motion, l: design.links })
-    !== JSON.stringify({ s: saved.settings.sections, m: saved.settings.motion, l: saved.settings.links }));
+  const dirty = Boolean(saved && design && JSON.stringify(designOnly(design)) !== JSON.stringify(designOnly(saved.settings)));
 
   useEffect(() => {
     if (!dirty) return;
@@ -115,7 +120,7 @@ export default function StudentAppPage() {
     const banners = saved.banners.filter((b) => b.id !== bannerDraft?.existing?.id && b.status === "published");
     if (bannerDraft) banners.unshift({ ...bannerDraft.input, id: "draft", version: 0, title: bannerDraft.input.title || "Banner title", startsAt: new Date(0).toISOString(), endsAt: null });
     return {
-      settings: { ...design, links: design.links.filter((l) => l.label && isLinkUrl(l.url)) },
+      settings: { ...designOnly(design), links: design.links.filter((l) => l.label && isLinkUrl(l.url)) },
       banners,
       events: events.filter((e) => Date.parse(e.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
       announcements: [{ id: "sample", title: "Studio closed on Sunday", body: "Weekend batches move to Monday, same time.", publishAt: new Date(now).toISOString(), expiresAt: null }],
@@ -140,7 +145,7 @@ export default function StudentAppPage() {
   const context: FieldContext = { zone, uploadsReady: saved?.uploadsReady ?? false, upload: api.upload, onError: setError, batches, styles };
 
   const saveDesign = () => run(async () => {
-    const result = await api.saveSettings({ sections: design!.sections, motion: design!.motion, links: design!.links }, saved!.settings.version);
+    const result = await api.saveSettings(designOnly(design!), saved!.settings.version);
     setSaved({ ...saved!, settings: result });
     setDesign(result);
     return "Saved. Students see it the next time their app updates.";
@@ -193,16 +198,21 @@ export default function StudentAppPage() {
               ))}
             </div>
 
-            {tab === "home" ? (
+            {tab === "home" || tab === "menu" || tab === "look" ? (
               <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void saveDesign(); }}>
+                {tab === "home" ? <>
                 <HomeDesigner value={design} onChange={setDesign} />
-                <MotionDesigner value={design.motion} onChange={(motion) => setDesign({ ...design, motion })} context={context} />
+                <CardsDesigner value={design.cards} onChange={(cards) => setDesign({ ...design, cards })} />
                 <LinksDesigner value={design.links} onChange={(links) => setDesign({
                   ...design, links,
                   // The first link also switches its section on; otherwise nobody would see it.
                   sections: design.links.length === 0 && links.length ? design.sections.map((s) => (s.type === "links" ? { ...s, visible: true } : s)) : design.sections,
                 })} />
-                <div className="glass-popover sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-border)] p-3">
+                </> : tab === "menu" ? <MenuDesigner value={design.menu} onChange={(menu) => setDesign({ ...design, menu })} /> : <>
+                <LookDesigner value={design.look} onChange={(look) => { setPreviewTheme(null); setDesign({ ...design, look }); }} />
+                <MotionDesigner value={design.motion} onChange={(motion) => setDesign({ ...design, motion })} context={context} />
+                </>}
+                <div className="glass-popover sticky bottom-24 z-10 lg:bottom-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-border)] p-3">
                   <Button type="submit" loading={busy} disabled={!dirty}>Save design</Button>
                   <Button type="button" variant="ghost" disabled={!dirty || busy} onClick={() => setDesign(saved.settings)}>Undo changes</Button>
                   <span className="text-xs text-[var(--color-text-secondary)]">{dirty ? "You have unsaved changes." : "Everything is saved."}</span>
@@ -230,6 +240,12 @@ export default function StudentAppPage() {
                             <StatusBadge tone={state.tone} label={state.label} />
                             <div className="flex flex-wrap items-center gap-1">
                               <MoveButtons name={banner.title} index={index} count={saved.banners.length} onMove={(to) => void moveBanner(index, to)} />
+                              <Button type="button" size="sm" variant="secondary" disabled={busy} aria-label={`${banner.status === "published" ? "Hide" : "Show"} ${banner.title}`} onClick={() => void run(async () => {
+                                const status = banner.status === "published" ? "draft" : "published";
+                                await api.saveBanner({ status }, banner);
+                                await reload();
+                                return status === "published" ? "Banner is on." : "Banner is off. Students stop seeing it when their app updates.";
+                              })}>{banner.status === "published" ? <><EyeOff className="size-3.5" aria-hidden="true" />Hide</> : <><Eye className="size-3.5" aria-hidden="true" />Show</>}</Button>
                               <Button type="button" size="sm" variant="secondary" onClick={() => setBannerDraft({ input: bannerInput(banner), existing: banner })}><Pencil className="size-3.5" aria-hidden="true" />Edit</Button>
                               <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${banner.title}`} onClick={() => setRemoval({ kind: "banner", item: banner })}><Trash2 className="size-4" aria-hidden="true" /></Button>
                             </div>
@@ -286,7 +302,14 @@ export default function StudentAppPage() {
             ) : null}
           </div>
           <aside className="lg:sticky lg:top-20" aria-label="Preview">
-            <PhonePreview brand={appBrand} content={preview} screen={tab === "events" ? (eventDraft ? "events/draft" : "events") : "home"} />
+            <PhonePreview brand={appBrand} content={preview} theme={previewTheme} screen={tab === "events" ? (eventDraft ? "events/draft" : "events") : tab === "menu" ? "menu" : "home"} />
+            <div className="mt-3 flex justify-center gap-2" role="group" aria-label="Preview colours">
+              {(["light", "dark"] as const).map((mode) => (
+                <Button key={mode} type="button" size="sm" allowOffline variant={previewTheme === mode ? "primary" : "secondary"} aria-pressed={previewTheme === mode} onClick={() => setPreviewTheme(previewTheme === mode ? null : mode)}>
+                  {mode === "light" ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}{mode === "light" ? "Light" : "Dark"}
+                </Button>
+              ))}
+            </div>
             <p className="mt-2 text-center text-xs text-[var(--color-text-secondary)]">Live preview with a sample student</p>
           </aside>
         </div>
