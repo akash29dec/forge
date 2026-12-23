@@ -40,6 +40,7 @@ const ICON_LABELS: Record<MenuIcon, string> = {
   home: "Home", megaphone: "Megaphone", calendar: "Calendar", trophy: "Trophy", wallet: "Wallet", attendance: "Check-in", user: "Person",
   link: "Website", whatsapp: "WhatsApp", phone: "Phone", instagram: "Instagram", youtube: "YouTube", map: "Map", mail: "Email",
   video: "Video", music: "Music", book: "Book", image: "Photo", gift: "Gift", star: "Star",
+  award: "Medal", dumbbell: "Dumbbell", food: "Food", clock: "Clock", users: "Group", chat: "Chat", leave: "Day off", bell: "Bell",
 };
 
 export function MenuDesigner({ value, onChange }: { value: AppMenuItem[]; onChange: (value: AppMenuItem[]) => void }) {
@@ -82,7 +83,7 @@ export function MenuDesigner({ value, onChange }: { value: AppMenuItem[]; onChan
 export function LookDesigner({ value, onChange }: { value: AppLook; onChange: (value: AppLook) => void }) {
   return (
     <Card className="space-y-4">
-      <CardTitle>Colours</CardTitle>
+      <CardTitle>Colours and lettering</CardTitle>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="look-theme" label="Light or dark" hint="Students can switch it for themselves in the side menu.">
           <select id="look-theme" className={inputClass} value={value.theme} onChange={(e) => onChange({ ...value, theme: e.target.value as AppLook["theme"] })}>
@@ -91,7 +92,12 @@ export function LookDesigner({ value, onChange }: { value: AppLook; onChange: (v
         </Field>
         <Field id="look-cards" label="Summary cards" hint="The academy's colour is taken from your logo in Appearance & menu.">
           <select id="look-cards" className={inputClass} value={value.cards} onChange={(e) => onChange({ ...value, cards: e.target.value as AppLook["cards"] })}>
-            <option value="colourful">A different colour each</option><option value="academy">Plain, with the academy&apos;s colour</option>
+            <option value="colourful">A different colour each</option><option value="soft">Soft colours</option><option value="academy">Plain, with the academy&apos;s colour</option>
+          </select>
+        </Field>
+        <Field id="look-font" label="Lettering" hint="Used for headings and big numbers.">
+          <select id="look-font" className={inputClass} value={value.font} onChange={(e) => onChange({ ...value, font: e.target.value as AppLook["font"] })}>
+            <option value="stage">Stage: wide and bold</option><option value="friendly">Friendly: rounded</option><option value="simple">Simple: same as the text</option>
           </select>
         </Field>
       </div>

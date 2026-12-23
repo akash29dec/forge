@@ -56,6 +56,7 @@ export function contentRefs(content: AppContent): string[] {
   const refs = [
     ...content.banners.flatMap((b) => [b.imageRef, b.animationRef]),
     ...content.events.flatMap((e) => [e.imageRef, e.animationRef]),
+    ...content.items.map((i) => i.imageRef),
     content.settings.motion.opening, content.settings.motion.celebrate,
   ];
   return [...new Set(refs.filter((ref): ref is string => Boolean(ref) && !isBuiltInAnimation(ref as string)))];

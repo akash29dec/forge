@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { CalendarCheck, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, IdCard, Trophy, Video, Wallet, type LucideIcon } from "lucide-react";
-import type { AppBanner, AppContent, AppEvent, AppLink, AppMotion, AppPersonal, AppSettings, CardKey } from "@/lib/student-app/config";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { CalendarCheck, CalendarClock, CalendarDays, ChevronLeft, ChevronRight, Clock, IdCard, MapPin, Trophy, User, Video, Wallet, type LucideIcon } from "lucide-react";
+import type { AppBanner, AppContent, AppEvent, AppLink, AppMenuItem, AppMotion, AppPersonal, AppSettings, CardKey } from "@/lib/student-app/config";
 import { diffDaysIso } from "@/lib/format";
-import { Animation, DateTile, Empty, Picture, SPEED } from "./components";
+import { Animation, Beats, DateTile, Empty, Picture, SPEED } from "./components";
 import { clock, dayKey, dayName, dayNumber, fullDate, money, monthName, monthShort, plainDate, shortDate, time } from "./lib/dates";
 import { ICONS } from "./icons";
 import { hrefFor, targetHref } from "./lib/route";
 import { useStill } from "./lib/theme";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Banners and events arrive ahead of time, so they also start and end on time offline. */
 export const isLive = (item: { startsAt: string; endsAt: string | null }, now: number) =>
@@ -74,14 +74,14 @@ export function Banners({ banners, motion, now }: { banners: AppBanner[]; motion
   );
 }
 
-export function ClassRow({ item, zone }: { item: AppPersonal["classes"][number]; zone: string }) {
+export function ClassRow({ item, zone, day }: { item: AppPersonal["classes"][number]; zone: string; day?: string }) {
   const cancelled = item.status === "cancelled";
   return (
     <li className={`row${cancelled ? " off" : ""}`}>
       <span className="row-time"><b>{time(item.startsAt, zone)}</b>{time(item.endsAt, zone)}</span>
       <span className="row-main">
-        <b>{item.name}</b>
-        <small>{[item.room, item.instructor].filter(Boolean).join(" · ") || (item.meetingUrl ? "Online" : "Studio")}</small>
+        <b>{day ?? item.name}</b>
+        <small>{[item.room, item.instructor].filter(Boolean).join(", ") || (item.meetingUrl ? "Online" : "Studio")}</small>
       </span>
       {cancelled ? <span className="tag bad">Cancelled</span>
         : item.booking === "waitlisted" ? <span className="tag">Waitlist</span>
@@ -114,7 +114,7 @@ export function EventCard({ event, zone, going }: { event: AppEvent; zone: strin
       <DateTile day={dayNumber(event.startsAt, zone)} month={monthShort(event.startsAt, zone)} />
       <span className="row-main">
         <b>{event.title}</b>
-        <small>{[time(event.startsAt, zone), event.venue].filter(Boolean).join(" · ")}</small>
+        <small>{[time(event.startsAt, zone), event.venue].filter(Boolean).join(", ")}</small>
       </span>
       {event.status === "cancelled" ? <span className="tag bad">Cancelled</span>
         : going ? <span className="tag good">Going</span> : <ChevronRight size={18} aria-hidden="true" />}
@@ -144,7 +144,7 @@ const daysLeft = (endDate: string, today: string) => {
   return days === 0 ? "Last day today" : days === 1 ? "1 day left" : `${days} days left`;
 };
 
-function owed(me: AppPersonal, today: string) {
+export function owed(me: AppPersonal, today: string) {
   const open = me.invoices.filter((i) => i.dueMinor > 0);
   const nextDue = open.flatMap((i) => i.dueDate ?? []).sort()[0];
   return { due: open.reduce((sum, i) => sum + i.dueMinor, 0), nextDue, late: Boolean(nextDue && nextDue < today) };
@@ -213,7 +213,7 @@ export function PlanCard({ item, today }: { item: Enrolment; today: string }) {
     <article className="card plan">
       <div className="plan-head"><h3>{item.plan}</h3><span className={`tag${state.tone}`}>{state.label}</span></div>
       <p><span>{shortDate(item.startDate)} to {plainDate(item.endDate)}</span>{state.current ? <b>{daysLeft(item.endDate, today)}</b> : null}</p>
-      {state.current ? <div className="bar-track" aria-hidden="true"><i style={{ width: `${used * 100}%` }} /></div> : null}
+      {state.current ? <Beats value={used} label={`${Math.round(used * 100)}% of this plan used`} /> : null}
       {totalMinor !== undefined && item.status !== "cancelled" ? (
         <dl>
           <div><dt>Fee</dt><dd>{money(totalMinor, currency)}</dd></div>
@@ -301,18 +301,46 @@ export function AttendanceCalendar({ days, today, browse = false }: { days: stri
   );
 }
 
-export function Batches({ me }: { me: AppPersonal }) {
-  if (!me.batches.length) return <Empty>You are not in a batch yet. Ask the front desk to add you.</Empty>;
+type Batch = AppPersonal["batches"][number];
+
+export function BatchCard({ batch, today }: { batch: Batch; today: string }) {
+  const facts = [
+    { icon: Clock, text: `${clock(batch.startTime)}, ${batch.durationMinutes} minutes` },
+    { icon: MapPin, text: batch.room },
+    { icon: User, text: batch.instructor },
+  ];
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
   return (
-    <div className="stack">
-      {me.batches.map((b) => (
-        <article key={b.id} className="card batch" style={b.color ? { borderInlineStartColor: b.color } : undefined}>
-          <h3>{b.name}</h3>
-          <p>{b.weekdays.map((d) => WEEKDAYS[d - 1]).join(", ")} at {clock(b.startTime)}</p>
-          <small>{[b.level ? `${b.style}, ${b.level}` : b.style, b.room, b.instructor].filter(Boolean).join(" · ")}</small>
-        </article>
-      ))}
-    </div>
+    <article className="card batch">
+      <div className="plan-head">
+        <h3>{batch.color ? <i style={{ background: batch.color }} aria-hidden="true" /> : null}{batch.name}</h3>
+        <span className="tag">{batch.level ? `${batch.style}, ${batch.level}` : batch.style}</span>
+      </div>
+      <div className="week" role="img" aria-label={`Every ${batch.weekdays.map((d) => WEEKDAYS[d - 1]).join(", ")}`}>
+        {WEEKDAYS.map((d, i) => <span key={d} className={`${batch.weekdays.includes(i + 1) ? "on" : ""}${weekday === i + 1 ? " today" : ""}`}>{d[0]}</span>)}
+      </div>
+      <div className="batch-facts">
+        {facts.filter((f) => f.text).map(({ icon: Icon, text }) => <Fragment key={text}><Icon size={18} aria-hidden="true" /><span>{text}</span></Fragment>)}
+      </div>
+    </article>
+  );
+}
+
+export function Batches({ me, today }: { me: AppPersonal; today: string }) {
+  if (!me.batches.length) return <Empty>You are not in a batch yet. Ask the front desk to add you.</Empty>;
+  return <div className="stack">{me.batches.map((b) => <BatchCard key={b.id} batch={b} today={today} />)}</div>;
+}
+
+/** The first screens of the side menu as round buttons. */
+export function Shortcuts({ menu }: { menu: AppMenuItem[] }) {
+  return (
+    <nav className="shortcuts" aria-label="Shortcuts">
+      {menu.filter((item) => item.visible && item.target !== "screen:home").slice(0, 8).map((item) => {
+        const Icon = ICONS[item.icon];
+        const link = targetHref(item.target);
+        return <a key={item.target + item.label} href={link.href} {...(link.outside ? { target: "_blank", rel: "noopener noreferrer" } : {})}><span><Icon size={25} strokeWidth={1.9} aria-hidden="true" /></span>{item.label}</a>;
+      })}
+    </nav>
   );
 }
 

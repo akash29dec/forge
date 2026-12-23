@@ -13,6 +13,7 @@ import { created, etag, identify, matchVersion, type Context, type Route } from 
 import { gymDay } from "../domain/dates";
 import { id, safeEqual, signature } from "../platform/crypto";
 import { insert } from "../platform/postgres";
+import { forgetStudent } from "./student-app-shared";
 
 type Member = {
   id: string; firstName: string; lastName: string; memberCode: string; branchId: string; phone: string | null;
@@ -343,6 +344,7 @@ async function anonymize(context: Context) {
       WHERE member_id=$1 AND branch_id=$3 AND status='pending'
     `, [m.id, a.userId, a.branchId]);
     await context.db.rows("UPDATE forge.export_artifacts SET snapshot=NULL,deleted_at=now() WHERE branch_id=$1 AND member_id=$2 AND deleted_at IS NULL", [a.branchId, m.id]);
+    await forgetStudent(context, a.branchId, m.id);
     await insert(context.db, "privacy_action_tombstones", {
       id: id("pat"), branch_id: a.branchId, target_type: "member", target_id: m.id, action_type: "anonymize_member",
       effective_at: new Date(), reason_code: "owner_approved", created_by: a.userId, created_at: new Date(),
@@ -487,6 +489,7 @@ async function deleteMember(context: Context) {
       [a.branchId, m.id],
     );
     await context.db.rows("DELETE FROM forge.workout_plans WHERE branch_id=$1 AND member_id=$2", [a.branchId, m.id]);
+    await forgetStudent(context, a.branchId, m.id);
     await context.db.rows(
       "UPDATE forge.biometric_punch_events SET member_id=NULL WHERE branch_id=$1 AND member_id=$2",
       [a.branchId, m.id],

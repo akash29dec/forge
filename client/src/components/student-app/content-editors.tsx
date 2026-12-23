@@ -4,13 +4,14 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { APP_SCREENS } from "@/lib/student-app/config";
-import { fromField, toField, type AdminBanner, type AdminEvent, type BannerInput, type EventInput } from "@/lib/student-app/admin-api";
+import { fromField, toField } from "@/lib/student-app/time";
+import { type AdminBanner, type AdminEvent, type BannerInput, type EventInput } from "@/lib/student-app/admin-api";
 import { AnimationField, AudienceField, BackgroundField, Field, inputClass, PictureField, type FieldContext } from "./fields";
 
 interface EditorProps<T> { value: T; editing: boolean; busy: boolean; onChange: (value: T) => void; onSave: (value: T) => void; onCancel: () => void; context: FieldContext }
 
 /** Publish and draft buttons share one form, so both run the browser's required-field checks. */
-function EditorButtons({ published, editing, busy, onCancel }: { published: boolean; editing: boolean; busy: boolean; onCancel: () => void }) {
+export function EditorButtons({ published, editing, busy, onCancel }: { published: boolean; editing: boolean; busy: boolean; onCancel: () => void }) {
   return (
     <div className="flex flex-wrap gap-2 sm:col-span-2">
       <Button type="submit" value="published" loading={busy}>{editing && published ? "Save changes" : "Publish"}</Button>
@@ -19,7 +20,7 @@ function EditorButtons({ published, editing, busy, onCancel }: { published: bool
     </div>
   );
 }
-const chosenStatus = (e: React.FormEvent) => ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "draft" ? "draft" as const : "published" as const;
+export const chosenStatus = (e: React.FormEvent) => ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === "draft" ? "draft" as const : "published" as const;
 
 export function BannerEditor({ value, editing, busy, onChange, onSave, onCancel, context, events }: EditorProps<BannerInput> & { events: AdminEvent[] }) {
   const set = (patch: Partial<BannerInput>) => onChange({ ...value, ...patch });

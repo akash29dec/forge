@@ -2725,6 +2725,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/app/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shout outs, plans, videos and notifications (management) */
+        get: operations["ListStudentAppItems"];
+        put?: never;
+        /** Add a shout out, plan, video or notification (management) */
+        post: operations["CreateStudentAppItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete one (management) */
+        delete: operations["DeleteStudentAppItem"];
+        options?: never;
+        head?: never;
+        /** Change one (management, If-Match) */
+        patch: operations["UpdateStudentAppItem"];
+        trace?: never;
+    };
+    "/api/v1/app/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bookable slots (management) */
+        get: operations["ListStudentAppSlots"];
+        put?: never;
+        /** Open a weekly slot for booking (management) */
+        post: operations["CreateStudentAppSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/slots/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a slot nobody has booked (management) */
+        delete: operations["DeleteStudentAppSlot"];
+        options?: never;
+        head?: never;
+        /** Change or pause a slot (management, If-Match) */
+        patch: operations["UpdateStudentAppSlot"];
+        trace?: never;
+    };
+    "/api/v1/app/slots/{id}/taken": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Places taken at each upcoming time (students) */
+        get: operations["GetStudentAppSlotTaken"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/slots/{id}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Book one time for the signed-in student */
+        post: operations["BookStudentAppSlot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming slot bookings (management) */
+        get: operations["ListStudentAppBookings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/bookings/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel a booking (the student in time, or management) */
+        post: operations["CancelStudentAppBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Leave requests, unanswered first (management) */
+        get: operations["ListStudentAppLeave"];
+        put?: never;
+        /** Ask for leave (students) */
+        post: operations["RequestStudentAppLeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/app/leave/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Approve or decline leave (management, If-Match) */
+        patch: operations["AnswerStudentAppLeave"];
+        trace?: never;
+    };
+    "/api/v1/app/leave/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take back a leave request (students) */
+        post: operations["CancelStudentAppLeave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3289,7 +3481,7 @@ export interface components {
         StudentAppSettings: {
             sections: {
                 /** @enum {string} */
-                type: "banners" | "cards" | "plan" | "next_classes" | "events" | "announcements" | "attendance" | "batches" | "fees" | "links";
+                type: "banners" | "shortcuts" | "cards" | "bookings" | "shoutouts" | "today" | "plan" | "next_classes" | "events" | "videos" | "announcements" | "attendance" | "batches" | "fees" | "links";
                 visible: boolean;
                 title?: string;
             }[];
@@ -3319,14 +3511,36 @@ export interface components {
                 target: string;
                 label: string;
                 /** @enum {string} */
-                icon: "home" | "megaphone" | "calendar" | "trophy" | "wallet" | "attendance" | "user" | "link" | "whatsapp" | "phone" | "instagram" | "youtube" | "map" | "mail" | "video" | "music" | "book" | "image" | "gift" | "star";
+                icon: "home" | "megaphone" | "calendar" | "trophy" | "wallet" | "attendance" | "user" | "link" | "whatsapp" | "phone" | "instagram" | "youtube" | "map" | "mail" | "video" | "music" | "book" | "image" | "gift" | "star" | "award" | "dumbbell" | "food" | "clock" | "users" | "chat" | "leave" | "bell";
                 visible: boolean;
             }[];
             look: {
                 /** @enum {string} */
                 theme: "system" | "light" | "dark";
                 /** @enum {string} */
-                cards: "colourful" | "academy";
+                cards: "colourful" | "soft" | "academy";
+                /** @enum {string} */
+                font: "stage" | "friendly" | "simple";
+            };
+            extras: {
+                pay: {
+                    upiId?: null | string;
+                    payee?: null | string;
+                    note?: null | string;
+                };
+                chat: {
+                    students: {
+                        text: boolean;
+                        links: boolean;
+                        pictures: boolean;
+                        videos: boolean;
+                        files: boolean;
+                    };
+                    academyGroup: boolean;
+                };
+                leave: {
+                    note?: null | string;
+                };
             };
         };
         StudentAppBannerRequest: {
@@ -3392,6 +3606,78 @@ export interface components {
                 hash: string;
                 data: Record<string, never>;
             };
+        };
+        StudentAppItemRequest: {
+            /** @enum {string} */
+            kind?: "shoutout" | "practice" | "diet" | "video" | "notification";
+            title?: string;
+            body?: null | string;
+            imageRef?: null | string;
+            background?: string;
+            link?: null | string;
+            data?: {
+                ranked?: boolean;
+                people?: {
+                    memberId: string;
+                    note?: null | string;
+                }[];
+                sections?: {
+                    heading: string;
+                    days: number[];
+                    items: {
+                        name: string;
+                        detail?: null | string;
+                        link?: null | string;
+                    }[];
+                }[];
+                group?: null | string;
+            };
+            targets?: string[];
+            /** Format: date-time */
+            startsAt?: string;
+            /** Format: date-time */
+            endsAt?: null | string;
+            /** @enum {string} */
+            status?: "draft" | "published";
+        };
+        StudentAppSlotRequest: {
+            name?: string;
+            details?: null | string;
+            instructor?: null | string;
+            room?: null | string;
+            weekdays?: number[];
+            startTime?: string;
+            endTime?: string;
+            /** Format: int32 */
+            slotMinutes?: number;
+            /** Format: int32 */
+            places?: number;
+            /** Format: int32 */
+            daysAhead?: number;
+            /** Format: int32 */
+            cancelHours?: number;
+            /** Format: int32 */
+            maxActive?: number;
+            closedDays?: string[];
+            targets?: string[];
+            /** @enum {string} */
+            status?: "active" | "paused";
+        };
+        StudentAppBookingRequest: {
+            /** Format: date-time */
+            startsAt: string;
+        };
+        StudentAppLeaveRequest: {
+            /** Format: date */
+            fromDate: string;
+            /** Format: date */
+            toDate: string;
+            reason: string;
+        };
+        StudentAppLeaveAnswer: {
+            /** @enum {string} */
+            status: "approved" | "declined";
+            staffNote?: null | string;
         };
     };
     responses: never;
@@ -7741,6 +8027,340 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["StudentAppSyncDto"];
                 };
+            };
+        };
+    };
+    ListStudentAppItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentAppItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeleteStudentAppItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateStudentAppItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ListStudentAppSlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentAppSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppSlotRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DeleteStudentAppSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateStudentAppSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppSlotRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetStudentAppSlotTaken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BookStudentAppSlot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ListStudentAppBookings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CancelStudentAppBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ListStudentAppLeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RequestStudentAppLeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppLeaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AnswerStudentAppLeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAppLeaveAnswer"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CancelStudentAppLeave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

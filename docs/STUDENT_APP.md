@@ -11,11 +11,28 @@ Staff control it on **Studio → Student App** (`/student-app`), with a live pre
 
 | Tab | What it controls |
 | --- | --- |
-| Home screen | Sections, the coloured summary cards (which, names, order) and quick links |
-| Side menu | Lines, names, icons and order, plus links of your own such as a video playlist. Page headings follow these names. Home cannot be hidden |
-| Look | Light or dark for students who have not chosen, card colours and animation |
+| **Design:** Home screen | Sections, the coloured summary cards (which, names, order) and quick links |
+| Side menu | Lines, names, icons and order, plus links of your own. Page headings follow these names, so "Practice plan" can be called "Workout plan" here. Home cannot be hidden |
+| Look | Light or dark for students who have not chosen, card colours, lettering and animation |
 | Banners | Text banners, or "Show only the picture" for ready-made posters (best at 2:1, for example 1200 × 600) |
+| **Content:** Shout outs | A title, up to 10 students with a note each, and optionally ranked places. Other students see a first name and an initial |
+| Practice plans, Diet plans | Days or meals with lines students tick off. Ticks stay on the phone and start again every day |
+| Videos | Titles with a YouTube, Google Drive or other https link, grouped under headings |
 | Events | Events and who is coming |
+| Notifications | Messages under the bell, now or at a set time |
+| **Requests:** Slot booking | Weekly times students can book (personal training, studio practice, trials), limits, closed days, and who has booked |
+| Leave | Approve or decline requests, with a note to the student |
+| **Settings:** Payments | The academy's UPI ID and a note for the Payments screen |
+| Group chat | What students may send, and whether there is a group for the whole academy. **Messages are not connected yet**; see below |
+
+Shout outs, plans, videos, notifications and slots go to everyone or to any mix of batches, dance styles and single students.
+
+Things to know:
+
+- **UPI payments** go straight from the student to the academy's UPI ID. The app cannot see them, so staff record them in Payments & Invoices.
+- **Leave** does not change attendance, class bookings or fees. It tells the academy and gives the student an answer.
+- **The bell** is built on the phone from what the app already holds (announcements, notifications, shout outs, new plans and videos, leave answers, cancelled bookings, unpaid fees), so it costs no request. It fills when the app updates; it is not a push message.
+- **Slot booking** needs internet. Free places are asked for only when a student opens a slot.
 
 The logo in the side menu and the academy's colour come from **Appearance & menu**.
 
@@ -72,6 +89,10 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 3. Add repository secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` if it differs.
 4. Run the workflow by hand (Run workflow) and upload `student-app-google-play-bundle` to Play Console. The version number rises on its own.
 5. Play Console also asks for a privacy policy link, the data safety form and a test login for the reviewers. The app already has "Delete my account" under Profile; check whether Play also wants a web page for deletion requests.
+
+## Later: group chat
+
+The chat screens and the sending rules exist, and the menu line is hidden until staff switch it on. Students who open it are told that chat is coming. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages, with the saved rules checked on the server, and photos and videos shrunk on the phone before they go to R2.
 
 ## Later: courses and offline video
 

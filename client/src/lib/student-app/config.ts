@@ -10,10 +10,15 @@
 /** In the order a new academy starts with. `start` marks the ones switched on at first, to keep the home screen short. */
 export const SECTION_TYPES = [
   { type: "banners", label: "Banners", hint: "The sliding banners you publish", title: "", start: true },
+  { type: "shortcuts", label: "Shortcuts", hint: "Round buttons for the first eight screens in the side menu", title: "", start: true },
   { type: "cards", label: "Summary cards", hint: "Plans, end date, balance and attendance at a glance", title: "", start: true },
+  { type: "bookings", label: "Booked slots", hint: "Slots the student has booked", title: "My bookings", start: true },
+  { type: "shoutouts", label: "Shout outs", hint: "Top students and praise you publish", title: "Shout outs", start: true },
+  { type: "today", label: "Today's practice and diet", hint: "Today's part of the plans given to the student", title: "For today", start: true },
   { type: "plan", label: "Fee plan details", hint: "Each current plan with its fee, amount paid and balance", title: "My fee plan", start: true },
   { type: "next_classes", label: "Next classes", hint: "The student's upcoming classes", title: "Next classes", start: true },
   { type: "events", label: "Events", hint: "Workshops, competitions, recitals and shows", title: "Events", start: true },
+  { type: "videos", label: "Videos", hint: "The newest videos", title: "Videos", start: false },
   { type: "announcements", label: "Announcements", hint: "Notices from the Announcements page", title: "Announcements", start: false },
   { type: "attendance", label: "Attendance calendar", hint: "This month, with the days attended", title: "Attendance", start: false },
   { type: "batches", label: "My batches", hint: "Weekly batch timings", title: "My batches", start: false },
@@ -38,11 +43,14 @@ export interface AppCard { key: CardKey; visible: boolean; label: string }
 
 export const THEMES = ["system", "light", "dark"] as const;
 export type ThemeChoice = (typeof THEMES)[number];
-export const CARD_STYLES = ["colourful", "academy"] as const;
+export const CARD_STYLES = ["colourful", "soft", "academy"] as const;
+export const FONTS = ["stage", "friendly", "simple"] as const;
 export interface AppLook {
   /** Colour mode for students who have not picked one themselves. */
   theme: ThemeChoice;
   cards: (typeof CARD_STYLES)[number];
+  /** Lettering of headings and big numbers. */
+  font: (typeof FONTS)[number];
 }
 
 export const ENTRANCES = ["none", "fade", "rise", "slide", "pop"] as const;
@@ -64,11 +72,12 @@ export interface AppLink { label: string; icon: (typeof LINK_ICONS)[number]; url
 
 export const MENU_ICONS = [
   "home", "megaphone", "calendar", "trophy", "wallet", "attendance", "user", ...LINK_ICONS, "video", "music", "book", "image", "gift", "star",
+  "award", "dumbbell", "food", "clock", "users", "chat", "leave", "bell",
 ] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 /** One line in the side menu: an app screen, or a link the academy added. */
 export interface AppMenuItem { target: string; label: string; icon: MenuIcon; visible: boolean }
-export const MAX_MENU_ITEMS = 20;
+export const MAX_MENU_ITEMS = 30;
 
 /** Animations that ship inside the app, so they also play offline. */
 export const ANIMATIONS = [
@@ -92,15 +101,26 @@ export const BACKGROUNDS = [
 export type BackgroundKey = (typeof BACKGROUNDS)[number]["key"];
 export const BACKGROUND_KEYS = BACKGROUNDS.map((b) => b.key) as unknown as readonly [BackgroundKey, ...BackgroundKey[]];
 
-/** Screens a menu line or banner can open. */
+/**
+ * Screens a menu line or banner can open, in the order a new academy starts
+ * with. Group chat starts hidden: its screens are ready, its messages are not.
+ */
 export const APP_SCREENS = [
-  { key: "home", label: "Home", icon: "home" },
-  { key: "notices", label: "Announcements", icon: "megaphone" },
-  { key: "classes", label: "Classes", icon: "calendar" },
-  { key: "events", label: "Events", icon: "trophy" },
-  { key: "fees", label: "Fees", icon: "wallet" },
-  { key: "attendance", label: "Attendance", icon: "attendance" },
-  { key: "profile", label: "Profile", icon: "user" },
+  { key: "home", label: "Home", icon: "home", start: true },
+  { key: "shoutouts", label: "Shout outs", icon: "award", start: true },
+  { key: "practice", label: "Practice plan", icon: "dumbbell", start: true },
+  { key: "diet", label: "Diet plan", icon: "food", start: true },
+  { key: "slots", label: "Slot booking", icon: "clock", start: true },
+  { key: "batch", label: "My batch", icon: "users", start: true },
+  { key: "videos", label: "Videos", icon: "video", start: true },
+  { key: "chat", label: "Group chat", icon: "chat", start: false },
+  { key: "fees", label: "Payments", icon: "wallet", start: true },
+  { key: "attendance", label: "Attendance", icon: "attendance", start: true },
+  { key: "leave", label: "Leave", icon: "leave", start: true },
+  { key: "classes", label: "Classes", icon: "calendar", start: true },
+  { key: "events", label: "Events", icon: "trophy", start: true },
+  { key: "notices", label: "Notifications", icon: "bell", start: true },
+  { key: "profile", label: "Profile", icon: "user", start: true },
 ] as const;
 
 export const MEDIA_KEY = /^media\/[A-Za-z0-9_-]{2,64}\/[a-f0-9]{32}\.(webp|jpg|png|lottie|json)$/;
@@ -139,17 +159,63 @@ export function isButtonTarget(value: string): boolean {
   return value.length <= 600 && LINK_URL.test(value);
 }
 
+/** A web address: a video, or more about a line in a plan. */
+export const isWebLink = isHttps;
+
 export function isLinkUrl(value: string): boolean {
   return value.length <= 600 && LINK_URL.test(value);
 }
 
-export interface AppSettings { sections: AppSection[]; cards: AppCard[]; menu: AppMenuItem[]; look: AppLook; motion: AppMotion; links: AppLink[] }
+// ---------- Payments, leave and chat rules ----------
+
+export const CHAT_MEDIA = [
+  { key: "text", label: "Messages" },
+  { key: "links", label: "Links" },
+  { key: "pictures", label: "Photos" },
+  { key: "videos", label: "Videos" },
+  { key: "files", label: "Documents" },
+] as const;
+export type ChatMedia = (typeof CHAT_MEDIA)[number]["key"];
+export interface AppExtras {
+  /** Shown on the Payments screen. With a UPI ID students can pay from any UPI app. */
+  pay: { upiId: string | null; payee: string | null; note: string | null };
+  /** What students may send. Staff may always send everything. */
+  chat: { students: Record<ChatMedia, boolean>; academyGroup: boolean };
+  /** A line above the leave form, such as how early to ask. */
+  leave: { note: string | null };
+}
+export const UPI_ID = /^[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,31}$/;
+export const defaultExtras = (): AppExtras => ({
+  pay: { upiId: null, payee: null, note: null },
+  chat: { students: { text: true, links: true, pictures: false, videos: false, files: false }, academyGroup: true },
+  leave: { note: null },
+});
+
+function normalizeExtras(value: unknown): AppExtras {
+  const raw = record(value);
+  const start = defaultExtras();
+  const pay = record(raw.pay);
+  const chat = record(raw.chat);
+  const students = record(chat.students);
+  const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) || null : null);
+  const upiId = text(pay.upiId, 100);
+  return {
+    pay: { upiId: upiId && UPI_ID.test(upiId) ? upiId : null, payee: text(pay.payee, 60), note: text(pay.note, 300) },
+    chat: {
+      students: Object.fromEntries(CHAT_MEDIA.map(({ key }) => [key, typeof students[key] === "boolean" ? students[key] : start.chat.students[key]])) as Record<ChatMedia, boolean>,
+      academyGroup: chat.academyGroup !== false,
+    },
+    leave: { note: text(record(raw.leave).note, 300) },
+  };
+}
+
+export interface AppSettings { sections: AppSection[]; cards: AppCard[]; menu: AppMenuItem[]; look: AppLook; motion: AppMotion; links: AppLink[]; extras: AppExtras }
 
 export const DEFAULT_MOTION: AppMotion = { entrance: "rise", speed: "normal", opening: "pulse", bannerSeconds: 6, celebrate: "confetti" };
-export const DEFAULT_LOOK: AppLook = { theme: "system", cards: "colourful" };
+export const DEFAULT_LOOK: AppLook = { theme: "system", cards: "colourful", font: "stage" };
 
 const defaultCards = (): AppCard[] => CARD_TYPES.map(({ key, label, start }) => ({ key, label, visible: start }));
-const defaultMenu = (): AppMenuItem[] => APP_SCREENS.map(({ key, label, icon }) => ({ target: `screen:${key}`, label, icon, visible: true }));
+const defaultMenu = (): AppMenuItem[] => APP_SCREENS.map(({ key, label, icon, start }) => ({ target: `screen:${key}`, label, icon, visible: start }));
 
 export function defaultSettings(): AppSettings {
   return {
@@ -159,6 +225,7 @@ export function defaultSettings(): AppSettings {
     look: { ...DEFAULT_LOOK },
     motion: { ...DEFAULT_MOTION },
     links: [],
+    extras: defaultExtras(),
   };
 }
 
@@ -248,8 +315,9 @@ export function normalizeSettings(value: unknown): AppSettings {
   const look: AppLook = {
     theme: THEMES.find((t) => t === l.theme) ?? DEFAULT_LOOK.theme,
     cards: CARD_STYLES.find((c) => c === l.cards) ?? DEFAULT_LOOK.cards,
+    font: FONTS.find((f) => f === l.font) ?? DEFAULT_LOOK.font,
   };
-  return { sections, cards: normalizeCards(raw.cards), menu: normalizeMenu(raw.menu), look, motion, links };
+  return { sections, cards: normalizeCards(raw.cards), menu: normalizeMenu(raw.menu), look, motion, links, extras: normalizeExtras(raw.extras) };
 }
 
 // ---------- What the app receives ----------
@@ -264,10 +332,53 @@ export interface AppEvent {
   id: string; title: string; description: string | null; venue: string | null; imageRef: string | null; background: string;
   animationRef: string | null; startsAt: string; endsAt: string; repliesOpen: boolean; status: "published" | "cancelled";
 }
+/**
+ * What staff publish besides banners and events. One shape for all of them:
+ * who gets it (`targets`), when, and a small `kind`-specific part.
+ */
+export const ITEM_KINDS = ["shoutout", "practice", "diet", "video", "notification"] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+/** One day of practice or one meal. `days` holds ISO weekdays (Monday is 1); empty means every day. */
+export interface PlanSection { heading: string; days: number[]; items: { name: string; detail: string | null; link: string | null }[] }
+export interface AppItem {
+  id: string; kind: ItemKind; title: string; body: string | null; imageRef: string | null; background: string;
+  /** A video's address, or where a notification leads (the same targets as a banner button). */
+  link: string | null;
+  startsAt: string; endsAt: string | null; updatedAt: string;
+  /** Shout outs: who it is about, in order. `you` marks the signed-in student. */
+  people?: { name: string; note: string | null; you: boolean }[];
+  /** Shout outs: show places 1, 2, 3. */
+  ranked?: boolean;
+  /** Practice and diet plans. */
+  sections?: PlanSection[];
+  /** Videos: a heading to list them under. */
+  group?: string | null;
+}
+
+export interface AppSlot {
+  id: string; name: string; details: string | null; instructor: string | null; room: string | null;
+  weekdays: number[]; startTime: string; endTime: string; slotMinutes: number; places: number;
+  /** How many days ahead students can book, and until how many hours before they can cancel. */
+  daysAhead: number; cancelHours: number;
+  /** Upcoming bookings one student may hold at once. */
+  maxActive: number;
+  closedDays: string[];
+}
+export interface AppBooking {
+  id: string; slotId: string; name: string; room: string | null; instructor: string | null; startsAt: string; endsAt: string;
+  status: "booked" | "cancelled"; cancelHours: number; updatedAt: string;
+}
+export const LEAVE_STATUSES = ["pending", "approved", "declined", "cancelled"] as const;
+export interface AppLeave {
+  id: string; fromDate: string; toDate: string; reason: string; status: (typeof LEAVE_STATUSES)[number]; staffNote: string | null; decidedAt: string | null;
+}
+
 export interface AppBrand { name: string; shortName: string; tagline: string; logoDataUrl: string | null; palette: string[] }
 export interface AppContent {
   settings: AppSettings; banners: AppBanner[]; events: AppEvent[];
   announcements: { id: string; title: string; body: string; publishAt: string; expiresAt: string | null }[];
+  items: AppItem[];
+  slots: AppSlot[];
 }
 export interface AppPersonal {
   student: { id: string; code: string; firstName: string; lastName: string; phone: string | null; email: string | null; accessStatus: string };
@@ -276,10 +387,17 @@ export interface AppPersonal {
   enrolments: { id: string; plan: string; startDate: string; endDate: string; status: string; totalMinor?: number; paidMinor?: number; currency?: string }[];
   invoices: { id: string; number: string; status: string; issueDate: string; dueDate: string | null; totalMinor: number; dueMinor: number; currency: string }[];
   batches: { id: string; name: string; style: string; color: string | null; level: string | null; weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; instructor: string | null }[];
-  classes: { id: string; name: string; startsAt: string; endsAt: string; status: string; room: string | null; mode: string; meetingUrl: string | null; instructor: string | null; booking: string | null }[];
+  classes: { id: string; name: string; startsAt: string; endsAt: string; status: string; room: string | null; mode: string; meetingUrl: string | null; instructor: string | null; booking: string | null; batchId?: string | null }[];
   attendance: string[];
   replies: Record<string, boolean>;
+  bookings: AppBooking[];
+  leave: AppLeave[];
 }
+/** Fills in what a copy saved by an older version of the app does not have. */
+export const readContent = (value: AppContent): AppContent =>
+  ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [] });
+export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [] });
+
 export interface SyncPart<T> { hash: string; data: T }
 export interface SyncResponse {
   serverTime: string;

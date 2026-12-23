@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { normalizeSettings, type AppBrand, type AppContent, type AppPersonal, type SyncResponse, type ThemeChoice } from "@/lib/student-app/config";
+import { readContent, readPersonal, type AppBrand, type AppContent, type AppPersonal, type SyncResponse, type ThemeChoice } from "@/lib/student-app/config";
 import { api, ApiError, isOffline } from "./api";
 import { db } from "./db";
 import { clearFiles, syncFiles } from "./files";
@@ -27,7 +27,7 @@ export interface AppData {
   notice: string | null;
   /** The student's own colour mode; null follows the academy's default. */
   theme: ThemeChoice | null;
-  /** When the newest announcement the student has opened was published. */
+  /** When the newest notification the student has opened arrived. */
   seenNotice: number;
 }
 type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies">;
@@ -73,7 +73,7 @@ function save(): Promise<unknown> {
 export async function start(): Promise<void> {
   const saved = await db.get<Saved>("state", "data").catch(() => undefined);
   if (saved?.me && saved.content) {
-    setState({ ...saved, content: { ...saved.content, settings: normalizeSettings(saved.content.settings) }, phase: "ready" });
+    setState({ ...saved, content: readContent(saved.content), me: readPersonal(saved.me), phase: "ready" });
     void sync();
   } else {
     setState({ phase: "signed-out", brand: saved?.brand ?? null });
@@ -128,9 +128,9 @@ export function apply(update: SyncResponse) {
   if (update.brand) { hashes.brand = update.brand.hash; patch.brand = update.brand.data; }
   if (update.content) {
     hashes.content = update.content.hash;
-    patch.content = { ...update.content.data, settings: normalizeSettings(update.content.data.settings) };
+    patch.content = readContent(update.content.data);
   }
-  if (update.me) { hashes.me = update.me.hash; patch.me = update.me.data; }
+  if (update.me) { hashes.me = update.me.hash; patch.me = readPersonal(update.me.data); }
   setState({ ...patch, hashes, syncedAt: Date.now(), needsSignIn: false });
 }
 

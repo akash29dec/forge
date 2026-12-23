@@ -1,8 +1,8 @@
 import "server-only";
 import { management, staff } from "../domain/access";
 import { gymDay } from "../domain/dates";
-import { boolean as bool, choice, instant, integer, json, optional, queryKeys, string, type Data } from "../api/input";
-import { conflict, forbidden, invalid, missing } from "../api/problem";
+import { boolean as bool, choice, instant, integer, json, object, optional, queryKeys, string, type Data } from "../api/input";
+import { conflict, invalid, missing } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
@@ -10,8 +10,11 @@ import { mediaStore, presign } from "../platform/r2";
 import { audit } from "../services/audit";
 import { branch } from "./branches";
 import { brandProjection } from "./branding";
+import { itemSyncSql } from "./student-app-items";
+import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
+import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
-  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, ENTRANCES, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, THEMES,
+  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, THEMES, UPI_ID,
   defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
 } from "../../lib/student-app/config";
 
@@ -28,18 +31,6 @@ const MAX_BANNERS = 30;
 const MAX_LIVE_EVENTS = 60;
 
 // ---------- Input ----------
-
-function ref(value: unknown, field: string, check: (v: string) => boolean, message: string): string | null {
-  const text = optional(value, field, 600);
-  if (text !== null && !check(text)) invalid(message);
-  return text;
-}
-
-/** Uploaded files may only be used by the branch that uploaded them. */
-function ownMedia(context: Context, value: string | null): string | null {
-  if (value && MEDIA_KEY.test(value) && value.split("/")[1] !== identify(context).branchId) invalid("That file belongs to another branch.");
-  return value;
-}
 
 export function settingsInput(body: Data): AppSettings {
   if (!Array.isArray(body.sections) || body.sections.length > SECTION_TYPES.length) invalid("sections must be a list.");
@@ -77,9 +68,23 @@ export function settingsInput(body: Data): AppSettings {
     if (!isLinkUrl(url)) invalid("Links must start with https://, tel: or mailto:.");
     return { label: string(row?.label, "Link name", 24), icon: choice(row?.icon, "icon", LINK_ICONS), url };
   });
+  const extras = object(body.extras);
+  const pay = object(extras.pay);
+  const chat = object(extras.chat);
+  const students = object(chat.students);
+  const upiId = optional(pay.upiId, "UPI ID", 100);
+  if (upiId && !UPI_ID.test(upiId)) invalid("The UPI ID looks like name@bank, for example academy@okaxis.");
   return normalizeSettings({
     sections, cards, menu, links,
-    look: { theme: choice(look.theme, "theme", THEMES), cards: choice(look.cards, "card colours", CARD_STYLES) },
+    extras: {
+      pay: { upiId, payee: optional(pay.payee, "Name on the UPI account", 60), note: optional(pay.note, "Payment note", 300) },
+      chat: {
+        students: Object.fromEntries(CHAT_MEDIA.map(({ key, label }) => [key, bool(students[key], label)])),
+        academyGroup: bool(chat.academyGroup, "academyGroup"),
+      },
+      leave: { note: optional(object(extras.leave).note, "Leave note", 300) },
+    },
+    look: { theme: choice(look.theme, "theme", THEMES), cards: choice(look.cards, "card colours", CARD_STYLES), font: choice(look.font, "lettering", FONTS) },
     motion: {
       entrance: choice(motion.entrance, "entrance", ENTRANCES),
       speed: choice(motion.speed, "speed", SPEEDS),
@@ -104,27 +109,31 @@ async function audience(context: Context, body: Data, current?: { audience: stri
 
 // ---------- Settings ----------
 
-type SettingsRow = { sections: unknown; cards: unknown; menu: unknown; look: unknown; motion: unknown; links: unknown; version: number };
+type SettingsRow = { sections: unknown; cards: unknown; menu: unknown; look: unknown; motion: unknown; links: unknown; extras: unknown; version: number };
 
 async function putSettings(context: Context) {
   const a = identify(context);
   const next = settingsInput(await json(context, 32_768));
   for (const value of [next.motion.opening, next.motion.celebrate]) ownMedia(context, value);
   return context.db.transaction(async () => {
-    const current = await context.db.one<{ version: number }>("SELECT version FROM forge.app_settings WHERE branch_id=$1 FOR UPDATE", [a.branchId]);
+    const current = await context.db.one<{ version: number; upiId: string | null }>("SELECT version,extras->'pay'->>'upiId' AS \"upiId\" FROM forge.app_settings WHERE branch_id=$1 FOR UPDATE", [a.branchId]);
     matchVersion(context, current?.version ?? 0);
     const saved = await context.db.one<{ version: number }>(`
-      INSERT INTO forge.app_settings (branch_id,sections,motion,links,cards,menu,look,version,updated_by,updated_at)
-      VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,1,$5,now())
+      INSERT INTO forge.app_settings (branch_id,sections,motion,links,cards,menu,look,extras,version,updated_by,updated_at)
+      VALUES ($1,$2::jsonb,$3::jsonb,$4::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,$10::jsonb,1,$5,now())
       ON CONFLICT (branch_id) DO UPDATE SET sections=excluded.sections,motion=excluded.motion,links=excluded.links,
-        cards=excluded.cards,menu=excluded.menu,look=excluded.look,
+        cards=excluded.cards,menu=excluded.menu,look=excluded.look,extras=excluded.extras,
         version=forge.app_settings.version+1,updated_by=excluded.updated_by,updated_at=now()
         WHERE forge.app_settings.version=$6
       RETURNING version
     `, [a.branchId, JSON.stringify(next.sections), JSON.stringify(next.motion), JSON.stringify(next.links), a.userId, current?.version ?? 0,
-      JSON.stringify(next.cards), JSON.stringify(next.menu), JSON.stringify(next.look)]);
+      JSON.stringify(next.cards), JSON.stringify(next.menu), JSON.stringify(next.look), JSON.stringify(next.extras)]);
     if (!saved) conflict("Someone else saved the app design first. Reload and try again.");
-    await audit(context, "student_app.design_saved", "app_settings", a.branchId, { version: saved.version });
+    await audit(context, "student_app.design_saved", "app_settings", a.branchId, {
+      version: saved.version,
+      // Where students send money: worth its own line in the audit log.
+      ...((current?.upiId ?? null) === next.extras.pay.upiId ? {} : { upiIdFrom: current?.upiId ?? null, upiIdTo: next.extras.pay.upiId }),
+    });
     etag(context, saved.version);
     return { ...next, version: saved.version };
   });
@@ -289,7 +298,7 @@ async function eventReplies(context: Context) {
 async function content(context: Context) {
   queryKeys(context, []);
   const a = identify(context);
-  const settings = await context.db.one<SettingsRow>("SELECT sections,cards,menu,look,motion,links,version FROM forge.app_settings WHERE branch_id=$1", [a.branchId]);
+  const settings = await context.db.one<SettingsRow>("SELECT sections,cards,menu,look,motion,links,extras,version FROM forge.app_settings WHERE branch_id=$1", [a.branchId]);
   const banners = await context.db.rows(`SELECT ${bannerFields} FROM forge.app_banners WHERE branch_id=$1 ORDER BY sort_order,created_at DESC LIMIT ${MAX_BANNERS}`, [a.branchId]);
   const events = await context.db.rows(`
     SELECT ${eventFields},(SELECT count(*)::int FROM forge.app_event_replies r WHERE r.event_id=e.id AND r.going) AS "goingCount"
@@ -341,13 +350,6 @@ async function openMedia(context: Context) {
 
 // ---------- Student side ----------
 
-function student(context: Context): { branchId: string; memberId: string } {
-  const a = identify(context);
-  if (a.role !== "member") forbidden("The student app needs a student login.");
-  if (!a.memberId) forbidden("This login is not linked to a student yet. Ask the front desk to link it.");
-  return { branchId: a.branchId, memberId: a.memberId };
-}
-
 /** A banner or event is for this student when it is for everyone, their batch or their style. */
 const forStudent = (alias: string) => `(${alias}.audience='all'
   OR (${alias}.audience='batch' AND ${alias}.audience_id IN (SELECT batch_id FROM mine))
@@ -355,12 +357,9 @@ const forStudent = (alias: string) => `(${alias}.audience='all'
 
 // $1 branch, $2 student, $3 branch day, $4 brand version, $5 content hash, $6 personal hash
 const syncSql = `
-  WITH mine AS MATERIALIZED (
-    SELECT b.id AS batch_id,b.style_id FROM forge.batch_members bm JOIN forge.batches b ON b.id=bm.batch_id
-    WHERE bm.member_id=$2 AND bm.branch_id=$1 AND bm.left_on IS NULL AND b.status<>'archived'
-  ), content AS MATERIALIZED (
+  WITH ${aimSql}, content AS MATERIALIZED (
     SELECT jsonb_build_object(
-      'settings',(SELECT jsonb_build_object('sections',sections,'cards',cards,'menu',menu,'look',look,'motion',motion,'links',links) FROM forge.app_settings WHERE branch_id=$1),
+      'settings',(SELECT jsonb_build_object('sections',sections,'cards',cards,'menu',menu,'look',look,'motion',motion,'links',links,'extras',extras) FROM forge.app_settings WHERE branch_id=$1),
       'banners',coalesce((SELECT jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'body',b.body,'imageRef',b.image_ref,
           'background',b.background,'animationRef',b.animation_ref,'buttonLabel',b.button_label,'buttonTarget',b.button_target,
           'pictureOnly',b.picture_only,
@@ -374,7 +373,9 @@ const syncSql = `
       'announcements',coalesce((SELECT jsonb_agg(t ORDER BY t."publishAt" DESC) FROM (
         SELECT id,title,body,publish_at AS "publishAt",expires_at AS "expiresAt" FROM forge.announcements
         WHERE branch_id=$1 AND audience='members' AND publish_at<=now() AND (expires_at IS NULL OR expires_at>now())
-        ORDER BY publish_at DESC LIMIT 20) t),'[]')
+        ORDER BY publish_at DESC LIMIT 20) t),'[]'),
+      'items',${itemSyncSql},
+      'slots',${slotSyncSql}
     ) AS body
   ), me AS MATERIALIZED (
     SELECT jsonb_build_object(
@@ -400,7 +401,7 @@ const syncSql = `
         LEFT JOIN forge.dance_levels l ON l.id=b.level_id LEFT JOIN forge.trainers tr ON tr.id=b.instructor_id) t),'[]'),
       'classes',coalesce((SELECT jsonb_agg(t ORDER BY t."startsAt",t.id) FROM (
         SELECT c.id,c.name,c.starts_at AS "startsAt",c.ends_at AS "endsAt",c.status,c.location AS room,c.delivery_mode AS mode,
-          c.meeting_url AS "meetingUrl",tr.name AS instructor,bk.status AS booking
+          c.meeting_url AS "meetingUrl",tr.name AS instructor,bk.status AS booking,c.batch_id AS "batchId"
         FROM forge.classes c LEFT JOIN forge.trainers tr ON tr.id=c.trainer_id
         LEFT JOIN forge.bookings bk ON bk.class_id=c.id AND bk.member_id=$2 AND bk.status IN ('booked','waitlisted')
         WHERE c.branch_id=$1 AND c.ends_at>now() AND c.starts_at<now()+interval '14 days'
@@ -409,7 +410,9 @@ const syncSql = `
       'attendance',coalesce((SELECT jsonb_agg(t.day ORDER BY t.day DESC) FROM (
         SELECT DISTINCT gym_day AS day FROM forge.attendance WHERE branch_id=$1 AND member_id=$2 ORDER BY gym_day DESC LIMIT 92) t),'[]'),
       'replies',coalesce((SELECT jsonb_object_agg(r.event_id,r.going) FROM forge.app_event_replies r
-        JOIN forge.app_events e ON e.id=r.event_id WHERE r.member_id=$2 AND r.branch_id=$1 AND e.ends_at>now()),'{}')
+        JOIN forge.app_events e ON e.id=r.event_id WHERE r.member_id=$2 AND r.branch_id=$1 AND e.ends_at>now()),'{}'),
+      'bookings',${bookingSyncSql},
+      'leave',${leaveSyncSql}
     ) AS body
   ), hashes AS (SELECT md5((SELECT body FROM content)::text) AS content,md5((SELECT body FROM me)::text) AS me)
   SELECT h.content AS "contentHash",CASE WHEN h.content IS DISTINCT FROM $5 THEN (SELECT body FROM content) END AS content,

@@ -47,3 +47,8 @@ export function ago(at: number, now = Date.now()): string {
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? "" : "s"} ago`;
 }
+
+/** "Tue", for a plain YYYY-MM-DD date. */
+export const weekdayShort = (value: string) => format("UTC", { weekday: "short" }).format(new Date(`${value}T00:00:00Z`));
+/** "Wednesday, 23 December": today at the academy. */
+export const longDate = (at: number, zone: string) => format(zone, { weekday: "long", day: "numeric", month: "long" }).format(new Date(at));

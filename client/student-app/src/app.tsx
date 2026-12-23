@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Bell, Menu, WifiOff } from "lucide-react";
 import { APP_SCREENS, type AppSettings } from "@/lib/student-app/config";
 import { Animation, SPEED } from "./components";
 import { isPreview } from "./lib/mode";
 import { hideSplash, isNative, matchStatusBar, onBackButton, onResume } from "./lib/native";
-import { newestNotice } from "./lib/notices";
+import { buildFeed, unreadCount } from "./lib/feed";
 import { goBack, hrefFor, parseRoute, useHash } from "./lib/route";
 import { setState, syncIfStale, useApp, type AppData } from "./lib/store";
 import { applyTheme, useStill } from "./lib/theme";
 import { useAppUpdate } from "./lib/update";
 import { SideMenu } from "./menu";
-import { Attendance, Classes, EventDetail, Events, Fees, Home, Notices, Profile } from "./screens";
+import { Chats, ChatThread } from "./chat";
+import { Plans, Videos } from "./plans";
+import { Attendance, Batch, Classes, EventDetail, Events, Fees, Home, Notices, Profile, type ScreenProps } from "./screens";
+import { ShoutOuts } from "./shoutouts";
+import { Leave, SlotDetail, Slots } from "./slots";
 import { Logo, SignIn } from "./sign-in";
 
 function useClock(): number {
@@ -39,16 +43,16 @@ function Opening({ data, settings, onDone }: { data: AppData; settings: AppSetti
   );
 }
 
-/** Menu or back on the left, the page's name, then notices and the student's own page. */
-function TopBar({ title, note, back, onMenu, unread, initials }: {
-  title: ReactNode; note?: string; back?: string; onMenu: () => void; unread: boolean; initials: string;
+/** Menu or back on the left, the page's name, then the bell and the student's own page. */
+function TopBar({ title, back, onMenu, unread, initials }: {
+  title: ReactNode; back?: string; onMenu: () => void; unread: number; initials: string;
 }) {
   return (
     <header className="bar">
       {back ? <a href={back} className="icon-button" aria-label="Back"><ArrowLeft size={24} aria-hidden="true" /></a>
         : <button type="button" className="icon-button" aria-label="Menu" onClick={onMenu}><Menu size={24} aria-hidden="true" /></button>}
-      <div className="bar-title"><h1>{title}</h1>{note ? <small>{note}</small> : null}</div>
-      <a href={hrefFor("notices")} className="icon-button" aria-label={unread ? "Announcements, new" : "Announcements"}><Bell size={22} aria-hidden="true" />{unread ? <i className="unread" /> : null}</a>
+      <div className="bar-title">{title ? <h1>{title}</h1> : null}</div>
+      <a href={hrefFor("notices")} className="icon-button" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}><Bell size={23} aria-hidden="true" />{unread ? <span className="unread" aria-hidden="true">{unread > 9 ? "9+" : unread}</span> : null}</a>
       <a href={hrefFor("profile")} className="avatar" aria-label="Profile">{initials}</a>
     </header>
   );
@@ -76,6 +80,11 @@ export function App() {
     media.addEventListener("change", paint);
     return () => media.removeEventListener("change", paint);
   }, [palette, theme]);
+
+  const font = data.content?.settings.look.font ?? "stage";
+  useEffect(() => { document.documentElement.dataset.font = font; }, [font]);
+  const { content: held, me: self } = data;
+  const feed = useMemo(() => (held && self ? buildFeed(held, self, now) : []), [held, self, now]);
 
   useEffect(() => { if (data.brand) document.title = data.brand.name; }, [data.brand]);
   useEffect(() => { if (data.phase !== "starting") hideSplash(); }, [data.phase]);
@@ -108,37 +117,47 @@ export function App() {
   }
 
   const { me, content } = data;
-  const props = { data, me, content, now };
+  const props: ScreenProps = { data, me, content, now };
   const { student } = me;
   const { menu } = content.settings;
   // A page is called what the academy named its menu line.
   const name = menu.find((m) => m.target === `screen:${route.screen}`)?.label ?? APP_SCREENS.find((s) => s.key === route.screen)!.label;
-  const home = route.screen === "home";
+  const { screen, id } = route;
+  // Screens with a second level: the back arrow leads to their list.
+  const nested = id && (screen === "events" || screen === "slots" || screen === "chat");
+  const body = screen === "home" ? <Home {...props} />
+    : screen === "classes" ? <Classes {...props} />
+      : screen === "batch" ? <Batch {...props} />
+        : screen === "events" ? (id ? <EventDetail key={id} {...props} id={id} /> : <Events {...props} />)
+          : screen === "slots" ? (id ? <SlotDetail {...props} id={id} /> : <Slots {...props} />)
+            : screen === "chat" ? (id ? <ChatThread key={id} {...props} id={id} /> : <Chats {...props} />)
+              : screen === "practice" || screen === "diet" ? <Plans key={screen} kind={screen} {...props} />
+                : screen === "shoutouts" ? <ShoutOuts {...props} />
+                  : screen === "videos" ? <Videos {...props} />
+                    : screen === "fees" ? <Fees {...props} />
+                      : screen === "attendance" ? <Attendance {...props} />
+                        : screen === "leave" ? <Leave {...props} />
+                          : screen === "notices" ? <Notices {...props} feed={feed} seen={data.seenNotice} />
+                            : <Profile {...props} theme={theme} />;
   // The App designer opens the menu by going to #/menu.
   const previewMenu = isPreview() && hash === "#/menu";
   const showOpening = !opened && !still && Boolean(content.settings.motion.opening);
   return (
     <>
       <TopBar
-        title={home ? `Hi, ${student.firstName}` : name} note={home ? me.branch.name : undefined}
-        back={route.screen === "events" && route.id ? hrefFor("events") : undefined} onMenu={() => setMenuOpen(true)}
-        unread={newestNotice(content.announcements) > data.seenNotice}
+        title={screen === "home" ? null : screen === "chat" && id ? (id === "academy" ? data.brand?.name : me.batches.find((b) => b.id === id)?.name) ?? name : name}
+        back={nested ? hrefFor(screen) : undefined} onMenu={() => setMenuOpen(true)}
+        unread={unreadCount(feed, data.seenNotice)}
         initials={`${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase()}
       />
-      <main ref={page} className="page">
+      <main ref={page} className={`page${screen === "chat" && id ? " chat-page" : ""}`}>
         {!data.online ? <p className="strip" role="status"><WifiOff size={16} aria-hidden="true" />Offline. Showing your saved information.</p> : null}
         {data.needsSignIn ? <p className="strip"><span>Sign in again to get updates.</span><button type="button" onClick={() => setSigningIn(true)}>Sign in</button></p> : null}
         {update ? <p className="strip"><span>A new version is ready.</span><button type="button" onClick={update}>Update</button></p> : null}
         {data.notice ? <p className="strip" role="status"><span>{data.notice}</span><button type="button" onClick={() => setState({ notice: null })}>OK</button></p> : null}
-        {route.screen === "home" ? <Home {...props} />
-          : route.screen === "classes" ? <Classes {...props} />
-            : route.screen === "events" ? (route.id ? <EventDetail key={route.id} {...props} id={route.id} /> : <Events {...props} />)
-              : route.screen === "fees" ? <Fees {...props} />
-                : route.screen === "attendance" ? <Attendance {...props} />
-                  : route.screen === "notices" ? <Notices {...props} />
-                    : <Profile {...props} theme={theme} />}
+        {body}
       </main>
-      <SideMenu open={menuOpen || previewMenu} data={data} items={menu} screen={route.screen} theme={theme}
+      <SideMenu open={menuOpen || previewMenu} data={data} items={menu} screen={screen} theme={theme}
         onClose={() => { setMenuOpen(false); if (previewMenu) location.hash = hrefFor("home"); }} />
       {showOpening ? <Opening data={data} settings={content.settings} onDone={finishOpening} /> : null}
       {!isNative && !isPreview() ? <InstallHint /> : null}

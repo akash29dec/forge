@@ -11,26 +11,52 @@ import { BannerEditor, bannerInput, emptyBanner, emptyEvent, EventEditor, eventI
 import type { FieldContext } from "@/components/student-app/fields";
 import { HomeDesigner, LinksDesigner, MotionDesigner, moved, MoveButtons } from "@/components/student-app/home-designer";
 import { CardsDesigner, LookDesigner, MenuDesigner } from "@/components/student-app/menu-designer";
+import { ChatDesigner, LeaveNoteDesigner, PayDesigner } from "@/components/student-app/extras-designer";
+import { emptyItem, ItemEditor, itemInput, ItemList, KIND_TEXT } from "@/components/student-app/item-manager";
+import { LeaveList } from "@/components/student-app/leave-manager";
+import { BookingList, emptySlot, SlotEditor, slotInput, SlotList } from "@/components/student-app/slot-manager";
 import { PhonePreview } from "@/components/student-app/phone-preview";
 import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
 import { useBrand } from "@/lib/brand/brand-context";
 import { useDanceApi, type BatchSummary, type DanceStyle } from "@/lib/dance/dance-api";
-import { isLinkUrl, type AppContent, type AppSettings } from "@/lib/student-app/config";
-import { useStudentAppApi, type AdminBanner, type AdminContent, type AdminEvent, type BannerInput, type EventInput, type EventReply } from "@/lib/student-app/admin-api";
+import { isLinkUrl, ITEM_KINDS, type AppContent, type AppSettings, type ItemKind } from "@/lib/student-app/config";
+import {
+  previewItem, useStudentAppApi, type AdminBanner, type AdminBooking, type AdminContent, type AdminEvent, type AdminItem, type AdminLeave, type AdminSlot,
+  type BannerInput, type EventInput, type EventReply, type ItemInput, type SlotInput, type StudentNames,
+} from "@/lib/student-app/admin-api";
 
-const TABS = [
-  { key: "home", label: "Home screen" },
-  { key: "menu", label: "Side menu" },
-  { key: "look", label: "Look" },
-  { key: "banners", label: "Banners" },
-  { key: "events", label: "Events" },
+/** What an admin can change, in groups. `screen` is what the preview shows meanwhile. */
+const GROUPS = [
+  { label: "Design", tabs: [
+    { key: "home", label: "Home screen", screen: "home" }, { key: "menu", label: "Side menu", screen: "menu" },
+    { key: "look", label: "Look", screen: "home" }, { key: "banners", label: "Banners", screen: "home" },
+  ] },
+  { label: "Content", tabs: [
+    { key: "shoutout", label: "Shout outs", screen: "shoutouts" }, { key: "practice", label: "Practice plans", screen: "practice" },
+    { key: "diet", label: "Diet plans", screen: "diet" }, { key: "video", label: "Videos", screen: "videos" },
+    { key: "events", label: "Events", screen: "events" }, { key: "notification", label: "Notifications", screen: "notices" },
+  ] },
+  { label: "Requests", tabs: [{ key: "slots", label: "Slot booking", screen: "slots" }, { key: "leave", label: "Leave", screen: "leave" }] },
+  { label: "Settings", tabs: [{ key: "pay", label: "Payments", screen: "fees" }, { key: "chat", label: "Group chat", screen: "chat" }] },
 ] as const;
-type Tab = (typeof TABS)[number]["key"];
+type Tab = (typeof GROUPS)[number]["tabs"][number]["key"];
+const TABS = GROUPS.flatMap((g): readonly { key: Tab; label: string; screen: string }[] => g.tabs);
+/** Tabs that edit the saved design; the rest save each entry by itself. */
+const DESIGN_TABS: readonly Tab[] = ["home", "menu", "look", "leave", "pay", "chat"];
 /** Only the parts an admin edits, so the version number never counts as a change. */
-const designOnly = ({ sections, cards, menu, look, motion, links }: AppSettings): AppSettings => ({ sections, cards, menu, look, motion, links });
+const designOnly = ({ sections, cards, menu, look, motion, links, extras }: AppSettings): AppSettings => ({ sections, cards, menu, look, motion, links, extras });
 type Draft<T, Row> = { input: T; existing: Row | null };
-type Removal = { kind: "banner"; item: AdminBanner } | { kind: "event"; item: AdminEvent };
+type Removal = { kind: "banner"; item: AdminBanner } | { kind: "event"; item: AdminEvent } | { kind: "item"; item: AdminItem }
+  | { kind: "slot"; item: AdminSlot } | { kind: "booking"; item: AdminBooking };
+const REMOVAL: Record<Removal["kind"], { title: string; consequence: string }> = {
+  banner: { title: "Delete banner", consequence: "It disappears from the app the next time each phone updates." },
+  event: { title: "Delete event", consequence: "It disappears from the app and its replies are deleted. To tell students it is off, cancel it instead." },
+  item: { title: "Delete", consequence: "It disappears from the app the next time each phone updates. To keep it for later, hide it instead." },
+  slot: { title: "Delete slots", consequence: "Students can't book it any more. To stop bookings for a while, pause it instead." },
+  booking: { title: "Cancel booking", consequence: "The place becomes free again. The student sees it as cancelled when their app updates, so call them if it is soon." },
+};
+const removalName = (r: Removal) => (r.kind === "slot" ? r.item.name : r.kind === "booking" ? `${r.item.name}, ${r.item.memberName}` : r.item.title);
 
 function bannerState(b: AdminBanner, now: number): { tone: ForgeStatusTone; label: string } {
   if (b.status === "draft") return { tone: "neutral", label: "Draft" };
@@ -58,6 +84,13 @@ export default function StudentAppPage() {
   const [design, setDesign] = useState<AppSettings | null>(null);
   const [bannerDraft, setBannerDraft] = useState<Draft<BannerInput, AdminBanner> | null>(null);
   const [eventDraft, setEventDraft] = useState<Draft<EventInput, AdminEvent> | null>(null);
+  const [items, setItems] = useState<AdminItem[]>([]);
+  const [slots, setSlots] = useState<AdminSlot[]>([]);
+  const [leave, setLeave] = useState<AdminLeave[]>([]);
+  const [names, setNames] = useState<StudentNames>({});
+  const [itemDraft, setItemDraft] = useState<Draft<ItemInput, AdminItem> | null>(null);
+  const [slotDraft, setSlotDraft] = useState<Draft<SlotInput, AdminSlot> | null>(null);
+  const [bookingsRead, setBookingsRead] = useState(0);
   const [replies, setReplies] = useState<{ event: AdminEvent; items: EventReply[] } | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [batches, setBatches] = useState<BatchSummary[]>([]);
@@ -74,14 +107,29 @@ export default function StudentAppPage() {
     return next;
   }, [api]);
 
+  const reloadItems = useCallback(async () => {
+    const next = await api.items();
+    setItems(next.items);
+    setNames((known) => ({ ...known, ...next.students }));
+  }, [api]);
+  const reloadSlots = useCallback(async () => {
+    const next = await api.slots();
+    setSlots(next.items);
+    setNames((known) => ({ ...known, ...next.students }));
+  }, [api]);
+
   useEffect(() => {
     if (!allowed || (!dance.demo && !authenticated)) return;
     let active = true;
-    void Promise.all([api.load(), dance.listBatches().catch(() => []), dance.listStyles().catch(() => [])]).then(
-      ([content, batchList, styleList]) => {
+    void Promise.all([api.load(), api.items(), api.slots(), api.leave(), dance.listBatches().catch(() => []), dance.listStyles().catch(() => [])]).then(
+      ([content, itemList, slotList, leaveList, batchList, styleList]) => {
         if (!active) return;
         setSaved(content);
         setDesign(content.settings);
+        setItems(itemList.items);
+        setSlots(slotList.items);
+        setLeave(leaveList);
+        setNames({ ...itemList.students, ...slotList.students });
         setBatches(batchList.filter((b) => b.status === "active"));
         setStyles(styleList.filter((s) => s.active));
       },
@@ -112,6 +160,10 @@ export default function StudentAppPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  // Demo students are already in the browser; the server sends the names it needs.
+  const students = useMemo<StudentNames>(() => (dance.demo ? { ...Object.fromEntries(demoState.members.map((m) => [m.id, `${m.firstName} ${m.lastName} (${m.memberCode})`])), ...names } : names), [dance.demo, demoState.members, names]);
+  const addName = (id: string, name: string) => setNames((known) => ({ ...known, [id]: name }));
+
   // The preview shows what students would see once the open form is published.
   const preview = useMemo<AppContent | null>(() => {
     if (!saved || !design) return null;
@@ -119,13 +171,19 @@ export default function StudentAppPage() {
     if (eventDraft) events.push({ ...eventDraft.input, id: "draft", version: 0, goingCount: 0, title: eventDraft.input.title || "Event title", status: "published" });
     const banners = saved.banners.filter((b) => b.id !== bannerDraft?.existing?.id && b.status === "published");
     if (bannerDraft) banners.unshift({ ...bannerDraft.input, id: "draft", version: 0, title: bannerDraft.input.title || "Banner title", startsAt: new Date(0).toISOString(), endsAt: null });
+    const shown = items.filter((i) => i.id !== itemDraft?.existing?.id && i.status === "published" && Date.parse(i.startsAt) <= now && !(i.endsAt && Date.parse(i.endsAt) <= now)).map((i) => previewItem(i, students));
+    if (itemDraft) shown.unshift(previewItem({ ...itemDraft.input, id: "draft", title: itemDraft.input.title || KIND_TEXT[itemDraft.input.kind].one, startsAt: new Date(now).toISOString(), endsAt: null }, students));
+    const open = slots.filter((s) => s.id !== slotDraft?.existing?.id && s.status === "active");
+    if (slotDraft && slotDraft.input.weekdays.length && slotDraft.input.slotMinutes >= 10 && slotDraft.input.daysAhead >= 1) open.unshift({ ...slotDraft.input, id: "draft", version: 0, name: slotDraft.input.name || "New slots" });
     return {
+      items: shown,
+      slots: open,
       settings: { ...designOnly(design), links: design.links.filter((l) => l.label && isLinkUrl(l.url)) },
       banners,
       events: events.filter((e) => Date.parse(e.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
       announcements: [{ id: "sample", title: "Studio closed on Sunday", body: "Weekend batches move to Monday, same time.", publishAt: new Date(now).toISOString(), expiresAt: null }],
     };
-  }, [bannerDraft, design, eventDraft, now, saved]);
+  }, [bannerDraft, design, eventDraft, itemDraft, items, now, saved, slotDraft, slots, students]);
   const appBrand = useMemo(() => ({ name: brand.name, shortName: brand.shortName, tagline: brand.tagline, logoDataUrl: brand.logoDataUrl, palette: brand.palette }), [brand]);
 
   const when = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: zone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(iso));
@@ -170,14 +228,46 @@ export default function StudentAppPage() {
     await reload();
     return "Order saved.";
   });
-  const remove = () => run(async () => {
-    if (removal!.kind === "banner") await api.deleteBanner(removal!.item.id);
-    else await api.deleteEvent(removal!.item.id);
-    const name = removal!.item.title;
-    setRemoval(null);
-    await reload();
-    return `“${name}” deleted.`;
+  const saveItem = (input: ItemInput) => run(async () => {
+    await api.saveItem(input, itemDraft?.existing ?? undefined);
+    setItemDraft(null);
+    await reloadItems();
+    const one = KIND_TEXT[input.kind].one;
+    return input.status === "draft" ? `${one} saved as a draft. Students cannot see it.` : Date.parse(input.startsAt) > Date.now() ? `${one} scheduled for ${when(input.startsAt)}.` : `${one} published. Students see it the next time their app updates.`;
   });
+  const saveSlot = () => run(async () => {
+    await api.saveSlot(slotDraft!.input, slotDraft!.existing ?? undefined);
+    setSlotDraft(null);
+    await reloadSlots();
+    return "Slots saved. Bookings already made stay as they are.";
+  });
+  const answerLeave = (request: AdminLeave, status: "approved" | "declined", staffNote: string | null) => void run(async () => {
+    await api.answerLeave(request, { status, staffNote });
+    setLeave(await api.leave());
+    return `Leave ${status} for ${request.memberName}.`;
+  });
+  const remove = () => run(async () => {
+    const { kind, item } = removal!;
+    const name = removalName(removal!);
+    if (kind === "banner") await api.deleteBanner(item.id);
+    else if (kind === "event") await api.deleteEvent(item.id);
+    else if (kind === "item") await api.deleteItem(item.id);
+    else if (kind === "slot") await api.deleteSlot(item.id);
+    else await api.cancelBooking(item.id);
+    setRemoval(null);
+    if (kind === "item") await reloadItems();
+    else if (kind === "slot" || kind === "booking") { await reloadSlots(); setBookingsRead((n) => n + 1); }
+    else await reload();
+    return kind === "booking" ? "Booking cancelled." : `“${name}” deleted.`;
+  });
+  const openTab = (next: Tab) => { setTab(next); setItemDraft(null); setSlotDraft(null); setBannerDraft(null); setEventDraft(null); };
+  const waiting = leave.filter((l) => l.status === "pending").length;
+  const hasForm = Boolean(itemDraft || slotDraft || bannerDraft || eventDraft);
+  const group = GROUPS.find((g) => g.tabs.some((t) => t.key === tab))!;
+  const itemKind: ItemKind | undefined = ITEM_KINDS.find((k) => k === tab);
+  const chatLine = design?.menu.find((m) => m.target === "screen:chat");
+  const screen = tab === "events" && eventDraft ? "events/draft" : tab === "slots" && slotDraft ? "slots/draft"
+    : tab === "chat" && design?.extras.chat.academyGroup ? "chat/academy" : TABS.find((t) => t.key === tab)!.screen;
 
   return (
     <div className="space-y-6">
@@ -192,13 +282,24 @@ export default function StudentAppPage() {
       {!saved || !design || !preview ? (error ? null : <Card><p className="text-sm text-[var(--color-text-secondary)]">Loading the student app…</p></Card>) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 space-y-6">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Part of the app">
-              {TABS.map((t) => (
-                <Button key={t.key} type="button" allowOffline variant={tab === t.key ? "primary" : "secondary"} aria-pressed={tab === t.key} onClick={() => setTab(t.key)}>{t.label}</Button>
-              ))}
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1 border-b border-[var(--color-border)]" role="group" aria-label="Part of the app">
+                {GROUPS.map((g) => (
+                  <button key={g.label} type="button" aria-pressed={g === group} disabled={hasForm && g !== group} onClick={() => openTab(g.tabs[0].key)}
+                    className={`-mb-px min-h-11 border-b-2 px-4 text-sm font-semibold disabled:opacity-50 ${g === group ? "border-[var(--color-accent-text)] text-[var(--color-accent-text)]" : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}>{g.label}{g.label === "Requests" && waiting ? ` (${waiting})` : ""}</button>
+                ))}
+              </div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={group.label}>
+                {group.tabs.map((t) => (
+                  <Button key={t.key} type="button" size="sm" allowOffline variant={tab === t.key ? "primary" : "secondary"} aria-pressed={tab === t.key} disabled={hasForm && tab !== t.key} onClick={() => openTab(t.key)}>{t.label}{t.key === "leave" && waiting ? ` (${waiting} waiting)` : ""}</Button>
+                ))}
+              </div>
+              {hasForm ? <p className="text-xs text-[var(--color-text-secondary)]">Save or close the open form to go to another part.</p> : null}
             </div>
 
-            {tab === "home" || tab === "menu" || tab === "look" ? (
+            {tab === "leave" ? <LeaveList items={leave} busy={busy} onAnswer={answerLeave} /> : null}
+
+            {DESIGN_TABS.includes(tab) ? (
               <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void saveDesign(); }}>
                 {tab === "home" ? <>
                 <HomeDesigner value={design} onChange={setDesign} />
@@ -208,12 +309,15 @@ export default function StudentAppPage() {
                   // The first link also switches its section on; otherwise nobody would see it.
                   sections: design.links.length === 0 && links.length ? design.sections.map((s) => (s.type === "links" ? { ...s, visible: true } : s)) : design.sections,
                 })} />
-                </> : tab === "menu" ? <MenuDesigner value={design.menu} onChange={(menu) => setDesign({ ...design, menu })} /> : <>
+                </> : tab === "menu" ? <MenuDesigner value={design.menu} onChange={(menu) => setDesign({ ...design, menu })} /> : tab === "leave" ? <LeaveNoteDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} />
+                  : tab === "pay" ? <PayDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} />
+                    : tab === "chat" ? <ChatDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} menuVisible={chatLine?.visible ?? false}
+                      onMenuVisible={(visible) => setDesign({ ...design, menu: design.menu.map((m) => (m.target === "screen:chat" ? { ...m, visible } : m)) })} /> : <>
                 <LookDesigner value={design.look} onChange={(look) => { setPreviewTheme(null); setDesign({ ...design, look }); }} />
                 <MotionDesigner value={design.motion} onChange={(motion) => setDesign({ ...design, motion })} context={context} />
                 </>}
                 <div className="glass-popover sticky bottom-24 z-10 lg:bottom-3 flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--color-border)] p-3">
-                  <Button type="submit" loading={busy} disabled={!dirty}>Save design</Button>
+                  <Button type="submit" loading={busy} disabled={!dirty}>{tab === "home" || tab === "menu" || tab === "look" ? "Save design" : "Save settings"}</Button>
                   <Button type="button" variant="ghost" disabled={!dirty || busy} onClick={() => setDesign(saved.settings)}>Undo changes</Button>
                   <span className="text-xs text-[var(--color-text-secondary)]">{dirty ? "You have unsaved changes." : "Everything is saved."}</span>
                 </div>
@@ -300,9 +404,43 @@ export default function StudentAppPage() {
                 ) : null}
               </>
             ) : null}
+
+            {itemKind ? <>
+              {itemDraft ? (
+                <ItemEditor value={itemDraft.input} editing={Boolean(itemDraft.existing)} busy={busy} context={context} students={students} onStudent={addName}
+                  groups={[...new Set(items.flatMap((i) => (i.kind === "video" && i.data.group ? [i.data.group] : [])))]}
+                  onChange={(input) => setItemDraft({ ...itemDraft, input })} onSave={(input) => void saveItem(input)} onCancel={() => setItemDraft(null)} />
+              ) : <Button type="button" onClick={() => setItemDraft({ input: emptyItem(itemKind), existing: null })}><Plus className="size-4" aria-hidden="true" />{KIND_TEXT[itemKind].add}</Button>}
+              <ItemList kind={itemKind} items={items.filter((i) => i.kind === itemKind)} busy={busy || Boolean(itemDraft)} now={now} context={context} students={students} when={when}
+                onEdit={(item) => setItemDraft({ input: itemInput(item), existing: item })}
+                onCopy={(item) => setItemDraft({ input: { ...itemInput(item), title: `${item.title} (copy)`.slice(0, 120), status: "draft" }, existing: null })}
+                onToggle={(item) => void run(async () => {
+                  const status = item.status === "published" ? "draft" : "published";
+                  await api.saveItem({ status }, item);
+                  await reloadItems();
+                  return `“${item.title}” is ${status === "published" ? "on" : "off"}. Students see the change when their app updates.`;
+                })}
+                onDelete={(item) => setRemoval({ kind: "item", item })} />
+            </> : null}
+
+            {tab === "slots" ? <>
+              {slotDraft ? (
+                <SlotEditor value={slotDraft.input} editing={Boolean(slotDraft.existing)} busy={busy} context={context} students={students} onStudent={addName}
+                  onChange={(input) => setSlotDraft({ ...slotDraft, input })} onSave={() => void saveSlot()} onCancel={() => setSlotDraft(null)} />
+              ) : <Button type="button" onClick={() => setSlotDraft({ input: emptySlot(), existing: null })}><Plus className="size-4" aria-hidden="true" />New slots</Button>}
+              <SlotList slots={slots} busy={busy || Boolean(slotDraft)} context={context} students={students} onEdit={(slot) => setSlotDraft({ input: slotInput(slot), existing: slot })}
+                onPause={(slot) => void run(async () => {
+                  const status = slot.status === "paused" ? "active" : "paused";
+                  await api.saveSlot({ status }, slot);
+                  await reloadSlots();
+                  return status === "paused" ? "Paused. Students can't make new bookings; earlier ones stay." : "Open for booking again.";
+                })}
+                onDelete={(item) => setRemoval({ kind: "slot", item })} />
+              <BookingList load={api.bookings} when={when} busy={busy} refresh={bookingsRead} onCancel={(item) => setRemoval({ kind: "booking", item })} />
+            </> : null}
           </div>
           <aside className="lg:sticky lg:top-20" aria-label="Preview">
-            <PhonePreview brand={appBrand} content={preview} theme={previewTheme} screen={tab === "events" ? (eventDraft ? "events/draft" : "events") : tab === "menu" ? "menu" : "home"} />
+            <PhonePreview brand={appBrand} content={preview} theme={previewTheme} screen={screen} />
             <div className="mt-3 flex justify-center gap-2" role="group" aria-label="Preview colours">
               {(["light", "dark"] as const).map((mode) => (
                 <Button key={mode} type="button" size="sm" allowOffline variant={previewTheme === mode ? "primary" : "secondary"} aria-pressed={previewTheme === mode} onClick={() => setPreviewTheme(previewTheme === mode ? null : mode)}>
@@ -318,10 +456,10 @@ export default function StudentAppPage() {
       <ConfirmDialog
         open={removal !== null}
         onOpenChange={(open) => { if (!open) setRemoval(null); }}
-        title={removal?.kind === "event" ? "Delete event" : "Delete banner"}
-        description={removal ? `Delete “${removal.item.title}”?` : ""}
-        consequence={removal?.kind === "event" ? "It disappears from the app and its replies are deleted. To tell students it is off, cancel it instead." : "It disappears from the app the next time each phone updates."}
-        confirmLabel="Delete"
+        title={removal ? REMOVAL[removal.kind].title : ""}
+        description={removal ? `${removal.kind === "booking" ? "Cancel" : "Delete"} “${removalName(removal)}”?` : ""}
+        consequence={removal ? REMOVAL[removal.kind].consequence : ""}
+        confirmLabel={removal?.kind === "booking" ? "Cancel booking" : "Delete"}
         onConfirm={remove}
       />
     </div>

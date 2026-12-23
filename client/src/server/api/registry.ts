@@ -20,6 +20,8 @@ import { portalRoutes } from "../features/portal";
 import { privacyRoutes } from "../features/privacy";
 import { reportRoutes } from "../features/reports";
 import { studentAppRoutes } from "../features/student-app";
+import { studentAppItemRoutes } from "../features/student-app-items";
+import { studentAppSlotRoutes } from "../features/student-app-slots";
 import type { Route } from "./context";
 
 export const routes: readonly Route[] = [
@@ -44,6 +46,8 @@ export const routes: readonly Route[] = [
   ...importRoutes,
   ...integrationRoutes,
   ...studentAppRoutes,
+  ...studentAppItemRoutes,
+  ...studentAppSlotRoutes,
   { method: "GET", path: "/health", access: "public", async handler({ db }) {
     await db.one("SELECT 1");
     return { status: "ok", database: "connected", timestampUtc: new Date().toISOString() };
