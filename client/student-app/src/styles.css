@@ -1,21 +1,24 @@
 /* Colours come from the academy's logo (lib/theme.ts sets --accent, --bg-canvas and so on). */
 :root {
   --ink: #15131f; --ink-2: #56546a; --good: #047857; --good-bg: #e0f6ec; --bad: #b91c1c; --bad-bg: #fdeaea;
-  --body: Figtree, system-ui, sans-serif; --display: Unbounded, Figtree, system-ui, sans-serif; --display-weight: 600; --d: 1;
+  --body: Outfit, Figtree, system-ui, sans-serif; --display: var(--body); --display-weight: 600; --d: 1.04;
   --round-l: 28px; --round: 22px; --round-s: 14px; --gap: 12px;
   /* Summary cards: white text on each stays readable (4.5:1 or better). */
   --tile-blue: #2456e6; --tile-violet: #7c3fe0; --tile-rose: #cf2a5c; --tile-teal: #0a7c74; --tile-amber: #a35400; --tile-indigo: #4a4bd4;
   --top: env(safe-area-inset-top, 0px); --bottom: env(safe-area-inset-bottom, 0px);
-  font: 400 16px/1.45 var(--body); color: var(--ink); background: var(--bg-canvas, #f6f5fb);
+  font: 400 15px/1.45 var(--body); font-variant-ligatures: no-common-ligatures; color: var(--ink); background: var(--bg-canvas, #f6f5fb);
   -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent;
 }
 :root[data-theme="dark"] {
   color-scheme: dark; --ink: #f5f4fa; --ink-2: #b3b1c9; --good: #6ee7b7; --good-bg: #153229; --bad: #fda4a4; --bad-bg: #3b2028;
   --tile-blue: #2145ab; --tile-violet: #6433ad; --tile-rose: #9e2149; --tile-teal: #0a5e58; --tile-amber: #7d4200; --tile-indigo: #3a3ba6;
 }
-/* Unbounded is a wide face, so it runs smaller than the other two choices. */
-:root[data-font="friendly"] { --display: Gabarito, Figtree, system-ui, sans-serif; --display-weight: 700; --d: 1.2; }
-:root[data-font="simple"] { --display: Figtree, system-ui, sans-serif; --display-weight: 800; --d: 1.14; }
+/* Every size below follows this one. */
+:root[data-size="small"] { font-size: 14px; }
+:root[data-size="large"] { font-size: 17px; }
+/* Unbounded is a wide face, so it runs smaller than Gabarito. */
+:root[data-font="stage"] { --body: Figtree, system-ui, sans-serif; --display: Unbounded, var(--body); --d: 0.92; }
+:root[data-font="friendly"] { --body: Figtree, system-ui, sans-serif; --display: Gabarito, var(--body); --display-weight: 700; --d: 1.1; }
 
 * { box-sizing: border-box; margin: 0; }
 html, body, #root { height: 100%; }
@@ -282,7 +285,7 @@ button { cursor: pointer; }
 .bubble time { display: block; font-size: 0.75rem; text-align: end; opacity: 0.75; }
 .bubble .thumb { width: 220px; max-width: 100%; margin: 4px 0 6px; }
 .composer { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 12px calc(10px + var(--bottom)); display: flex; align-items: center; gap: 6px; background: var(--bg-canvas); }
-.composer input { flex: 1; min-width: 0; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--bg-surface); }
+.composer input { font-size: max(16px, 1rem); flex: 1; min-width: 0; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--bg-surface); }
 .composer .send { background: var(--accent); color: var(--accent-ink); width: 48px; height: 48px; }
 .chat-note { margin-bottom: 14px; font-size: 0.875rem; color: var(--ink-2); text-align: center; }
 
@@ -311,7 +314,8 @@ button { cursor: pointer; }
 .refresh small { margin-inline-start: auto; font-weight: 400; font-size: 0.8125rem; }
 .spin { animation: spin 1s linear infinite; }
 .field { display: grid; gap: 6px; font-weight: 600; font-size: 0.9375rem; text-align: start; min-width: 0; }
-.field input, .field textarea { font-weight: 400; font-size: 1rem; width: 100%; min-width: 0; min-height: 52px; padding: 12px 16px; border-radius: var(--round-s); border: 1.5px solid var(--border-strong); background: var(--bg-surface); }
+/* Below 16px an iPhone zooms in on the field. */
+.field input, .field textarea { font-weight: 400; font-size: max(16px, 1rem); width: 100%; min-width: 0; min-height: 52px; padding: 12px 16px; border-radius: var(--round-s); border: 1.5px solid var(--border-strong); background: var(--bg-surface); }
 .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .form { display: grid; gap: 14px; }
 .alert { padding: 12px 16px; border-radius: var(--round-s); background: var(--bg-subtle); margin-bottom: 16px; }

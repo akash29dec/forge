@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, Bell, Menu, WifiOff } from "lucide-react";
-import { APP_SCREENS, type AppSettings } from "@/lib/student-app/config";
+import { APP_SCREENS, DEFAULT_LOOK, type AppSettings } from "@/lib/student-app/config";
 import { Animation, SPEED } from "./components";
 import { isPreview } from "./lib/mode";
 import { hideSplash, isNative, matchStatusBar, onBackButton, onResume } from "./lib/native";
@@ -81,8 +81,8 @@ export function App() {
     return () => media.removeEventListener("change", paint);
   }, [palette, theme]);
 
-  const font = data.content?.settings.look.font ?? "stage";
-  useEffect(() => { document.documentElement.dataset.font = font; }, [font]);
+  const { font, size } = data.content?.settings.look ?? DEFAULT_LOOK;
+  useEffect(() => { Object.assign(document.documentElement.dataset, { font, size }); }, [font, size]);
   const { content: held, me: self } = data;
   const feed = useMemo(() => (held && self ? buildFeed(held, self, now) : []), [held, self, now]);
 

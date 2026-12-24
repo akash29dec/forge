@@ -16,7 +16,7 @@ export function startPreview() {
     const { brand, content, theme } = event.data;
     setState({ phase: "ready", online: true, theme, brand, content: readContent(content), me: sampleStudent(content) });
   });
-  window.parent.postMessage({ type: "forge-preview-ready" }, location.origin);
+  window.parent.postMessage({ type: "forge-preview-ready", builtAt: __BUILT_AT__ }, location.origin);
 }
 
 function sampleStudent(content: AppContent): AppPersonal {

@@ -58,6 +58,12 @@ jobs:
         run: |
           npm ci
           npm run app:android
+      # Android only installs an update signed with the same key as the app it replaces. Gradle makes
+      # this test key when it is missing; keeping it means a new test APK installs over the old one.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: student-app-test-key-v1
       - name: Build the test APK
         working-directory: client/android
         env:

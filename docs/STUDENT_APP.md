@@ -13,7 +13,7 @@ Staff control it on **Studio → Student App** (`/student-app`), with a live pre
 | --- | --- |
 | **Design:** Home screen | Sections, the coloured summary cards (which, names, order) and quick links |
 | Side menu | Lines, names, icons and order, plus links of your own. Page headings follow these names, so "Practice plan" can be called "Workout plan" here. Home cannot be hidden |
-| Look | Light or dark for students who have not chosen, card colours, lettering and animation |
+| Look | Light or dark for students who have not chosen, card colours, lettering, text size and animation |
 | Banners | Text banners, or "Show only the picture" for ready-made posters (best at 2:1, for example 1200 × 600) |
 | **Content:** Shout outs | A title, up to 10 students with a note each, and optionally ranked places. Other students see a first name and an initial |
 | Practice plans, Diet plans | Days or meals with lines students tick off. Ticks stay on the phone and start again every day |
@@ -49,7 +49,7 @@ The logo in the side menu and the academy's colour come from **Appearance & menu
 - It asks when it opens, when it comes back to the front after 10 minutes, when the connection returns and when the student taps Refresh in the side menu. It never polls.
 - Pictures and animations are downloaded once and kept on the phone. The six built-in animations are inside the app.
 - "I'm coming" works offline and is sent later.
-- A new version of the PWA is fetched in the background and offered with an Update button.
+- A new version of the PWA is fetched in the background. It is offered with an Update button, and otherwise used the next time the app opens. The preview on the staff page always loads the newest version.
 - The app keeps a student signed in for 60 days without use, 180 days at most (`FORGE_APP_SESSION_IDLE_DAYS`, `FORGE_APP_SESSION_ABSOLUTE_DAYS`). Signing out deletes everything saved on the phone.
 - The service worker covers `/app/` only. The staff portal keeps its no-cache policy.
 
@@ -70,7 +70,7 @@ Until this is set up, staff can paste `https://` links. Files go from the browse
 
 ### Get an APK without Android Studio
 
-GitHub → Actions → **Android student app** → latest run → download `student-app-test-apk`. It installs directly on a phone (allow "install unknown apps"). The workflow also opens the app on a virtual phone and saves a screenshot.
+GitHub → Actions → **Android student app** → latest run → download `student-app-test-apk`. It installs directly on a phone (allow "install unknown apps"). Test APKs built from 24 December 2026 on share one key, so a newer one installs over the last. If Android says "App not installed", the phone has a copy signed with another key: uninstall it once, then install again. Profile shows when the installed version was built. The workflow also opens the app on a virtual phone and saves a screenshot.
 
 To build locally, install Android Studio, run `npm run app:android`, then `npx cap open android`.
 
@@ -92,7 +92,7 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 
 ## Later: group chat
 
-The chat screens and the sending rules exist, and the menu line is hidden until staff switch it on. Students who open it are told that chat is coming. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages, with the saved rules checked on the server, and photos and videos shrunk on the phone before they go to R2.
+The chat screens and the sending rules exist. Until messages are connected, everyone sees the same messages marked as examples and cannot type. Staff can hide the menu line under Settings → Group chat. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages, with the saved rules checked on the server, and photos and videos shrunk on the phone before they go to R2.
 
 ## Later: courses and offline video
 

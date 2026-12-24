@@ -14,7 +14,7 @@ import { itemSyncSql } from "./student-app-items";
 import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
 import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
-  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, THEMES, UPI_ID,
+  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
   defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
 } from "../../lib/student-app/config";
 
@@ -84,7 +84,7 @@ export function settingsInput(body: Data): AppSettings {
       },
       leave: { note: optional(object(extras.leave).note, "Leave note", 300) },
     },
-    look: { theme: choice(look.theme, "theme", THEMES), cards: choice(look.cards, "card colours", CARD_STYLES), font: choice(look.font, "lettering", FONTS) },
+    look: { theme: choice(look.theme, "theme", THEMES), cards: choice(look.cards, "card colours", CARD_STYLES), font: choice(look.font, "lettering", FONTS), size: choice(look.size, "text size", TEXT_SIZES) },
     motion: {
       entrance: choice(motion.entrance, "entrance", ENTRANCES),
       speed: choice(motion.speed, "speed", SPEEDS),

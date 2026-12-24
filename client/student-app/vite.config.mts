@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
     resolve: { alias: { "@": here("../src") } },
     css: { postcss: { plugins: [] } },
     define: {
+      __BUILT_AT__: JSON.stringify(new Date().toISOString()),
       __API_ORIGIN__: JSON.stringify(android ? process.env.STUDENT_APP_API_ORIGIN?.trim() || appConfig.apiOrigin : ""),
     },
     build: {
