@@ -14,14 +14,6 @@ import { normalizeSectionAccess } from "../../../lib/access/sections";
 export const sessionCookie = "forge_session";
 const csrfCookie = "forge_csrf";
 
-const permissions: Record<Role, string[]> = {
-  owner: ["overview", "members", "billing", "refunds", "plans", "classes", "trainers", "accounts", "settings", "audit", "retention", "reconciliation", "reports"],
-  manager: ["overview", "members", "billing", "plans", "classes", "trainers", "accounts_limited", "settings_read", "reports"],
-  reception: ["overview", "members", "checkin", "billing_record", "classes"],
-  trainer: ["portal", "classes_own", "workouts", "assessments", "maintenance"],
-  member: ["portal", "classes_read"],
-};
-
 export function hasValidSessionCookie(request: NextRequest): boolean {
   const raw = request.cookies.get(sessionCookie)?.value;
   return Boolean(raw && /^[\w-]{43}$/.test(raw));
@@ -95,6 +87,7 @@ function appAbsoluteSeconds() { return seconds("FORGE_APP_SESSION_ABSOLUTE_DAYS"
 type SessionBranchColumns = {
   branchTimeZone: string; branchCurrency: string; branchDefaultCountryCode: string;
   branchFinancialYearStartMonth: number; branchIsDefault: boolean; branchVersion: number;
+  staffRoleBase: Role | null;
 };
 
 export async function authenticate(context: Context): Promise<void> {
@@ -112,6 +105,8 @@ export async function authenticate(context: Context): Promise<void> {
         u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
         s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt",
         u.section_access AS "sectionAccess",
+        b.staff_role_id AS "staffRoleId", b.staff_role_name AS "staffRoleName", b.staff_role_base AS "staffRoleBase",
+        b.staff_role_permissions AS "permissions",
         b.time_zone AS "branchTimeZone", b.currency AS "branchCurrency",
         b.default_country_code AS "branchDefaultCountryCode",
         b.financial_year_start_month AS "branchFinancialYearStartMonth",
@@ -120,8 +115,10 @@ export async function authenticate(context: Context): Promise<void> {
       JOIN forge.users u ON u.id=s.user_id
       JOIN LATERAL (
         SELECT b.id, b.name, b.time_zone, b.currency, b.default_country_code, b.financial_year_start_month,
-          b.is_default, b.version
+          b.is_default, b.version, sr.id AS staff_role_id, sr.name AS staff_role_name, sr.base_role AS staff_role_base,
+          sr.permissions AS staff_role_permissions
         FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
+        LEFT JOIN forge.staff_roles sr ON sr.id=ub.staff_role_id AND u.role IN ('manager','reception','trainer')
         WHERE ub.user_id=u.id ORDER BY (b.id=s.active_branch_id) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
       ) b ON true
       WHERE s.id=$1 AND u.auth_user_id=$2 AND s.auth_session_id=$3 AND s.revoked_at IS NULL
@@ -140,8 +137,11 @@ export async function authenticate(context: Context): Promise<void> {
   if (row && roles.includes(row.role)) {
     const {
       branchTimeZone, branchCurrency, branchDefaultCountryCode, branchFinancialYearStartMonth, branchIsDefault, branchVersion,
-      ...userSession
+      staffRoleBase, ...userSession
     } = row;
+    // Handlers scope rows by role (an instructor sees only their own students), so a custom role
+    // acts as the role it is based on; what it may do comes from its permission keys.
+    if (staffRoleBase) userSession.role = staffRoleBase;
     context.session = userSession;
     // Most handlers need the active branch too; keep it so they skip a second query.
     context.branchCache = {
@@ -154,8 +154,16 @@ export async function authenticate(context: Context): Promise<void> {
   context.cookie(sessionCookie, "", 0);
 }
 
-export function sessionUser(id: string, displayName: string, role: Role, sectionAccess: string[] | null = null) {
-  return { id, displayName, role, permissions: permissions[role], sectionAccess: role === "owner" ? null : normalizeSectionAccess(sectionAccess) };
+export function sessionUser(
+  id: string, displayName: string, role: Role, sectionAccess: string[] | null = null,
+  custom: { permissions?: string[] | null; staffRoleName?: string | null } = {},
+) {
+  return {
+    id, displayName, role,
+    // Only a custom role sends its keys; the browser knows what the built-in roles may do.
+    permissions: custom.permissions ?? null, roleName: custom.permissions ? custom.staffRoleName ?? null : null,
+    sectionAccess: role === "owner" || custom.permissions ? null : normalizeSectionAccess(sectionAccess),
+  };
 }
 
 export type User = {
@@ -175,10 +183,12 @@ export type User = {
 };
 
 export async function issue(context: Context, user: User, authSessionId: string, preferredBranch?: string, client: ClientKind = "web") {
-  const branch = await context.db.one<{ id: string }>(`
-    SELECT b.id FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id WHERE ub.user_id=$1
+  const branch = await context.db.one<{ id: string; roleName: string | null; baseRole: Role | null; permissions: string[] | null }>(`
+    SELECT b.id,sr.name AS "roleName",sr.base_role AS "baseRole",sr.permissions
+    FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
+    LEFT JOIN forge.staff_roles sr ON sr.id=ub.staff_role_id AND $3::text IN ('manager','reception','trainer') WHERE ub.user_id=$1
     ORDER BY (b.id=$2) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
-  `, [user.id, preferredBranch ?? null]);
+  `, [user.id, preferredBranch ?? null, user.role]);
   if (!branch) forbidden("This account has no branch assignment.");
   const raw = token();
   const createdAt = new Date();
@@ -194,7 +204,8 @@ export async function issue(context: Context, user: User, authSessionId: string,
   context.cookie(sessionCookie, raw, lifetime);
   refreshCsrf(context, true);
   return {
-    user: sessionUser(user.id, user.display_name, user.role, user.section_access ?? null),
+    user: sessionUser(user.id, user.display_name, branch.baseRole ?? user.role, user.section_access ?? null,
+      { permissions: branch.permissions, staffRoleName: branch.roleName }),
     mustChangePassword: user.must_change_password, expiresAt, csrfToken: context.csrfToken,
   };
 }

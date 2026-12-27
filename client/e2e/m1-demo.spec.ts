@@ -181,6 +181,8 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
     // 3. Record manual payment
     await page.goto("/billing");
+    await page.getByLabel("Paid by").selectOption("cash");
+    await page.getByLabel("Taken by").selectOption({ label: "Asha Rao" });
     await page.getByRole("button", { name: "Record" }).click();
     await expect(page.getByText(/Recorded demo payment/i)).toBeVisible();
 

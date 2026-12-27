@@ -10,11 +10,10 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { getForgeMode } from "@/lib/data/mode";
 import { useBrand } from "@/lib/brand/brand-context";
 import { BrandLogo } from "@/components/brand/brand-mark";
+import { homePage, type PermissionHolder } from "@/lib/access/permissions";
 
-function resolvePostLoginPath(role: string, mustChange: boolean): string {
-  if (mustChange) return "/my-account";
-  if (role === "member" || role === "trainer") return "/portal";
-  return "/overview";
+function resolvePostLoginPath(user: PermissionHolder, mustChange: boolean): string {
+  return mustChange ? "/my-account" : homePage(user);
 }
 
 export default function LoginPage() {
@@ -38,7 +37,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (mode !== "server" || loading || !authenticated || !user || mfaChallengeToken || redirectingRef.current) return;
     redirectingRef.current = true;
-    router.replace(resolvePostLoginPath(user.role, mustChangePassword));
+    router.replace(resolvePostLoginPath(user, mustChangePassword));
   }, [authenticated, loading, mfaChallengeToken, mode, mustChangePassword, router, user]);
 
   useEffect(() => {
@@ -57,11 +56,11 @@ export default function LoginPage() {
     };
   }, [mode]);
 
-  const finishAuthenticatedRedirect = async (role: string, mustChange: boolean, csrfToken?: string) => {
+  const finishAuthenticatedRedirect = async (next: PermissionHolder, mustChange: boolean, csrfToken?: string) => {
     redirectingRef.current = true;
     if (csrfToken) setCsrfToken(csrfToken);
     await refreshSession();
-    router.replace(resolvePostLoginPath(role, mustChange));
+    router.replace(resolvePostLoginPath(next, mustChange));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -78,7 +77,7 @@ export default function LoginPage() {
       const { data } = await apiFetch<{
         mfaRequired?: boolean;
         mfaChallengeToken?: string;
-        user: { id: string; role: string; displayName: string } | null;
+        user: { id: string; role: string; displayName: string; permissions: string[] | null } | null;
         mustChangePassword: boolean;
         csrfToken: string;
       }>("/api/v1/auth/login", {
@@ -94,7 +93,7 @@ export default function LoginPage() {
       }
 
       if (data.user) {
-        await finishAuthenticatedRedirect(data.user.role, data.mustChangePassword, data.csrfToken);
+        await finishAuthenticatedRedirect(data.user, data.mustChangePassword, data.csrfToken);
       }
     } catch (err) {
       if (err instanceof ApiProblemError) {
@@ -114,7 +113,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const { data } = await apiFetch<{
-        user: { id: string; role: string; displayName: string };
+        user: { id: string; role: string; displayName: string; permissions: string[] | null };
         mustChangePassword: boolean;
         csrfToken: string;
       }>("/api/v1/auth/mfa/challenge", {
@@ -125,7 +124,7 @@ export default function LoginPage() {
           recoveryCode: useRecovery ? recoveryCode.trim() : null,
         },
       });
-      await finishAuthenticatedRedirect(data.user.role, data.mustChangePassword, data.csrfToken);
+      await finishAuthenticatedRedirect(data.user, data.mustChangePassword, data.csrfToken);
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Invalid two-factor authentication code.");
     } finally {

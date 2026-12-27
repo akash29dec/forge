@@ -21,6 +21,7 @@ import {
   requiresMeetingUrl,
   type ClassDeliveryMode,
 } from "@/lib/class-delivery";
+import { can } from "@/lib/access/permissions";
 
 interface ServerClassDetail {
   id: string;
@@ -267,7 +268,7 @@ function ClassDeliveryCard({
 
 function ServerClassDetailView({ id }: { id: string }) {
   const { user, authenticated, apiFetch } = useSession();
-  const isDesk = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
+  const isDesk = can(user, "classes.manage");
   const [cls, setCls] = useState<ServerClassDetail | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [bookings, setBookings] = useState<ServerBookingRow[]>([]);

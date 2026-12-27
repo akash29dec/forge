@@ -9,6 +9,8 @@ import { gymDay } from "../domain/dates";
 import { id, signature, token } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { authAdmin } from "../platform/supabase-auth";
+import { rolePermissions } from "../../lib/access/permissions";
+import { roleLabel } from "../../lib/wording";
 import { ACCESS_SECTION_KEYS, type AccessSection } from "../../lib/access/sections";
 import { normalizedEmail, provisionAccount, throttle } from "./identity/credentials";
 
@@ -300,6 +302,17 @@ const userProjection = `u.id,u.email,u.display_name AS "displayName",u.role,u.st
   u.must_change_password AS "mustChangePassword",u.member_id AS "memberId",u.trainer_id AS "trainerId",u.version,
   u.section_access AS "sectionAccess"`;
 
+/**
+ * Someone with a custom role may only hand out, or take over, logins that can do no more than
+ * they can themselves. Otherwise "staff logins" alone would be a way to every other permission.
+ */
+function withinOwnReach(context: Context, role: Role) {
+  const held = identify(context).permissions;
+  if (held && role !== "member" && rolePermissions(role).some(key => key !== "practice.manage" && !held.includes(key))) {
+    forbidden(`Your role cannot manage ${roleLabel(role)} logins, because they can do more than you can. Ask your super admin.`);
+  }
+}
+
 type Account = {
   id: string; displayName: string; role: Role; status: string; version: number;
   authUserId: string | null; memberId: string | null; trainerId: string | null;
@@ -313,8 +326,12 @@ async function account(context: Context, lock = false, crossBranch = false): Pro
     ${lock ? "FOR UPDATE OF u" : ""}
   `, [context.params.id, actor.branchId, crossBranch && actor.role === "owner"]);
   if (!target) missing("User not found.");
-  if (actor.role === "manager") {
-    if (management.some(role => target.role === role)) forbidden("Branch admins cannot manage Super admins or other Branch admins.");
+  if (actor.role !== "owner") {
+    if (management.some(role => target.role === role)) forbidden("Only Super admins can manage Super admins and Branch admins.");
+    if (target.id !== actor.userId && await context.db.one("SELECT 1 FROM forge.user_branches WHERE user_id=$1 AND staff_role_id IS NOT NULL LIMIT 1", [target.id])) {
+      forbidden("Only Super admins can manage someone who has a custom role.");
+    }
+    withinOwnReach(context, target.role);
     if (await context.db.one("SELECT 1 FROM forge.user_branches WHERE user_id=$1 AND branch_id<>$2 LIMIT 1", [target.id, actor.branchId])) {
       forbidden("Only Super admins can modify accounts assigned to multiple branches.");
     }
@@ -367,7 +384,8 @@ async function createUser(context: Context) {
   const email = normalizedEmail(body.email);
   const displayName = string(body.displayName, "displayName");
   const role = choice(body.role, "role", roles);
-  if (actor.role === "manager" && management.some(value => role === value)) forbidden("Branch admins cannot create Super admin or Branch admin accounts.");
+  if (actor.role !== "owner" && management.some(value => role === value)) forbidden("Only Super admins can create Super admin or Branch admin accounts.");
+  withinOwnReach(context, role);
   const memberId = optional(body.memberId, "memberId", 64);
   const trainerId = optional(body.trainerId, "trainerId", 64);
   if (role === "member" && !memberId) invalid("Choose which student this login is for.");
@@ -406,6 +424,9 @@ async function listUsers(context: Context) {
     SELECT ${userProjection},u.created_at AS "createdAt",
       ARRAY(SELECT ub.branch_id FROM forge.user_branches ub WHERE ub.user_id=u.id
         AND ($1::bool OR ub.branch_id=$2) ORDER BY ub.branch_id) AS "branchIds",
+      (SELECT coalesce(jsonb_object_agg(ub.branch_id,jsonb_build_object('id',sr.id,'name',sr.name)),'{}'::jsonb)
+        FROM forge.user_branches ub JOIN forge.staff_roles sr ON sr.id=ub.staff_role_id
+        WHERE ub.user_id=u.id AND ($1::bool OR ub.branch_id=$2)) AS "staffRoles",
       (SELECT m.first_name||' '||m.last_name||' ('||m.member_code||')' FROM forge.members m WHERE m.id=u.member_id) AS "studentName"
     FROM forge.users u WHERE ($1::bool OR EXISTS
       (SELECT 1 FROM forge.user_branches WHERE user_id=u.id AND branch_id=$2))
@@ -484,7 +505,11 @@ async function patchUser(context: Context) {
         member_id=$5,trainer_id=CASE WHEN $3::text='trainer' THEN trainer_id END,
         security_stamp=CASE WHEN role<>$3::text THEN $4 ELSE security_stamp END WHERE id=$1
     `, [target.id, displayName, role, id("sec"), memberId]);
-    if (target.role !== role) await revokeUserSessions(context, target.id, "role_changed");
+    if (target.role !== role) {
+      // A custom role is chosen for one kind of login, so a new built-in role starts without one.
+      await context.db.rows("UPDATE forge.user_branches SET staff_role_id=NULL WHERE user_id=$1 AND staff_role_id IS NOT NULL", [target.id]);
+      await revokeUserSessions(context, target.id, "role_changed");
+    }
     await audit(context, "user.updated", "user", target.id, { targetUserId: target.id, role, memberId });
     etag(context, target.version + 1);
     return { id: target.id, displayName, role, memberId, status: target.status, version: target.version + 1 };

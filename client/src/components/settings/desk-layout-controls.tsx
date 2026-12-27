@@ -14,6 +14,7 @@ import {
   type DashboardSectionId,
   type RolePresetId,
 } from "@/lib/customization/preferences";
+import { canOpenPage } from "@/lib/access/permissions";
 
 interface DeskLayoutControlsProps {
   showPresets?: boolean;
@@ -29,18 +30,14 @@ export function DeskLayoutControls({
   const demo = isDemoMode();
   const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = demo ? demoState.activeRole : (user?.role ?? null);
-  const isOwnerOrManager = role === "owner" || role === "manager";
+  const me = demo ? { role: demoState.activeRole } : user;
   const { prefs, updatePrefs, applyRolePreset } = useCustomization();
 
   const roleAllowedQuickActions = ALL_QUICK_ACTIONS.filter((a) => {
     if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
       return false;
     }
-    if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
-      return false;
-    }
-    return true;
+    return canOpenPage(me, a.href);
   });
 
   const moveSection = (sectionId: DashboardSectionId, dir: -1 | 1) => {

@@ -114,6 +114,8 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
 
     // Open payment checkout via Pay now
     fireEvent.click(payNowBtn);
+    fireEvent.change(screen.getByLabelText("Paid by"), { target: { value: "cash" } });
+    fireEvent.change(screen.getByLabelText("Taken by"), { target: { value: "demo-asha" } });
     fireEvent.click(screen.getByRole("button", { name: /Confirm payment & generate invoice/i }));
 
     // Step 3: Payment Successful -> Paid Invoice & Printable Receipt generated

@@ -45,6 +45,7 @@ import {
   type EvaluatedMember,
 } from "../services/member-access";
 import { reconcileMember } from "./memberships";
+import { can } from "../../lib/access/permissions";
 
 interface ConnectorRow {
   branch_id: string;
@@ -1056,13 +1057,13 @@ async function resolvePunch(context: Context) {
       if (!overrideReason || overrideReason.length < 3) {
         invalid("A documented reason is required for override admission.");
       }
-      if (!active && actor.role !== "owner" && actor.role !== "manager") {
+      if (!active && !can(actor, "attendance.override")) {
         forbidden("Only Super admins or Branch admins may admit inactive/frozen biometric punches via override.");
       }
     }
 
     if (targetMemberId) {
-      if (actor.role !== "owner" && actor.role !== "manager") {
+      if (!can(actor, "biometrics.manage")) {
         forbidden("Only Super admins or Branch admins may create or overwrite biometric student mappings.");
       }
       await context.db.rows(

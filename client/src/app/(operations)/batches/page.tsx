@@ -21,6 +21,7 @@ import {
   type DanceLevel,
   type DanceStyle,
 } from "@/lib/dance/dance-api";
+import { can } from "@/lib/access/permissions";
 
 interface TrainerOption { id: string; name: string; status?: string }
 
@@ -43,9 +44,9 @@ export default function BatchesPage() {
   const api = useDanceApi();
   const { user, authenticated, apiFetch } = useSession();
   const { state: demoState } = useDemoStore();
-  const role = api.demo ? demoState.activeRole : user?.role ?? null;
-  const canManage = role === "owner" || role === "manager";
-  const canDesk = canManage || role === "reception";
+  const me = api.demo ? { role: demoState.activeRole } : user;
+  const canManage = can(me, "batches.manage");
+  const canDesk = can(me, "classes.manage");
 
   const [styles, setStyles] = useState<DanceStyle[]>([]);
   const [levels, setLevels] = useState<DanceLevel[]>([]);

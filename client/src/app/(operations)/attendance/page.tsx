@@ -15,6 +15,7 @@ import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 interface ServerLookupMember {
   id: string;
@@ -73,8 +74,9 @@ function ServerAttendanceView() {
     return () => clearTimeout(timer);
   }, [logSearch]);
 
+  const canManageBio = can(user, "biometrics.manage");
+
   useEffect(() => {
-    const canManageBio = user?.role === "owner" || user?.role === "manager";
     if (!authenticated || !canManageBio) return;
     let active = true;
     void apiFetch<{ connector: { enabled: boolean } | null; devices: Array<{ revokedAt: string | null }> }>(
@@ -91,7 +93,7 @@ function ServerAttendanceView() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, user?.role]);
+  }, [apiFetch, authenticated, canManageBio]);
 
   const loadLog = useCallback(async () => {
     if (!authenticated) return;
@@ -305,7 +307,7 @@ function ServerAttendanceView() {
                   <Button type="button" className="w-full" onClick={() => void handleCheckIn()}>
                     Confirm check-in
                   </Button>
-                ) : user?.role === "owner" || user?.role === "manager" ? (
+                ) : can(user, "attendance.override") ? (
                   <div className="space-y-2">
                     <p className="text-xs text-[var(--color-danger-text)]">
                       No active enrolment covering today. A super admin or branch admin may override with reason:
@@ -351,7 +353,7 @@ function ServerAttendanceView() {
                 Manual check-in available
                 {biometricStatus?.enabled
                   ? ` · TimeWatch biometric gateway active (${biometricStatus.devices} terminal${biometricStatus.devices === 1 ? "" : "s"})`
-                  : user?.role === "owner" || user?.role === "manager"
+                  : can(user, "biometrics.manage")
                     ? " · Biometric device not connected"
                     : ""}
               </span>

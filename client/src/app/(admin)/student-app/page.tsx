@@ -25,6 +25,7 @@ import {
   previewItem, useStudentAppApi, type AdminBanner, type AdminBooking, type AdminContent, type AdminEvent, type AdminItem, type AdminLeave, type AdminSlot,
   type BannerInput, type EventInput, type EventReply, type ItemInput, type SlotInput, type StudentNames,
 } from "@/lib/student-app/admin-api";
+import { can } from "@/lib/access/permissions";
 
 /** What an admin can change, in groups. `screen` is what the preview shows meanwhile. */
 const GROUPS = [
@@ -75,8 +76,7 @@ export default function StudentAppPage() {
   const { user, authenticated, branchTimeZone } = useSession();
   const { state: demoState } = useDemoStore();
   const { brand } = useBrand();
-  const role = dance.demo ? demoState.activeRole : user?.role ?? null;
-  const allowed = role === "owner" || role === "manager";
+    const allowed = can(dance.demo ? { role: demoState.activeRole } : user, "app.manage");
   const zone = (dance.demo ? demoState.branch.timeZone : branchTimeZone) || "Asia/Kolkata";
 
   const [tab, setTab] = useState<Tab>("home");

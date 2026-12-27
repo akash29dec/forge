@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoneyMinor } from "@/lib/format";
+import { paymentMethodLabel } from "@/lib/payments";
 
 export interface GeneratedInvoiceLine {
   id: string;
@@ -39,14 +40,6 @@ export interface GeneratedInvoiceDocument {
   reference: string | null;
   issuedAt: string;
 }
-
-export const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  upi_manual: "UPI",
-  cash: "Cash",
-  card_manual: "Card (POS)",
-  bank_transfer: "Bank Transfer",
-  other: "Other",
-};
 
 export function PaidInvoiceReceiptCard({
   doc,
@@ -123,7 +116,7 @@ export function PaidInvoiceReceiptCard({
         <div>
           <dt className="text-xs text-[var(--color-text-secondary)]">Payment Method</dt>
           <dd className="font-medium text-[var(--color-text-primary)]">
-            {PAYMENT_METHOD_LABELS[doc.method] ?? doc.method}
+            {paymentMethodLabel(doc.method)}
             {doc.reference ? ` · Ref: ${doc.reference}` : ""}
           </dd>
         </div>

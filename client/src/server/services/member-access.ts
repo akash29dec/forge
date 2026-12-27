@@ -134,7 +134,7 @@ export async function evaluateAndStore(
     await context.db.rows(
       `INSERT INTO forge.member_access_state
          (branch_id, member_id, allowed, code, reason, valid_until, next_check_at, evaluated_at, changed_at)
-       SELECT $1, r.member_id, r.allowed, r.code, r.reason, r.valid_until, r.next_check_at, $2, CASE WHEN r.changed THEN $2 END
+       SELECT $1, r.member_id, r.allowed, r.code, r.reason, r.valid_until, r.next_check_at, $2::timestamptz, CASE WHEN r.changed THEN $2::timestamptz END
        FROM unnest($3::text[], $4::bool[], $5::text[], $6::text[], $7::timestamptz[], $8::timestamptz[], $9::bool[])
          AS r(member_id, allowed, code, reason, valid_until, next_check_at, changed)
        ON CONFLICT (branch_id, member_id) DO UPDATE SET

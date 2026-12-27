@@ -9,6 +9,7 @@ import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
+import { can } from "@/lib/access/permissions";
 
 interface AnnouncementRow {
   id: string;
@@ -40,7 +41,7 @@ export default function AnnouncementsPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const canManage = user?.role === "owner" || user?.role === "manager";
+  const canManage = can(user, "announcements.manage");
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;

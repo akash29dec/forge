@@ -13,6 +13,7 @@ import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 interface ServerPlanItem {
   id: string;
@@ -121,7 +122,7 @@ function ServerPlansView() {
       {plans.length === 0 ? (
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            {user?.role === "owner"
+            {can(user, "plans.manage")
               ? "No fee plans created yet. Use the form below to create your first plan."
               : "No fee plans created yet. Ask a Super admin account to configure branch plans."}
           </p>
@@ -152,7 +153,7 @@ function ServerPlansView() {
                 ) : null}
               </div>
 
-              {user?.role === "owner" && plan.active && current ? (
+              {can(user, "plans.manage") && plan.active && current ? (
                 <div className="flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3">
                   <Button
                     type="button"
@@ -200,7 +201,7 @@ function ServerPlansView() {
         </div>
       )}
 
-      {user?.role === "owner" ? (
+      {can(user, "plans.manage") ? (
         <Card>
           <CardTitle>Create new plan</CardTitle>
           <form onSubmit={handleCreate} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">

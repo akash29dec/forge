@@ -12,6 +12,7 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 interface ServerTrainerRow {
   id: string;
@@ -143,7 +144,7 @@ function ServerTrainersView() {
         </div>
       )}
 
-      {user?.role === "owner" || user?.role === "manager" ? (
+      {can(user, "instructors.manage") ? (
         <Card>
           <CardTitle>Add instructor</CardTitle>
           <form onSubmit={handleCreate} className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

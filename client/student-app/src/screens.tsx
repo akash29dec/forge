@@ -1,11 +1,17 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Bell, Check, ChevronRight, Copy, LogOut, MapPin, MessagesSquare, Video, X } from "lucide-react";
+import { paymentMethodLabel } from "@/lib/payments";
+import { pushState, turnPushOff, turnPushOn, type PushState } from "@/lib/push-client";
 import type { AppContent, AppPersonal, SectionType, ThemeChoice } from "@/lib/student-app/config";
 import { Animation, Empty, EmptyScreen, Picture, Section, SPEED } from "./components";
 import { AttendanceCalendar, Banners, BatchCard, Batches, Cards, ClassList, ClassRow, CurrentPlans, EventList, FeeSummary, isLive, Links, NoticeList, owed, PlanCard, Shortcuts } from "./blocks";
 import { ICONS } from "./icons";
 import { ago, dayKey, dayName, longDate, money, plainDate, time } from "./lib/dates";
 import type { FeedItem } from "./lib/feed";
+import { isPreview } from "./lib/mode";
+import { isNative } from "./lib/native";
+import { APP_SCOPE, push } from "./lib/push";
+import { payInvoice, problemText, startAutopay, stopAutopay } from "./lib/requests";
 import { hrefFor } from "./lib/route";
 import { TodayPlans, todayPlans, VideoGrid } from "./plans";
 import { ShoutCard } from "./shoutouts";
@@ -127,6 +133,7 @@ function PayPanel({ me, content, today }: { me: AppPersonal; content: AppContent
   const { upiId, payee, note } = content.settings.extras.pay;
   const [copied, setCopied] = useState(false);
   const { due, nextDue, late } = owed(me, today);
+  const next = me.online?.pay ? unpaid(me)[0] : undefined;
   const copy = () => void navigator.clipboard?.writeText(upiId!).then(() => setCopied(true), () => undefined);
   const upi = upiId && me.branch.currency === "INR" ? `upi://pay?${new URLSearchParams({
     pa: upiId, pn: payee ?? me.branch.name, ...(due > 0 ? { am: (due / 100).toFixed(2) } : {}), cu: "INR", tn: `Fees ${me.student.code}`,
@@ -135,10 +142,90 @@ function PayPanel({ me, content, today }: { me: AppPersonal; content: AppContent
     <div className="pay bg-brand">
       <div><span>{due === 0 ? "Fees" : late ? "Overdue" : "To pay"}</span><b className="amount">{due > 0 ? money(due, me.branch.currency) : "All paid"}</b>
         {due > 0 && nextDue ? <span>{late ? "Was due" : "Due"} {plainDate(nextDue)}</span> : null}</div>
-      {due > 0 && upi ? <a className="button" href={upi}>Pay with a UPI app</a> : null}
-      {due > 0 && upiId ? <button type="button" className="chip" onClick={copy}><Copy size={16} aria-hidden="true" />{copied ? "Copied" : upiId}</button> : null}
-      {note ? <p>{note}</p> : due > 0 ? <p>{upi ? "The front desk marks it as paid once the money arrives." : "Pay at the front desk."}</p> : null}
+      {next ? <PayButton invoiceId={next.id} className="button">{`Pay ${money(next.dueMinor, next.currency)} now`}</PayButton> : null}
+      {!next && due > 0 && upi ? <a className="button" href={upi}>Pay with a UPI app</a> : null}
+      {!next && due > 0 && upiId ? <button type="button" className="chip" onClick={copy}><Copy size={16} aria-hidden="true" />{copied ? "Copied" : upiId}</button> : null}
+      {note ? <p>{note}</p> : due > 0 ? <p>{next ? "UPI, cards and net banking. It is marked paid by itself." : upi ? "The front desk marks it as paid once the money arrives." : "Pay at the front desk."}</p> : null}
     </div>
+  );
+}
+
+/** Oldest fee first. */
+const unpaid = (me: AppPersonal) => me.invoices.filter((i) => i.dueMinor > 0).sort((a, b) => (a.dueDate ?? a.issueDate).localeCompare(b.dueDate ?? b.issueDate));
+
+function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setProblem(null);
+    try { await action(); } catch (error) { setProblem(problemText(error)); } finally { setBusy(false); }
+  };
+  return { busy, problem, run };
+}
+
+function PayButton({ invoiceId, className, children }: { invoiceId: string; className: string; children: string }) {
+  const { busy, problem, run } = useAction();
+  return (
+    <>
+      <button type="button" className={className} disabled={busy} onClick={() => void run(() => payInvoice(invoiceId))}>{busy ? "Opening..." : children}</button>
+      {problem ? <p role="alert">{problem}</p> : null}
+    </>
+  );
+}
+
+const AUTOPAY_TEXT: Record<string, string> = {
+  creating: "Being set up.", created: "Approve it once in your UPI app or bank to finish.", active: "Your fees are paid by themselves.", paused: "Paused.",
+  pending: "The last payment failed. It will be tried again.", halted: "Stopped, because payments failed. Turn it off and set it up again.",
+};
+
+function AutopayPanel({ me }: { me: AppPersonal }) {
+  const { busy, problem, run } = useAction();
+  const [leaving, setLeaving] = useState(false);
+  const on = me.autopay && AUTOPAY_TEXT[me.autopay.status] ? me.autopay : null;
+  if (!on && !(me.online?.autopay && me.enrolments.length)) return null;
+  return (
+    <div className="section">
+      <div className="card stack">
+        <div className="row"><span className="row-main"><b>Autopay</b>
+          <small>{on ? `${money(on.amountMinor, on.currency)}. ${AUTOPAY_TEXT[on.status]}${on.status === "active" && on.nextChargeAt ? ` Next on ${plainDate(dayKey(Date.parse(on.nextChargeAt), me.branch.timeZone))}.` : ""}` : "Approve once and every fee is paid on time. Turn it off here whenever you like."}</small></span>
+          {on?.status === "active" ? <span className="tag good">On</span> : null}</div>
+        {leaving ? (
+          <div className="answer-buttons">
+            <button type="button" className="button danger" disabled={busy} onClick={() => void run(async () => { await stopAutopay(); setLeaving(false); })}>Turn off autopay</button>
+            <button type="button" className="button quiet" onClick={() => setLeaving(false)}>Keep it</button>
+          </div>
+        ) : (
+          <div className="answer-buttons">
+            {!on ? <button type="button" className="button quiet" disabled={busy} onClick={() => void run(startAutopay)}>{busy ? "Opening..." : "Set up autopay"}</button> : null}
+            {on?.status === "created" ? <button type="button" className="button" disabled={busy} onClick={() => void run(startAutopay)}>Approve autopay</button> : null}
+            {on ? <button type="button" className="button quiet" onClick={() => setLeaving(true)}>Turn off</button> : null}
+          </div>
+        )}
+        {problem ? <p role="alert">{problem}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** Alerts on this phone, for the iPhone and browser version. */
+function AlertSwitch() {
+  const [state, setState] = useState<PushState | null>(isPreview() ? "off" : null);
+  const { busy, problem, run } = useAction();
+  useEffect(() => { if (!isPreview() && !isNative) void pushState(APP_SCOPE).then(setState, () => undefined); }, []);
+  if (!state || state === "unsupported") return null;
+  const change = () => run(async () => {
+    if (isPreview()) setState(state === "on" ? "off" : "on");
+    else setState(state === "on" ? await turnPushOff(APP_SCOPE, push) : await turnPushOn(APP_SCOPE, push));
+  });
+  return (
+    <>
+      <label>Alerts on this phone
+        <input type="checkbox" role="switch" checked={state === "on"} disabled={busy || state === "blocked"} onChange={() => void change()} />
+      </label>
+      {state === "blocked" ? <p>Alerts are blocked in your phone&apos;s settings for this app.</p> : null}
+      {problem ? <p role="alert">{problem}</p> : null}
+    </>
   );
 }
 
@@ -150,6 +237,16 @@ export function Fees({ me, content, now }: ScreenProps) {
       <div className="section stack">
         {me.enrolments.length ? me.enrolments.map((e) => <PlanCard key={e.id} item={e} today={today} />) : <Empty>No fee plan yet. The front desk can enrol you.</Empty>}
       </div>
+      <AutopayPanel me={me} />
+      {me.payments.length ? (
+        <div className="section">
+          <div className="section-head"><h2>Payments</h2></div>
+          <ul className="card">{me.payments.map((p) => (
+            <li key={p.id} className="row"><span className="row-main"><b>{money(p.amountMinor, p.currency)}</b><small>{paymentMethodLabel(p.method, p.gatewayMethod)}, {plainDate(dayKey(Date.parse(p.paidAt), me.branch.timeZone))}</small></span>
+              {p.refundedMinor > 0 ? <span className="tag">{money(p.refundedMinor, p.currency)} refunded</span> : <span className="tag good">Received</span>}</li>
+          ))}</ul>
+        </div>
+      ) : null}
       <div className="section">
         <div className="section-head"><h2>Invoices</h2></div>
         {me.invoices.length ? <ul className="card">{me.invoices.map((i) => (
@@ -230,6 +327,7 @@ export function Profile({ data, me, theme }: ScreenProps & { theme: ThemeChoice 
           <label>Reduce motion
             <input type="checkbox" role="switch" checked={still} onChange={(e) => { setStill(e.target.checked); saveStill(e.target.checked); }} />
           </label>
+          <AlertSwitch />
           <p><span>Last updated</span><span>{data.syncedAt ? ago(data.syncedAt) : "Never"}</span></p>
           <p><span>App version</span><span>{new Date(__BUILT_AT__).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}</span></p>
         </div>

@@ -411,6 +411,15 @@ const syncSql = `
         SELECT DISTINCT gym_day AS day FROM forge.attendance WHERE branch_id=$1 AND member_id=$2 ORDER BY gym_day DESC LIMIT 92) t),'[]'),
       'replies',coalesce((SELECT jsonb_object_agg(r.event_id,r.going) FROM forge.app_event_replies r
         JOIN forge.app_events e ON e.id=r.event_id WHERE r.member_id=$2 AND r.branch_id=$1 AND e.ends_at>now()),'{}'),
+      'payments',coalesce((SELECT jsonb_agg(t ORDER BY t."paidAt" DESC) FROM (
+        SELECT p.id,p.amount_minor::float8 AS "amountMinor",p.currency,p.method,p.gateway_method AS "gatewayMethod",p.received_at AS "paidAt",
+          coalesce((SELECT sum(amount_minor)::float8 FROM forge.refunds WHERE payment_id=p.id),0) AS "refundedMinor"
+        FROM forge.payments p WHERE p.branch_id=$1 AND p.member_id=$2 ORDER BY p.received_at DESC,p.id LIMIT 10) t),'[]'),
+      'online',(SELECT jsonb_build_object('pay',coalesce((config_json->>'studentPay')::bool,false),'autopay',coalesce((config_json->>'autopay')::bool,false))
+        FROM forge.provider_connectors WHERE branch_id=$1 AND category='payment' AND provider='razorpay' AND enabled AND key_secret_ciphertext IS NOT NULL),
+      'autopay',(SELECT jsonb_build_object('status',a.status,'url',CASE WHEN a.status='created' THEN a.short_url END,'amountMinor',a.amount_minor,
+          'currency',a.currency,'nextChargeAt',a.next_charge_at,'updatedAt',a.updated_at) FROM forge.autopay_mandates a
+        WHERE a.branch_id=$1 AND a.member_id=$2 AND a.status IN ('created','active','pending','halted','paused')),
       'bookings',${bookingSyncSql},
       'leave',${leaveSyncSql}
     ) AS body

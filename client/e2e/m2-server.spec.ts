@@ -69,9 +69,9 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "Ananya Verma" })).toBeVisible();
 
-    // 6. Billing manual payment disclaimer visible (AC-087)
+    // 6. Billing says which payments a provider has confirmed (AC-087)
     await page.goto("/billing");
-    await expect(page.getByText(/Recorded manually\. Not verified by a bank or payment provider\./i).first()).toBeVisible();
+    await expect(page.getByText(/Desk payments are recorded by staff; online ones are confirmed by Razorpay\./i).first()).toBeVisible();
 
     // 7. 390px Zero horizontal overflow across core server routes (AC-047)
     await page.setViewportSize({ width: 390, height: 844 });

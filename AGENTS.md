@@ -44,6 +44,7 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 | `client/src/demo` | Browser-only demo mode data and store |
 | `client/student-app` | Student app (Vite): `/app/` PWA and Android web files. Shared types and validation in `client/src/lib/student-app`. See `docs/STUDENT_APP.md` |
 | `client/android` | Capacitor Android project |
+| `docs/PAYMENTS.md` | Razorpay, notifications, staff roles and analytics: how they work and how to go live. All money goes through `recordPayment` in `billing.ts` |
 | `supabase/migrations` | SQL migrations, named `YYYYMMDDHHMMSS_description.sql` |
 | `docs/` | Architecture, deployment, runbook, roadmap. `STATUS.md` and `ACCEPTANCE.md` partly describe an older .NET backend; trust the code and `ARCHITECTURE.md` first |
 
@@ -53,6 +54,7 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 - Multi-step writes run in one transaction on one connection, with optimistic `version` checks, an idempotency key where the client can retry, and an audit event.
 - New HTTP operations: add to the feature's route definitions, update `docs/openapi.json`, run `npm --prefix client run gen:api`. The contract test fails if they drift.
 - Secrets for providers are stored encrypted (`provider-crypto.ts`) and only ever shown masked. Never log request bodies, tokens or keys.
+- A new route needs a permission in `client/src/server/domain/route-permissions.ts`; in the UI ask `can(user, key)` or `canOpenPage(user, href)`, never the role name.
 - Outbound calls to configurable URLs go through `outbound-security.ts`.
 - Schema changes go in a new migration; never edit an applied one.
 - Keep demo mode working when you add a screen (add fixtures in `client/src/demo`).

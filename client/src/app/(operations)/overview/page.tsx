@@ -13,6 +13,7 @@ import { useDemoStore } from "@/demo/demo-store";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { diffDaysIso, formatMoneyMinor } from "@/lib/format";
+import { can } from "@/lib/access/permissions";
 
 interface OverviewApiResponse {
   branchId?: string;
@@ -123,7 +124,12 @@ function buildWeeklyAttendance(series: { day: string; count: number }[]): Weekly
 
 function ServerOverviewView() {
   const { authenticated, user, branchId, branches, apiFetch } = useSession();
-  const isOwnerOrManager = user?.role === "owner" || user?.role === "manager";
+  const seesReports = can(user, "reports.view");
+  const seesInvoices = can(user, "billing.view");
+  const seesStudents = can(user, "students.view");
+  const seesClasses = can(user, "classes.view");
+  const seesAudit = can(user, "audit.view");
+  const seesEquipment = can(user, "equipment.view");
   const [overview, setOverview] = useState<OverviewApiResponse | null>(null);
   const [insights, setInsights] = useState<InsightsSummaryApiResponse | null>(null);
   const [renewals, setRenewals] = useState<RenewalMemberItem[]>([]);
@@ -161,29 +167,35 @@ function ServerOverviewView() {
 
     Promise.all([
       apiFetch<OverviewApiResponse>("/api/v1/overview"),
-      isOwnerOrManager
+      seesReports
         ? safeFeed<InsightsSummaryApiResponse | null>(
             "revenue",
             apiFetch<InsightsSummaryApiResponse>("/api/v1/insights/summary?period=30d"),
             null,
           )
         : Promise.resolve({ data: null as InsightsSummaryApiResponse | null }),
-      safeFeed<{ items: RenewalMemberItem[] }>(
-        "renewals",
-        apiFetch<{ items: RenewalMemberItem[] }>("/api/v1/members?renewalDue=true&limit=10"),
-        { items: [] },
-      ),
-      safeFeed<{ items: OpenInvoiceItem[] }>(
-        "invoices",
-        apiFetch<{ items: OpenInvoiceItem[] }>("/api/v1/invoices?status=open&limit=20"),
-        { items: [] },
-      ),
-      safeFeed<{ items: ClassApiItem[] }>(
-        "classes",
-        apiFetch<{ items: ClassApiItem[] }>("/api/v1/classes"),
-        { items: [] },
-      ),
-      user?.role === "owner"
+      seesStudents
+        ? safeFeed<{ items: RenewalMemberItem[] }>(
+            "renewals",
+            apiFetch<{ items: RenewalMemberItem[] }>("/api/v1/members?renewalDue=true&limit=10"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as RenewalMemberItem[] } }),
+      seesInvoices
+        ? safeFeed<{ items: OpenInvoiceItem[] }>(
+            "invoices",
+            apiFetch<{ items: OpenInvoiceItem[] }>("/api/v1/invoices?status=open&limit=20"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as OpenInvoiceItem[] } }),
+      seesClasses
+        ? safeFeed<{ items: ClassApiItem[] }>(
+            "classes",
+            apiFetch<{ items: ClassApiItem[] }>("/api/v1/classes"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as ClassApiItem[] } }),
+      seesAudit
         ? safeFeed<{ items: AuditApiItem[] }>(
             "audit",
             apiFetch<{ items: AuditApiItem[] }>("/api/v1/audit?limit=6"),
@@ -219,7 +231,7 @@ function ServerOverviewView() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, isOwnerOrManager, reloadTick, user?.role]);
+  }, [apiFetch, authenticated, branchId, reloadTick, seesAudit, seesClasses, seesInvoices, seesReports, seesStudents]);
 
   const normalizedQuickQuery = quickQuery.trim();
 
@@ -364,7 +376,7 @@ function ServerOverviewView() {
       actionLabel: "Open",
       href: "/leads",
     },
-    ...(isOwnerOrManager
+    ...(seesEquipment
       ? [
           {
             id: "att-maint",

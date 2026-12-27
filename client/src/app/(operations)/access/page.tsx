@@ -20,6 +20,7 @@ import {
   type AccessSummary,
   type WeeklyWindow,
 } from "@/lib/access/access-api";
+import { can } from "@/lib/access/permissions";
 
 type Tab = "students" | "rules" | "overrides" | "branches";
 
@@ -56,10 +57,10 @@ export default function AccessPage() {
   const api = useAccessApi();
   const { user, authenticated } = useSession();
   const { state: demoState } = useDemoStore();
-  const role = api.demo ? demoState.activeRole : user?.role ?? null;
-  const canManage = role === "owner" || role === "manager";
-  const canDesk = canManage || role === "reception";
-  const isOwner = role === "owner";
+  const me = api.demo ? { role: demoState.activeRole } : user;
+  const canManage = can(me, "access.rules");
+  const canDesk = can(me, "access.view");
+  const isOwner = me?.role === "owner";
 
   const [tab, setTab] = useState<Tab>("students");
   const [summary, setSummary] = useState<AccessSummary | null>(null);

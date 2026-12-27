@@ -44,5 +44,8 @@ function sampleStudent(content: AppContent): AppPersonal {
       id: "bk1", slotId: slot.id, name: slot.name, room: slot.room, instructor: slot.instructor, startsAt: at(2, 18), endsAt: at(2, 19), status: "booked", cancelHours: slot.cancelHours, updatedAt: at(-1, 10),
     })),
     leave: [{ id: "l1", fromDate: day(-9), toDate: day(-7), reason: "Family wedding", status: "approved", staffNote: "Enjoy! Practise the first section.", decidedAt: at(-12, 11) }],
+    payments: [{ id: "p1", amountMinor: 150000, currency: "INR", method: "razorpay", gatewayMethod: "upi", paidAt: at(-1, 9), refundedMinor: 0 }],
+    online: { pay: true, autopay: true },
+    autopay: null,
   };
 }

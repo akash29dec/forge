@@ -36,6 +36,40 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") void self.skipWaiting();
 });
 
+self.addEventListener("push", (event) => {
+  let note = {};
+  try {
+    note = event.data ? event.data.json() : {};
+  } catch {
+    // An alert without readable text still has to be shown.
+  }
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(note.title || "Your academy", {
+        body: note.body || undefined,
+        tag: note.tag || undefined,
+        icon: "/app/icons/icon-192.png",
+        data: { href: note.href || "/app/" },
+      }),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true })
+        .then((windows) => windows.forEach((client) => client.postMessage({ type: "FORGE_NOTIFICATION" }))),
+    ])
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Only ever open a page of this site.
+  const wanted = new URL(event.notification.data?.href || "/app/", self.location.origin);
+  const url = wanted.origin === self.location.origin ? wanted.href : new URL("/app/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then((windows) => {
+      const open = windows.find((client) => "navigate" in client);
+      return open ? open.focus().then((client) => client.navigate(url)) : self.clients.openWindow(url);
+    })
+  );
+});
+
 async function picture(request) {
   const cache = await caches.open(PICTURE_CACHE);
   const saved = await cache.match(request.url);

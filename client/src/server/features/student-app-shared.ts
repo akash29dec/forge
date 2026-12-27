@@ -1,7 +1,7 @@
 import "server-only";
 import { optional, string } from "../api/input";
 import { identify, type Context } from "../api/context";
-import { forbidden, invalid } from "../api/problem";
+import { conflict, forbidden, invalid } from "../api/problem";
 import { MEDIA_KEY } from "../../lib/student-app/config";
 
 /** Small rules shared by every part of the student app's API. */
@@ -70,6 +70,20 @@ export async function studentNames(context: Context, ids: string[]): Promise<Rec
 /** Forgets a student who is deleted or anonymized: their leave, bookings and anything published only for them. */
 export async function forgetStudent(context: Context, branchId: string, memberId: string): Promise<void> {
   const target = `student:${memberId}`;
+  // Razorpay would go on charging someone Forge no longer knows.
+  const live = await context.db.one<{ kind: string }>(`
+    SELECT 'autopay' AS kind FROM forge.autopay_mandates WHERE member_id=$1 AND status IN ('creating','created','active','pending','halted','paused')
+    UNION ALL SELECT 'link' FROM forge.payment_links WHERE member_id=$1 AND status IN ('creating','created') LIMIT 1
+  `, [memberId]);
+  if (live) conflict(live.kind === "autopay" ? "Turn off this student's autopay first, so they are not charged again." : "Cancel this student's open payment link first.");
+  await context.db.rows("DELETE FROM forge.staff_notifications WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  // Nightly summaries keep the amounts and lose the name.
+  await context.db.rows(`
+    UPDATE forge.staff_notifications n SET data=jsonb_set(n.data,'{payments}',(SELECT coalesce(jsonb_agg(
+        CASE WHEN p.item->>'memberId'=$2 THEN p.item||'{"memberName":"Removed student","memberId":null,"note":null}' ELSE p.item END ORDER BY p.nr),'[]')
+      FROM jsonb_array_elements(n.data->'payments') WITH ORDINALITY p(item,nr)))
+    WHERE n.branch_id=$1 AND n.kind='daily_summary' AND n.data->'payments' @> jsonb_build_array(jsonb_build_object('memberId',$2::text))
+  `, [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_leave_requests WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_slot_bookings WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_items WHERE branch_id=$1 AND targets=ARRAY[$2::text]", [branchId, target]);

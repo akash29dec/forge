@@ -7,13 +7,14 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
+import { homePage } from "@/lib/access/permissions";
 
 export function NotFoundContent() {
   const demo = isDemoMode();
   const { user, authenticated } = useSession();
-  const isPortalOnly = !demo && (user?.role === "trainer" || user?.role === "member");
-  const primaryHref = demo ? "/overview" : !authenticated ? "/login" : isPortalOnly ? "/portal" : "/overview";
-  const primaryLabel = demo ? "Overview" : !authenticated ? "Sign in" : isPortalOnly ? "Portal" : "Overview";
+  const home = demo ? "/overview" : homePage(user);
+  const primaryHref = !demo && !authenticated ? "/login" : home;
+  const primaryLabel = !demo && !authenticated ? "Sign in" : home === "/portal" ? "Portal" : home === "/overview" ? "Overview" : "Home";
 
   return (
     <div className="mx-auto max-w-lg">

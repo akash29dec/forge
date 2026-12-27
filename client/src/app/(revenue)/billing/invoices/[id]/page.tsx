@@ -9,10 +9,12 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDemoStore } from "@/demo/demo-store";
-import type { DemoPayment } from "@/demo/types";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { can } from "@/lib/access/permissions";
+import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
+import { PaymentLinkCard } from "@/components/billing/payment-link-card";
 
 interface ServerInvoiceDetail {
   id: string;
@@ -37,8 +39,7 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
   const [voidReason, setVoidReason] = useState("");
   const [payOpen, setPayOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [paying, setPaying] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -88,8 +89,8 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
     );
   }
 
-  const canVoid = (user?.role === "owner" || user?.role === "manager") && inv.status !== "void";
-  const canPay = (user?.role === "owner" || user?.role === "manager" || user?.role === "reception") && inv.status !== "void" && inv.outstandingMinor > 0;
+  const canVoid = can(user, "billing.void") && inv.status !== "void";
+  const canPay = can(user, "billing.collect") && inv.status !== "void" && inv.outstandingMinor > 0;
 
   return (
     <div className="space-y-6">
@@ -156,13 +157,12 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
                     memberId: inv.memberId,
                     amountMinor,
                     currency: inv.currency,
-                    method: payMethod,
-                    externalReference: payReference.trim() || null,
+                    ...paymentDetailsBody(details),
                     allocations: [{ invoiceId: inv.id, amountMinor: Math.min(amountMinor, inv.outstandingMinor) }],
                   },
                 });
                 setPayOpen(false);
-                setPayReference("");
+                setDetails(EMPTY_PAYMENT_DETAILS);
                 setFeedback("Payment recorded! Invoice updated below.");
                 await refresh();
               } catch (err) {
@@ -188,35 +188,7 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
                 className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
               />
             </div>
-            <div>
-              <label htmlFor="inv-pay-method" className="mb-1 block text-xs font-medium">
-                Method
-              </label>
-              <select
-                id="inv-pay-method"
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-              >
-                <option value="upi_manual">UPI</option>
-                <option value="cash">Cash</option>
-                <option value="card_manual">Card (POS)</option>
-                <option value="bank_transfer">Bank transfer</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="inv-pay-ref" className="mb-1 block text-xs font-medium">
-                Reference / UTR
-              </label>
-              <input
-                id="inv-pay-ref"
-                placeholder="Optional reference"
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-              />
-            </div>
+            <PaymentDetailsFields idPrefix="inv-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
             <div className="flex items-end gap-2">
               <Button type="submit" disabled={paying} className="flex-1">
                 {paying ? "Paying..." : "Confirm payment"}
@@ -225,6 +197,8 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
           </form>
         </Card>
       ) : null}
+
+      {canPay ? <PaymentLinkCard invoice={inv} onPaid={() => void refresh()} /> : null}
 
       <Card>
         <CardTitle>Lines &amp; Totals</CardTitle>
@@ -297,8 +271,7 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
   const [voidReason, setVoidReason] = useState("");
   const [payOpen, setPayOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   const inv = state.invoices.find((i) => i.id === id);
@@ -371,15 +344,14 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
               const res = recordPayment({
                 memberId: inv.memberId,
                 amountMinor,
-                method: payMethod,
-                externalReference: payReference.trim() || null,
+                ...paymentDetailsBody(details),
               });
               if (!res.ok) {
                 setFeedback(res.error ?? "Payment failed.");
                 return;
               }
               setPayOpen(false);
-              setPayReference("");
+              setDetails(EMPTY_PAYMENT_DETAILS);
               setFeedback("Payment recorded! Invoice updated below.");
             }}
             className="grid gap-3 sm:grid-cols-4"
@@ -399,35 +371,7 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
                 className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
               />
             </div>
-            <div>
-              <label htmlFor="demo-inv-pay-method" className="mb-1 block text-xs font-medium">
-                Method
-              </label>
-              <select
-                id="demo-inv-pay-method"
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-              >
-                <option value="upi_manual">UPI</option>
-                <option value="cash">Cash</option>
-                <option value="card_manual">Card (POS)</option>
-                <option value="bank_transfer">Bank transfer</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="demo-inv-pay-ref" className="mb-1 block text-xs font-medium">
-                Reference / UTR
-              </label>
-              <input
-                id="demo-inv-pay-ref"
-                placeholder="Optional reference"
-                value={payReference}
-                onChange={(e) => setPayReference(e.target.value)}
-                className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-              />
-            </div>
+            <PaymentDetailsFields idPrefix="demo-inv-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
             <div className="flex items-end gap-2">
               <Button type="submit" className="flex-1">
                 Confirm payment
@@ -435,6 +379,10 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
             </div>
           </form>
         </Card>
+      ) : null}
+
+      {inv.status !== "void" && outstanding > 0 ? (
+        <PaymentLinkCard invoice={{ id: inv.id, number: inv.number, outstandingMinor: outstanding, currency: inv.currency }} onPaid={() => {}} />
       ) : null}
 
       <Card>

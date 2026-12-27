@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { RoleAssignment } from "@/components/accounts/role-assignment";
 import { roleLabel } from "@/lib/wording";
 import { ACCESS_SECTIONS, ACCESS_SECTION_KEYS } from "@/lib/access/sections";
 import { PageHeader } from "@/components/layout/page-header";
@@ -24,6 +26,7 @@ interface UserRow {
   version: number;
   branchIds?: string[];
   sectionAccess?: string[] | null;
+  staffRoles?: Record<string, { id: string; name: string }>;
   memberId?: string | null;
   studentName?: string | null;
 }
@@ -62,6 +65,7 @@ export default function AccountsPage() {
   const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
   const [editingSectionsUser, setEditingSectionsUser] = useState<UserRow | null>(null);
   const [editSections, setEditSections] = useState<string[] | null>(null);
+  const [roleUser, setRoleUser] = useState<UserRow | null>(null);
   const [savingSections, setSavingSections] = useState(false);
   const [revealedPassword, setRevealedPassword] = useState<{ label: string; password: string } | null>(null);
   const [selectedSessionsUser, setSelectedSessionsUser] = useState<UserRow | null>(null);
@@ -334,6 +338,12 @@ export default function AccountsPage() {
         title="Accounts & Roles"
         subtitle="Create logins for staff and students, manage roles, and sign people out"
         actions={
+          <div className="flex flex-wrap items-center gap-2">
+          {currentUser?.role === "owner" ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href="/accounts/roles">Staff roles</Link>
+            </Button>
+          ) : null}
           <ViewCustomizer
             sectionKey="accounts"
             title="Staff Accounts"
@@ -353,6 +363,7 @@ export default function AccountsPage() {
             }
             onApplyFilter={(val) => setScopeOverride(val === "all")}
           />
+          </div>
         }
       />
 
@@ -533,7 +544,16 @@ export default function AccountsPage() {
                           <p className="text-xs font-medium text-[var(--color-danger-text)]">Not linked to a student, so it cannot open the app</p>
                         )}
                       </td>
-                      {showRole ? <td className={`${cellPad} pr-3`}>{roleLabel(u.role)}</td> : null}
+                      {showRole ? (
+                        <td className={`${cellPad} pr-3`}>
+                          <p>{roleLabel(u.role)}</p>
+                          {Object.entries(u.staffRoles ?? {}).map(([id, custom]) => (
+                            <p key={id} className="text-xs text-[var(--color-accent-text)]">
+                              {custom.name}{branches.length > 1 ? ` · ${branchNameById.get(id) ?? id}` : ""}
+                            </p>
+                          ))}
+                        </td>
+                      ) : null}
                       {showBranches ? (
                         <td className={`${cellPad} pr-3`}>
                           <div className="flex flex-wrap gap-1">
@@ -598,6 +618,9 @@ export default function AccountsPage() {
                                   >
                                     Branches
                                   </Button>
+                                ) : null}
+                                {u.role !== "owner" && u.role !== "member" ? (
+                                  <Button type="button" variant="secondary" onClick={() => setRoleUser(u)}>Role</Button>
                                 ) : null}
                                 {u.role !== "owner" && u.role !== "member" ? (
                                   <Button
@@ -714,6 +737,8 @@ export default function AccountsPage() {
         </Card>
       ) : null}
 
+      {roleUser ? <RoleAssignment key={roleUser.id} user={roleUser} onSaved={() => loadUsers()} onClose={() => setRoleUser(null)} /> : null}
+
       {editingSectionsUser ? (
         <Card className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -767,7 +792,7 @@ export default function AccountsPage() {
               </div>
             ) : null}
             <p className="text-[11px] text-[var(--color-text-secondary)]">
-              Sections narrow what this person can open; they never grant more than their role allows. Branch access is set with
+              Sections narrow what this person can open; they never grant more than their role allows. A custom role replaces them. Branch access is set with
               the Branches button, and each branch&apos;s data stays separate. Super admins (owners) always see everything.
             </p>
             <Button type="submit" loading={savingSections}>Save section access</Button>

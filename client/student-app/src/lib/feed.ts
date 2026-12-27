@@ -1,4 +1,5 @@
 import type { AppContent, AppPersonal, MenuIcon } from "@/lib/student-app/config";
+import { paymentMethodLabel } from "@/lib/payments";
 import { dayName, money, plainDate, shortDate, time } from "./dates";
 import { hrefFor, targetHref } from "./route";
 
@@ -40,6 +41,14 @@ export function buildFeed(content: AppContent, me: AppPersonal, now: number): Fe
       key: `l-${l.id}`, at: Date.parse(l.decidedAt!), icon: "leave", title: l.status === "approved" ? "Leave approved" : "Leave not approved", href: hrefFor("leave"),
       body: [l.fromDate === l.toDate ? shortDate(l.fromDate) : `${shortDate(l.fromDate)} to ${shortDate(l.toDate)}`, l.staffNote].filter(Boolean).join(". "),
     })),
+    ...me.payments.map((p) => inside({
+      key: `p-${p.id}`, at: Date.parse(p.paidAt), icon: "wallet", title: `Payment received: ${money(p.amountMinor, p.currency)}`, href: hrefFor("fees"),
+      body: p.refundedMinor > 0 ? `${money(p.refundedMinor, p.currency)} was refunded.` : `${paymentMethodLabel(p.method, p.gatewayMethod)}. Thank you!`,
+    })),
+    ...(me.autopay && ["pending", "halted"].includes(me.autopay.status) ? [inside({
+      key: "autopay", at: Date.parse(me.autopay.updatedAt), icon: "wallet", title: "Autopay could not collect your fee", href: hrefFor("fees"),
+      body: me.autopay.status === "pending" ? "Your bank said no. It will be tried again by itself." : "Autopay has stopped. Pay your fee, then set autopay up again.",
+    })] : []),
     // Unpaid fees show up three days before they are due.
     ...me.invoices.filter((i) => i.dueMinor > 0 && i.dueDate).map((i) => inside({
       key: `f-${i.id}`, at: Math.max(Date.parse(i.issueDate), Date.parse(i.dueDate!) - 3 * DAY), icon: "wallet", href: hrefFor("fees"),

@@ -26,6 +26,7 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
+import { AnalyticsView } from "@/components/analytics/analytics-view";
 
 interface InsightsSummary {
   period: string;
@@ -527,6 +528,26 @@ function ServerInsightsView() {
   );
 }
 
+type Tab = "trends" | "daily";
+
 export default function InsightsPage() {
-  return isDemoMode() ? <DemoInsightsView /> : <ServerInsightsView />;
+  const [tab, setTab] = useState<Tab>("trends");
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Analytics" className="flex gap-5 border-b border-[var(--color-border)] text-sm">
+        {([["trends", "Trends"], ["daily", "Daily figures"]] as const).map(([key, label]) => (
+          <button key={key} type="button" role="tab" id={`insights-${key}`} aria-controls="insights-panel" aria-selected={tab === key} onClick={() => setTab(key)}
+            className={`-mb-px min-h-10 border-b-2 ${tab === key ? "border-[var(--color-accent)] font-semibold" : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}>{label}</button>
+        ))}
+      </div>
+      <div id="insights-panel" role="tabpanel" aria-labelledby={`insights-${tab}`}>
+        {tab === "trends" ? (
+          <>
+            <PageHeader title="Analytics" subtitle="How the academy is doing over time" />
+            <AnalyticsView />
+          </>
+        ) : isDemoMode() ? <DemoInsightsView /> : <ServerInsightsView />}
+      </div>
+    </div>
+  );
 }

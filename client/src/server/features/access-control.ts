@@ -20,6 +20,7 @@ import {
   loadAccessPolicy,
   type AccessBranch,
 } from "../services/member-access";
+import { runNotifications } from "./notifications";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Reception may open or close the door for at most this long; managers and owners have no limit. */
@@ -417,7 +418,12 @@ async function runScheduler(context: Context) {
     totals.deferred += sync.deferred;
   }
   context.session = null;
-  return totals;
+  // Its own step: a problem with alerts must never stop door updates, or the other way round.
+  const notifications = await runNotifications(context).catch((error: unknown) => {
+    console.error("Notification run failed", { code: (error as { code?: unknown } | null)?.code ?? "unknown" });
+    return null;
+  });
+  return { ...totals, notifications };
 }
 
 function systemSession(branchId: string): Session {

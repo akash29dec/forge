@@ -44,6 +44,7 @@ import {
   type RolePresetId,
 } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can, canOpenPage } from "@/lib/access/permissions";
 
 interface SettingsPayload {
   branch: {
@@ -216,8 +217,9 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
   } = useCustomization();
 
   const effectiveRole = demo ? demoState.activeRole : (user?.role ?? null);
-  const isOwnerOrManager = effectiveRole === "owner" || effectiveRole === "manager";
-  const isStaff = effectiveRole === "owner" || effectiveRole === "manager" || effectiveRole === "reception";
+  const me = demo ? { role: demoState.activeRole } : user;
+  const isOwnerOrManager = can(me, "settings.view");
+  const isStaff = can(me, "desk.view");
   const requestedSection = initialSection ?? searchParams.get("section");
 
   const validSections = new Set<SettingsSectionId>(
@@ -266,8 +268,8 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
   const visibleNavItems = NAV_CUSTOMIZE_ITEMS.filter((item) =>
     demo
       ? !["/portal", "/members/import", "/retention", "/admin/reconciliation", "/audit", "/reports", "/accounts", "/leads", "/expenses", "/inventory", "/assets", "/announcements", "/workouts", "/assessments"].includes(item.href)
-        && (!item.roles || (effectiveRole ? item.roles.includes(effectiveRole) : false))
-      : !item.roles || (effectiveRole ? item.roles.includes(effectiveRole) : false),
+        && canOpenPage(me, item.href, item.roles)
+      : canOpenPage(me, item.href, item.roles),
   );
 
   useEffect(() => {

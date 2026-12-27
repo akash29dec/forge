@@ -48,6 +48,7 @@ import {
   type DashboardSectionId,
 } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can, canOpenPage } from "@/lib/access/permissions";
 
 export type RevenueRange = "7D" | "30D" | "90D" | "YTD";
 export type RevenueMetricTab = "revenue" | "membership_sales" | "renewals" | "personal_training";
@@ -193,8 +194,7 @@ export function CommandCenterView(props: CommandCenterProps) {
   const demo = isDemoMode();
   const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = demo ? demoState.activeRole : (user?.role ?? null);
-  const isOwnerOrManager = role === "owner" || role === "manager";
+  const me = demo ? { role: demoState.activeRole } : user;
   const {
     prefs,
     branchDefaults,
@@ -253,10 +253,10 @@ export function CommandCenterView(props: CommandCenterProps) {
   );
 
   const onboardingSteps = [
-    { label: "Create a fee plan", done: props.onboarding.hasPlan, href: role === "owner" ? "/plans" : "/overview" },
+    { label: "Create a fee plan", done: props.onboarding.hasPlan, href: can(me, "plans.manage") ? "/plans" : "/overview" },
     { label: "Add your first student", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
-    ...(isOwnerOrManager ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
+    ...(can(me, "settings.view") ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
     { label: "Check in first student", done: props.onboarding.hasCheckIn, href: "/attendance" },
   ];
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
@@ -355,10 +355,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
             return false;
           }
-          if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
-            return false;
-          }
-          return true;
+          return canOpenPage(me, a.href);
         });
         const activeQuickActions = roleAllowedQuickActions.filter((a) =>
           prefs.dashboard.quickActionHrefs.includes(a.href),
@@ -619,10 +616,10 @@ export function CommandCenterView(props: CommandCenterProps) {
               { label: "Check-in Desk", href: "/attendance", icon: Fingerprint },
               { label: "Add Student", href: "/members/new", icon: Plus },
               { label: "Classes Today", href: "/classes", icon: Calendar },
-              ...(isOwnerOrManager
+              ...(can(me, "staff.manage")
                 ? [{ label: "Staff & Branches", href: "/accounts", icon: Users }]
                 : [{ label: "Renewals Queue", href: "/renewals", icon: RefreshCw }]),
-            ].map((item) => {
+            ].filter((item) => canOpenPage(me, item.href)).map((item) => {
               const Icon = item.icon;
               return (
                 <Link
@@ -679,7 +676,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   .
                 </span>
               </li>
-              {isOwnerOrManager && !demo ? (
+              {can(me, "staff.manage") && !demo ? (
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>

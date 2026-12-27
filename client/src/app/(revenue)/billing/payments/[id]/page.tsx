@@ -9,6 +9,8 @@ import { useDemoStore } from "@/demo/demo-store";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { can } from "@/lib/access/permissions";
+import { paymentMethodLabel } from "@/lib/payments";
 
 interface ServerPaymentDetail {
   id: string;
@@ -20,7 +22,40 @@ interface ServerPaymentDetail {
   currency: string;
   method: string;
   disclaimer: string;
+  receivedAt: string;
+  externalReference: string | null;
+  receivedByName: string | null;
+  note: string | null;
+  gatewayMethod: string | null;
+  gatewayFeeMinor: number | null;
   allocations: { id: string; invoiceId: string; amountMinor: number }[];
+}
+
+/** Who took the money, how it was paid and what was noted. */
+function PaymentFacts({ pay }: {
+  pay: { receivedAt: string; method: string; gatewayMethod?: string | null; gatewayFeeMinor?: number | null; receivedByName?: string | null; externalReference: string | null; note?: string | null; currency: string };
+}) {
+  const rows: [string, string | null][] = [
+    ["Received", new Date(pay.receivedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })],
+    ["Paid by", paymentMethodLabel(pay.method, pay.gatewayMethod)],
+    ["Taken by", pay.receivedByName ?? (pay.method === "razorpay" ? "Razorpay, automatically" : "Not recorded")],
+    ["Reference", pay.externalReference],
+    ["Gateway fee", pay.gatewayFeeMinor ? formatMoneyMinor(pay.gatewayFeeMinor, pay.currency) : null],
+    ["Note", pay.note ?? null],
+  ];
+  return (
+    <>
+      <CardTitle>Payment details</CardTitle>
+      <dl className="mt-3 space-y-2 text-sm">
+        {rows.filter((row) => row[1]).map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4">
+            <dt className="shrink-0">{label}</dt>
+            <dd className="min-w-0 text-right break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
 }
 
 function ServerPaymentDetailView({ id }: { id: string }) {
@@ -108,7 +143,8 @@ function ServerPaymentDetailView({ id }: { id: string }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardTitle>Ledger summary (append-only)</CardTitle>
+          <PaymentFacts pay={pay} />
+          <CardTitle className="mt-5">Ledger summary (append-only)</CardTitle>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between">
               <dt>Original amount</dt>
@@ -131,7 +167,7 @@ function ServerPaymentDetailView({ id }: { id: string }) {
 
         <Card>
           <CardTitle>Super admin refund</CardTitle>
-          {user?.role !== "owner" ? (
+          {!can(user, "billing.refund") ? (
             <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Super admin accounts can create refunds.</p>
           ) : (
             <div className="mt-3 space-y-3">
@@ -267,7 +303,8 @@ function DemoPaymentDetailView({ id }: { id: string }) {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardTitle>Ledger summary (append-only)</CardTitle>
+          <PaymentFacts pay={pay} />
+          <CardTitle className="mt-5">Ledger summary (append-only)</CardTitle>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between">
               <dt>Original amount</dt>

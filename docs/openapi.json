@@ -3362,6 +3362,16 @@
           "200": {
             "description": "OK"
           }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertProviderRequest"
+              }
+            }
+          },
+          "required": true
         }
       }
     },
@@ -5062,6 +5072,634 @@
           }
         }
       }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Custom staff roles (owner only)",
+        "operationId": "ListStaffRoles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a custom staff role (owner only)",
+        "operationId": "CreateStaffRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a custom staff role (owner only, If-Match)",
+        "operationId": "UpdateStaffRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a custom staff role nobody has (owner only, If-Match)",
+        "operationId": "DeleteStaffRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/roles": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Choose a person's custom role in each branch (owner only, If-Match)",
+        "operationId": "AssignStaffRoles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignStaffRolesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/collectors": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Staff who can be recorded as having taken a payment",
+        "operationId": "ListPaymentCollectors",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Razorpay payment links, newest first",
+        "operationId": "ListPaymentLinks",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/payment-link": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Make (or return the open) payment link for what is left on an invoice",
+        "operationId": "CreatePaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask Razorpay whether a link was paid, and record it if so",
+        "operationId": "CheckPaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel an open payment link",
+        "operationId": "CancelPaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Autopay approvals, newest first",
+        "operationId": "ListAutopay",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "live",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set up autopay for a student; the student approves it at the returned address",
+        "operationId": "StartAutopay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAutopayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask Razorpay for the current state of an autopay approval",
+        "operationId": "CheckAutopay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn autopay off",
+        "operationId": "CancelAutopay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/pay": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Payment page for one of the student's own invoices (students)",
+        "operationId": "PayInvoiceInApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentPayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/autopay": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set up or continue approving autopay (students)",
+        "operationId": "StartAutopayInApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/autopay/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn autopay off (students)",
+        "operationId": "CancelAutopayInApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Payments, refunds, autopay problems and nightly summaries, newest first",
+        "operationId": "ListNotifications",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One notification; a nightly summary comes with all its figures",
+        "operationId": "GetNotification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Mark everything up to now as seen",
+        "operationId": "MarkNotificationsRead",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "What is sent for this branch, and when",
+        "operationId": "GetNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change what is sent (super admin)",
+        "operationId": "UpdateNotificationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/key": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "The server's public key for browser alerts",
+        "operationId": "GetPushKey",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn alerts on for this browser",
+        "operationId": "SubscribePush",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn alerts off for this browser",
+        "operationId": "UnsubscribePush",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/insights/analytics": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Money, renewals, attendance and enquiries over 30d, 90d or 12m",
+        "operationId": "GetAnalytics",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5784,11 +6422,8 @@
         "required": [
           "memberId",
           "amountMinor",
-          "currency",
           "method",
-          "receivedAt",
-          "externalReference",
-          "allocations"
+          "receivedByUserId"
         ],
         "type": "object",
         "properties": {
@@ -5829,6 +6464,16 @@
             "items": {
               "$ref": "#/components/schemas/PaymentAllocationInput"
             }
+          },
+          "receivedByUserId": {
+            "type": "string",
+            "description": "Who took the money. One of GET /payments/collectors."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -6849,10 +7494,14 @@
             "type": "string"
           },
           "permissions": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
-            }
+            },
+            "description": "What a custom role allows; null for the built-in roles, whose access is fixed."
           },
           "sectionAccess": {
             "type": [
@@ -6863,6 +7512,13 @@
               "type": "string"
             },
             "description": "Sections a non-owner may open; null means the role's defaults."
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the custom role, or null."
           }
         },
         "additionalProperties": false
@@ -7548,7 +8204,8 @@
           "branding",
           "branches",
           "preferences",
-          "overviewAlerts"
+          "overviewAlerts",
+          "unreadNotifications"
         ],
         "properties": {
           "session": {
@@ -7592,6 +8249,13 @@
               }
             ],
             "description": "Front desk roles only."
+          },
+          "unreadNotifications": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Notifications since the bell was last opened; null for people without that page."
           }
         },
         "additionalProperties": false
@@ -8168,7 +8832,8 @@
                 "type": "string"
               },
               "data": {
-                "type": "object"
+                "type": "object",
+                "description": "The student's own data. Also holds payments (last 10), online {pay, autopay} and autopay."
               }
             }
           }
@@ -8452,6 +9117,206 @@
             ]
           }
         }
+      },
+      "StaffRoleRequest": {
+        "required": [
+          "name",
+          "baseRole",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseRole": {
+            "enum": [
+              "manager",
+              "reception",
+              "trainer"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssignStaffRolesRequest": {
+        "required": [
+          "assignments"
+        ],
+        "type": "object",
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "branchId",
+                "staffRoleId"
+              ],
+              "properties": {
+                "branchId": {
+                  "type": "string"
+                },
+                "staffRoleId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePaymentLinkRequest": {
+        "required": [],
+        "type": "object",
+        "properties": {
+          "sms": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartAutopayRequest": {
+        "required": [
+          "memberId"
+        ],
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "sms": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudentPayRequest": {
+        "required": [
+          "invoiceId"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotificationSettingsRequest": {
+        "required": [
+          "staffPayments",
+          "studentPayments",
+          "dailySummary",
+          "dailySummaryTime"
+        ],
+        "type": "object",
+        "properties": {
+          "staffPayments": {
+            "type": "boolean"
+          },
+          "studentPayments": {
+            "type": "boolean"
+          },
+          "dailySummary": {
+            "type": "boolean"
+          },
+          "dailySummaryTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushSubscriptionRequest": {
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "p256dh": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushEndpointRequest": {
+        "required": [
+          "endpoint"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertProviderRequest": {
+        "required": [
+          "provider",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keySecret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config": {
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },

@@ -12,6 +12,7 @@ import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { assignTrainer, createMemberRecord, member } from "./members";
 import { syncMemberBiometricsBestEffort } from "./biometrics";
+import { stopAutopayBestEffort } from "./online-payments";
 
 type Membership = {
   id: string; member_id: string; plan_version_id: string; start_date: string; end_date: string;
@@ -34,14 +35,14 @@ async function lockedMembership(context: Context, b: Branch, today: string): Pro
   return m;
 }
 
-async function planVersion(context: Context, planVersionId: string): Promise<PlanVersion> {
+async function planVersion(context: Context, planVersionId: string, allowArchived = false): Promise<PlanVersion> {
   const item = await context.db.one<PlanVersion & { active: boolean }>(`
     SELECT v.id,v.version_no,v.duration_days,v.price_minor,v.currency,p.name AS plan_name,p.active
     FROM forge.plan_versions v JOIN forge.plans p ON p.id=v.plan_id
     WHERE p.branch_id=$1 AND v.id=$2 FOR SHARE OF p
   `, [identify(context).branchId, planVersionId]);
   if (!item) missing("Plan version not found.");
-  if (!item.active) invalid("Archived plans cannot be selected.");
+  if (!item.active && !allowArchived) invalid("Archived plans cannot be selected.");
   return item;
 }
 
@@ -55,10 +56,13 @@ async function event(context: Context, membershipId: string, type: string, on: s
 export async function createMembership(
   context: Context, b: Branch, memberId: string, versionId: string, startDate: string, today: string,
   previousMembershipId: string | null = null,
+  /** Autopay keeps the student on the plan they agreed to, and covers them until the next charge. */
+  autopay?: { coverUntil: string | null },
 ) {
   const a = identify(context);
-  const plan = await planVersion(context, versionId);
-  const endDate = addDays(startDate, plan.duration_days - 1);
+  const plan = await planVersion(context, versionId, Boolean(autopay));
+  const planEnd = addDays(startDate, plan.duration_days - 1);
+  const endDate = autopay?.coverUntil && autopay.coverUntil > planEnd ? autopay.coverUntil : planEnd;
   const conflicting = await context.db.one(`
     SELECT 1 FROM forge.memberships m WHERE m.branch_id=$1 AND m.member_id=$2 AND m.status<>'cancelled'
       AND (m.start_date<=$4 AND m.end_date>=$3 OR EXISTS
@@ -253,6 +257,7 @@ async function cancelMembership(context: Context) {
     };
   });
   if (out.immediate) await syncMemberBiometricsBestEffort(context, out.memberId);
+  await stopAutopayBestEffort(context, b.id, out.memberId);
   return out.body;
 }
 

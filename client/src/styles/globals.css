@@ -24,6 +24,10 @@
   --color-accent-text: #4B3EC4;
   --color-accent-tint: #5B4FD6;
   --color-chart: #5B4FD6;
+  /* Chart series in fixed order, checked for colour blindness on the card surface. */
+  --color-chart-1: #257DE0;
+  --color-chart-2: #F47230;
+  --color-chart-3: #00B894;
   --color-success: #15803D;
   --color-success-bg: #ECFDF5;
   --color-success-text: #047857;
@@ -71,6 +75,9 @@ html.dark {
   --color-accent-text: #C5B9FF;
   --color-accent-tint: #7C6FD6;
   --color-chart: #D9CFFF;
+  --color-chart-1: #338CED;
+  --color-chart-2: #E76624;
+  --color-chart-3: #00A888;
   --color-success: #34D399;
   --color-success-bg: #19332F;
   --color-success-text: #6EE7B7;
