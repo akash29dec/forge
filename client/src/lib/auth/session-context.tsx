@@ -6,6 +6,7 @@ import { isDemoMode } from "@/lib/data/mode";
 import { OnlineStatusProvider, useOnlineStatus } from "@/lib/auth/online-context";
 import { cloneValue, invalidateAfterWrite, readCache, writeCache, type CacheEntry } from "@/lib/api/get-cache";
 import { readStoredBrand, storedBrandVersion } from "@/lib/brand/brand-storage";
+import { pushApi, turnPushOff } from "@/lib/push-client";
 
 const LOGOUT_EVENT_STORAGE_KEY = "forge.auth.logout-at";
 const LOGGED_OUT_SESSION_KEY = "forge.auth.logged-out";
@@ -21,6 +22,8 @@ interface BootstrapResponse {
   branches: unknown;
   preferences: unknown;
   overviewAlerts: unknown;
+  /** Null when this person has no notifications page. */
+  unreadNotifications: number | null;
 }
 
 function setLoggedOutMarkers() {
@@ -103,6 +106,9 @@ interface SessionContextValue {
   /** ISO currency of the active branch (null until the session loads). */
   branchCurrency: string | null;
   branches: BranchSummary[];
+  /** Notifications that arrived since the bell was last opened. */
+  unreadNotifications: number;
+  setUnreadNotifications: React.Dispatch<React.SetStateAction<number>>;
   refreshSession: () => Promise<void>;
   refreshBranches: () => Promise<void>;
   switchBranch: (branchId: string) => Promise<void>;
@@ -127,6 +133,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [branches, setBranches] = useState<BranchSummary[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   // Kept strictly in memory (Part 1 section A6.1); never stored in localStorage/sessionStorage.
   const [csrfStore] = useState(() => new InMemoryCsrfStore());
   const inFlightSessionRef = useRef<Promise<SessionResponse | null> | null>(null);
@@ -168,6 +175,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
         if (data.branches) writeCache(cache, "/api/v1/branches", { data: data.branches, etag: null });
         if (data.preferences) writeCache(cache, "/api/v1/me/preferences", { data: data.preferences, etag: null });
         if (data.overviewAlerts) writeCache(cache, "/api/v1/overview/alerts", { data: data.overviewAlerts, etag: null });
+        setUnreadNotifications(data.unreadNotifications ?? 0);
         lastSessionCheckAtRef.current = Date.now();
         return data;
       } catch {
@@ -457,6 +465,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async (options?: { redirect?: boolean }) => {
     if (isDemoMode()) return;
     let logoutSucceeded = false;
+    await turnPushOff("/", pushApi(apiFetch)).catch(() => undefined);
     try {
       await apiFetch("/api/v1/auth/logout", { method: "POST" });
       logoutSucceeded = true;
@@ -562,6 +571,8 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       branchCurrency: session?.branchCurrency ?? null,
       branches,
       refreshSession,
+      unreadNotifications,
+      setUnreadNotifications,
       refreshBranches,
       switchBranch,
       createBranch,
@@ -571,7 +582,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       apiFetch,
       apiClient,
     }),
-    [loading, session, online, branches, refreshSession, refreshBranches, switchBranch, createBranch, getCsrfToken, setCsrfToken, logout, apiFetch, apiClient],
+    [loading, session, online, branches, unreadNotifications, refreshSession, refreshBranches, switchBranch, createBranch, getCsrfToken, setCsrfToken, logout, apiFetch, apiClient],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

@@ -1,12 +1,13 @@
 import "server-only";
 import { queryKeys } from "../api/input";
 import type { Context, Route } from "../api/context";
-import { desk } from "../domain/access";
 import { gymDay } from "../domain/dates";
 import { overviewAlertsSql, preferenceKey, shapeOverviewAlerts, type OverviewAlerts } from "./admin";
 import { branchProjection } from "./branches";
 import { brandProjection, type Brand } from "./branding";
 import { sessionPayload } from "./identity/routes";
+import { can, canOpenPage } from "../../lib/access/permissions";
+import { unreadSql } from "./notifications";
 
 /**
  * Everything the app shell needs when a page is opened, in one request and one
@@ -17,6 +18,7 @@ import { sessionPayload } from "./identity/routes";
  * - the branch switcher list (`GET /branches`)
  * - the signed-in person's workspace preferences (`GET /me/preferences`)
  * - the header badges (`GET /overview/alerts`, front desk roles only)
+ * - how many notifications are new (`GET /notifications` has the list)
  *
  * Before this, a fresh page load made five separate API calls (five Worker
  * invocations, five Postgres connections, five session checks) for the same data.
@@ -27,6 +29,7 @@ type BootstrapRow = {
   branches: unknown[] | null;
   prefs: Record<string, string> | null;
   alerts: { activeMembers: number; billing: boolean; maintenance: boolean; leads: boolean } | null;
+  unread: number | null;
 };
 
 const workspaceKey = "workspace_preferences";
@@ -49,7 +52,8 @@ const bootstrapSql = `
       SELECT coalesce(jsonb_object_agg(key, value::text), '{}'::jsonb) FROM forge.settings
       WHERE branch_id=$1::text AND key = ANY(ARRAY['${workspaceKey}', $6::text])
     ) END AS "prefs",
-    CASE WHEN $8::bool THEN (SELECT to_jsonb(a) FROM (${overviewAlertsSql}) a) END AS "alerts"
+    CASE WHEN $8::bool THEN (SELECT to_jsonb(a) FROM (${overviewAlertsSql}) a) END AS "alerts",
+    CASE WHEN $9::bool THEN ${unreadSql("$4", "$1", "$5")} END AS "unread"
 `;
 
 async function bootstrap(context: Context) {
@@ -60,7 +64,7 @@ async function bootstrap(context: Context) {
   const s = context.session;
   const b = s && context.branchCache?.id === s.branchId ? context.branchCache : null;
   const signedIn = Boolean(s && b && !s.mustChangePassword);
-  const withAlerts = Boolean(signedIn && s && (desk as readonly string[]).includes(s.role));
+  const withAlerts = Boolean(signedIn && s && can(s, "desk.view"));
   const row = await context.db.one<BootstrapRow>(bootstrapSql, [
     signedIn ? b!.id : null,
     signedIn ? gymDay(b!.timeZone) : null,
@@ -70,6 +74,7 @@ async function bootstrap(context: Context) {
     s ? preferenceKey(s.userId) : null,
     signedIn,
     withAlerts,
+    Boolean(signedIn && s && canOpenPage(s, "/notifications")),
   ]);
   const prefs = row?.prefs ?? null;
   const personal = s && prefs ? prefs[preferenceKey(s.userId)] : undefined;
@@ -85,6 +90,7 @@ async function bootstrap(context: Context) {
       preferencesJson: personal ?? branchPreferencesJson,
     } : null,
     overviewAlerts,
+    unreadNotifications: row?.unread ?? null,
   };
 }
 

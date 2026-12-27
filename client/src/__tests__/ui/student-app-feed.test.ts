@@ -21,13 +21,22 @@ const me: AppPersonal = {
     { id: "i1", number: "INV-1", status: "issued", issueDate: "2026-12-01", dueDate: "2026-12-25", totalMinor: 150000, dueMinor: 100000, currency: "INR" },
     { id: "i2", number: "INV-2", status: "issued", issueDate: "2026-12-01", dueDate: "2027-01-25", totalMinor: 150000, dueMinor: 150000, currency: "INR" },
   ],
-  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }],
+  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }], payments: [], online: null, autopay: null,
 };
 
 describe("Notifications under the bell", () => {
   it("lists what happened, newest first, and nothing from the future", () => {
     expect(buildFeed(content, me, now).map((f) => f.title)).toEqual([
       "Try the new plan", "₹1,000 to pay", "Diet plan: Show week", "Studio closed", "You're in a shout out: Stars", "Leave approved",
+    ]);
+  });
+
+  it("says when a payment arrived and when autopay failed", () => {
+    const paid = { id: "p", amountMinor: 250000, currency: "INR", method: "razorpay", gatewayMethod: "upi", paidAt: "2026-12-22T08:00:00Z", refundedMinor: 0 };
+    const feed = buildFeed({ ...content, items: [], announcements: [] }, { ...me, leave: [], invoices: [], payments: [paid],
+      autopay: { status: "pending", url: null, amountMinor: 250000, currency: "INR", nextChargeAt: null, updatedAt: "2026-12-22T09:00:00Z" } }, now);
+    expect(feed.map((f) => [f.title, f.body])).toEqual([
+      ["Autopay could not collect your fee", "Your bank said no. It will be tried again by itself."], ["Payment received: ₹2,500", "Online (UPI). Thank you!"],
     ]);
   });
 

@@ -97,6 +97,8 @@ Branch-scoped connectors, devices and member mappings already exist. Add:
 
 ### Phase 2: Payments, RBAC and analytics (goal 7)
 
+> Built in December 2026 with Razorpay: payment links, autopay, who took each desk payment, payment alerts and a nightly summary, custom staff roles and the analytics page. See [PAYMENTS.md](PAYMENTS.md). Still open: pop-up alerts in the Android app (needs Firebase).
+
 - **Gateway**: Razorpay (or Cashfree) adapter behind the existing payment-connector settings. Checkout links on invoices, **UPI AutoPay / e-mandate** subscriptions for monthly fees, webhooks into the existing reconciliation. Fees are typically about 2% per transaction **(guess: check your negotiated rate)**.
 - **Custom roles**: keep the five built-in roles as presets, add a `role_permissions` table with keys like `billing.refund`, `members.export`, `biometrics.override`. Only the owner (super admin) can create roles and assign them per branch.
 - **Analytics**: revenue by branch/style/batch, collections vs dues, attendance heat-map, churn and renewal rate, lead conversion. Build them from pre-aggregated daily summary tables refreshed by cron, so dashboards do not scan raw tables on every view (saves Supabase reads).

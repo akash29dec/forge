@@ -20,6 +20,7 @@ import {
   normalizeDeliveryMode,
 } from "@/lib/class-delivery";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 interface ClassDisplayItem {
   id: string;
@@ -304,7 +305,7 @@ function ServerClassesView() {
   const { user, authenticated, branchTimeZone, apiFetch } = useSession();
   const { prefs } = useCustomization();
   const clsView = prefs.views.classes;
-  const isDesk = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
+  const isDesk = can(user, "classes.manage");
   const [classes, setClasses] = useState<ServerClassRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);

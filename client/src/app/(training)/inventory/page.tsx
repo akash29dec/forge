@@ -10,6 +10,7 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
+import { can } from "@/lib/access/permissions";
 
 interface InventoryRow {
   id: string;
@@ -173,7 +174,7 @@ export default function InventoryPage() {
     );
   }
 
-  const canManage = user?.role === "owner" || user?.role === "manager";
+  const canManage = can(user, "inventory.manage");
   const showOnHand = !invView.hiddenColumns.includes("onHand");
   const showReorderAt = !invView.hiddenColumns.includes("reorderAt");
   const showUnitCost = !invView.hiddenColumns.includes("unitCost");

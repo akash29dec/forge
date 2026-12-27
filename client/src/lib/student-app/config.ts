@@ -395,11 +395,17 @@ export interface AppPersonal {
   replies: Record<string, boolean>;
   bookings: AppBooking[];
   leave: AppLeave[];
+  /** The last payments, newest first. */
+  payments: { id: string; amountMinor: number; currency: string; method: string; gatewayMethod: string | null; paidAt: string; refundedMinor: number }[];
+  /** What the academy lets students do online; null when online payments are off. */
+  online: { pay: boolean; autopay: boolean } | null;
+  autopay: { status: string; url: string | null; amountMinor: number; currency: string; nextChargeAt: string | null; updatedAt: string } | null;
 }
 /** Fills in what a copy saved by an older version of the app does not have. */
 export const readContent = (value: AppContent): AppContent =>
   ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [] });
-export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [] });
+export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [],
+  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null });
 
 export interface SyncPart<T> { hash: string; data: T }
 export interface SyncResponse {

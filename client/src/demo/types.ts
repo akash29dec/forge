@@ -132,9 +132,12 @@ export interface DemoPayment {
   memberId: string;
   amountMinor: number;
   currency: string;
-  method: "cash" | "card_manual" | "bank_transfer" | "upi_manual" | "other";
+  method: "cash" | "card_manual" | "bank_transfer" | "upi_manual" | "other" | "razorpay";
   receivedAt: string;
   externalReference: string | null;
+  receivedByName?: string | null;
+  note?: string | null;
+  gatewayMethod?: string | null;
 }
 
 export interface DemoPaymentAllocation {

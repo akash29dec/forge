@@ -6,7 +6,8 @@ import { identify, type Context, type Route } from "../api/context";
 import { csvDownload } from "../api/csv";
 import { choice, day, json, limit, object, optional, queryKeys, readBoundedText, string } from "../api/input";
 import { conflict, invalid, Problem } from "../api/problem";
-import { id } from "../platform/crypto";
+import { hash, id } from "../platform/crypto";
+import { RAZORPAY_KEY_ID, razorpay, RazorpayError } from "../platform/razorpay";
 import { insert } from "../platform/postgres";
 import {
   assertSafeOutboundTarget,
@@ -25,6 +26,7 @@ import {
 import { audit } from "../services/audit";
 import { throttle } from "./identity/credentials";
 import { member } from "./members";
+import { isRazorpayEvent, receiveRazorpayEvent } from "./online-payments";
 
 const CATEGORIES = ["payment", "messaging", "accounting"] as const;
 type ProviderCategory = (typeof CATEGORIES)[number];
@@ -36,6 +38,9 @@ interface ProviderConnectorRow {
   endpoint_url: string | null;
   secret_ciphertext: string | null;
   secret_mask: string | null;
+  key_id: string | null;
+  key_secret_ciphertext: string | null;
+  key_secret_mask: string | null;
   config_json: Record<string, unknown>;
   enabled: boolean;
   last_verified_at: Date | null;
@@ -50,6 +55,8 @@ function projectProvider(row: ProviderConnectorRow) {
     provider: row.provider,
     endpointUrl: row.endpoint_url,
     secretMask: row.secret_mask,
+    keyId: row.key_id,
+    keySecretMask: row.key_secret_mask,
     config: row.config_json ?? {},
     enabled: row.enabled,
     lastVerifiedAt: row.last_verified_at,
@@ -63,7 +70,7 @@ async function listProviders(context: Context) {
   queryKeys(context, []);
   const b = await branch(context);
   const rows = await context.db.rows<ProviderConnectorRow>(
-    `SELECT branch_id, category, provider, endpoint_url, secret_mask, config_json, enabled,
+    `SELECT branch_id, category, provider, endpoint_url, secret_mask, key_id, key_secret_mask, config_json, enabled,
        last_verified_at, last_error, version, updated_at
      FROM forge.provider_connectors WHERE branch_id=$1 ORDER BY category`,
     [b.id],
@@ -82,7 +89,20 @@ async function upsertProvider(context: Context) {
   const rawEndpoint = optional(input.endpointUrl, "endpointUrl", 500);
   const endpointUrl = rawEndpoint ? normalizeProviderEndpointUrl(rawEndpoint) : null;
   const rawSecret = optional(input.secret, "secret", 400);
-  const configObj = input.config == null ? {} : object(input.config);
+  const isRazorpay = category === "payment" && provider === "razorpay";
+  const rawConfig = input.config == null ? {} : object(input.config);
+  const configObj = isRazorpay ? { studentPay: rawConfig.studentPay === true, autopay: rawConfig.autopay === true } : rawConfig;
+  const keyId = isRazorpay ? optional(input.keyId, "Key ID", 64) : null;
+  const keySecret = isRazorpay ? optional(input.keySecret, "Key secret", 128) : null;
+  if (keyId && !RAZORPAY_KEY_ID.test(keyId)) invalid("The Razorpay key ID looks like rzp_live_ or rzp_test_ followed by letters and numbers.");
+  if (keySecret && (keySecret.length < 16 || /\s/.test(keySecret))) invalid("The Razorpay key secret does not look right. Copy it again from Razorpay.");
+  // Ask Razorpay before saving, so a wrong key shows up now and not when a student tries to pay.
+  if (keyId && keySecret) {
+    await razorpay({ keyId, keySecret }, "GET", "/payments?count=1").catch((error: unknown) => {
+      if (error instanceof RazorpayError && error.upstreamStatus === 401) invalid("Razorpay did not accept this key ID and secret. Copy both again.");
+      throw error;
+    });
+  }
 
   if (category === "messaging" && enabled && !endpointUrl) {
     invalid("An HTTPS messaging relay/gateway endpointUrl is required when enabling messaging.");
@@ -94,13 +114,18 @@ async function upsertProvider(context: Context) {
 
   return context.db.transaction(async () => {
     const existing = await context.db.one<ProviderConnectorRow>(
-      `SELECT branch_id, category, secret_ciphertext, secret_mask, version
+      `SELECT branch_id, category, secret_ciphertext, secret_mask, key_id, key_secret_ciphertext, key_secret_mask, version
        FROM forge.provider_connectors WHERE branch_id=$1 AND category=$2 FOR UPDATE`,
       [b.id, category],
     );
     if ((category === "payment" || category === "messaging") && enabled && !validatedSecret && !existing?.secret_ciphertext) {
       invalid(`A webhook/API signing secret is required to enable ${category} integration.`);
     }
+
+    if (isRazorpay && !keySecret && keyId !== (existing?.key_id ?? null)) invalid("Enter the key secret that belongs to this key ID.");
+    if (isRazorpay && enabled && !(keyId && (keySecret || existing?.key_secret_ciphertext))) invalid("Enter the Razorpay key ID and key secret to turn online payments on.");
+    const keyCiphertext = keySecret ? encryptProviderSecret(keySecret, `provider:${b.id}:payment-key`) : (existing?.key_secret_ciphertext ?? null);
+    const keyMask = keySecret ? maskProviderSecret(keySecret) : (existing?.key_secret_mask ?? null);
 
     const aad = `provider:${b.id}:${category}`;
     const ciphertext = validatedSecret
@@ -111,22 +136,26 @@ async function upsertProvider(context: Context) {
     const saved = await context.db.one<ProviderConnectorRow>(
       `INSERT INTO forge.provider_connectors
          (branch_id, category, provider, endpoint_url, secret_ciphertext, secret_mask, config_json,
-          enabled, last_error, version, updated_by, updated_at, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, NULL, $9, $10, now(), now())
+          enabled, last_error, version, updated_by, updated_at, created_at, key_id, key_secret_ciphertext, key_secret_mask)
+       VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, NULL, $9, $10, now(), now(), $11, $12, $13)
        ON CONFLICT (branch_id, category) DO UPDATE SET
          provider = excluded.provider,
          endpoint_url = excluded.endpoint_url,
          secret_ciphertext = excluded.secret_ciphertext,
          secret_mask = excluded.secret_mask,
+         key_id = excluded.key_id,
+         key_secret_ciphertext = excluded.key_secret_ciphertext,
+         key_secret_mask = excluded.key_secret_mask,
          config_json = excluded.config_json,
          enabled = excluded.enabled,
          last_error = NULL,
          version = provider_connectors.version + 1,
          updated_by = excluded.updated_by,
          updated_at = excluded.updated_at
-       RETURNING branch_id, category, provider, endpoint_url, secret_mask, config_json,
+       RETURNING branch_id, category, provider, endpoint_url, secret_mask, key_id, key_secret_mask, config_json,
          enabled, last_verified_at, last_error, version, updated_at`,
-      [b.id, category, provider, endpointUrl, ciphertext, mask, JSON.stringify(configObj), enabled, (existing?.version ?? 0) + 1, actor.userId],
+      [b.id, category, provider, endpointUrl, ciphertext, mask, JSON.stringify(configObj), enabled, (existing?.version ?? 0) + 1, actor.userId,
+        isRazorpay ? keyId : null, isRazorpay ? keyCiphertext : null, isRazorpay ? keyMask : null],
     );
 
     await audit(context, "integration.provider_updated", "branch", b.id, {
@@ -134,6 +163,7 @@ async function upsertProvider(context: Context) {
       provider,
       enabled,
       secretRotated: Boolean(rawSecret),
+      ...(isRazorpay ? { keyId, keySecretRotated: Boolean(keySecret) } : {}),
     });
 
     return { item: projectProvider(saved!) };
@@ -430,7 +460,8 @@ async function receivePaymentWebhook(context: Context) {
     "SELECT * FROM forge.provider_connectors WHERE branch_id=$1 AND category='payment'",
     [branchId],
   );
-  if (!connector?.enabled || !connector.secret_ciphertext) {
+  // Turning Razorpay off stops new links, but money from links already sent must still be recorded.
+  if (!connector?.secret_ciphertext || !(connector.enabled || connector.provider === "razorpay")) {
     await rejectWebhook();
   }
 
@@ -461,6 +492,11 @@ async function receivePaymentWebhook(context: Context) {
     parsed = JSON.parse(rawBody) as Record<string, unknown>;
   } catch {
     invalid("Webhook body must be valid JSON.");
+  }
+
+  if (providerKey === "razorpay" && isRazorpayEvent(parsed)) {
+    const eventId = context.request.headers.get("x-razorpay-event-id")?.trim();
+    return receiveRazorpayEvent(context, branchId, parsed as never, eventId && eventId.length <= 128 ? eventId : hash(rawBody));
   }
 
   const externalEventId = string(parsed.eventId ?? parsed.id, "eventId", 128);
@@ -560,6 +596,7 @@ async function receivePaymentWebhook(context: Context) {
           const newTotalAlloc = BigInt(inv.allocated_minor) + allocAmt;
           const nextInvStatus = newTotalAlloc >= BigInt(inv.total_minor) ? "paid" : "partially_paid";
           await context.db.rows("UPDATE forge.invoices SET status=$2 WHERE id=$1", [inv.id, nextInvStatus]);
+          await context.db.rows("SELECT forge.notify_payment($1)", [paymentId]);
           status = "matched";
         }
       }

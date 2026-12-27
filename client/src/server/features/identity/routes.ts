@@ -17,7 +17,7 @@ export function sessionPayload(context: Context) {
   const s = context.session;
   const b = s && context.branchCache?.id === s.branchId ? context.branchCache : null;
   return {
-    authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null),
+    authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null, s),
     branchId: s?.branchId ?? null, branchName: s?.branchName ?? null,
     branchTimeZone: b?.timeZone ?? null, branchCurrency: b?.currency ?? null,
     expiresAt: s?.expiresAt ?? null,

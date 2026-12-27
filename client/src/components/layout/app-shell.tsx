@@ -21,6 +21,7 @@ import {
   Download,
   FileText,
   Home,
+  KeyRound,
   LayoutGrid,
   LogOut,
   MapPin,
@@ -53,12 +54,13 @@ import { useDemoStore } from "@/demo/demo-store";
 import { useServiceWorkerUpdate } from "@/lib/pwa/register-sw";
 import { useTheme, type ForgeThemeMode } from "@/lib/theme/theme-context";
 import { useBrand } from "@/lib/brand/brand-context";
-import { canOpenSection, sectionForHref } from "@/lib/access/sections";
+import { can, canOpenPage, homePage } from "@/lib/access/permissions";
 import { BrandLogo, BrandMark } from "@/components/brand/brand-mark";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
 import { roleLabel } from "@/lib/wording";
 import type { Role } from "@/demo/types";
+import { BellList } from "@/components/notifications/bell-list";
 
 interface NavItem {
   label: string;
@@ -102,6 +104,7 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { label: "Analytics", href: "/insights", icon: BarChart3, roles: ["owner", "manager"] },
+      { label: "Notifications", href: "/notifications", icon: Bell, roles: ["owner", "manager"] },
       { label: "Reports", href: "/reports", icon: FileText, roles: ["owner", "manager"] },
       { label: "Enquiries", href: "/leads", icon: Activity, roles: ["owner", "manager", "reception"] },
     ],
@@ -124,6 +127,7 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
     collapsible: true,
     items: [
       { label: "Staff", href: "/accounts", icon: Shield, roles: ["owner", "manager"] },
+      { label: "Staff Roles", href: "/accounts/roles", icon: KeyRound, roles: ["owner"] },
       { label: "Import CSV", href: "/members/import", icon: Users, roles: ["owner", "manager"] },
       { label: "Audit", href: "/audit", icon: Shield, roles: ["owner"] },
       { label: "Retention", href: "/retention", icon: Shield, roles: ["owner"] },
@@ -156,9 +160,12 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Practice Plans", category: "Studio", href: "/workouts", roles: ["trainer", "member"] },
   { label: "Skill Reviews", category: "Studio", href: "/assessments", roles: ["trainer", "member"] },
   { label: "Analytics & Insights", category: "Insights", href: "/insights", roles: ["owner", "manager"] },
+  { label: "Notifications & Nightly Summary", category: "Insights", href: "/notifications", roles: ["owner", "manager"] },
+  { label: "Online Payments & Autopay", category: "Billing", href: "/billing/online", roles: ["owner", "manager", "reception"] },
   { label: "Reports & Exports", category: "Insights", href: "/reports", roles: ["owner", "manager"] },
   { label: "Enquiries Pipeline", category: "Growth", href: "/leads", roles: ["owner", "manager", "reception"] },
   { label: "Staff Accounts", category: "Team", href: "/accounts", roles: ["owner", "manager"] },
+  { label: "Staff Roles", category: "Team", href: "/accounts/roles", roles: ["owner"] },
   { label: "All Settings", category: "Settings", href: "/settings" },
   { label: "Branch & Policies Settings", category: "Settings", href: "/settings/branch", roles: ["owner", "manager"] },
   { label: "Locations & Branches Settings", category: "Settings", href: "/settings/locations", roles: ["owner", "manager"] },
@@ -171,6 +178,13 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Privacy & Retention", category: "Security", href: "/retention", roles: ["owner"] },
   { label: "Ledger Reconciliation", category: "Security", href: "/admin/reconciliation", roles: ["owner"] },
 ];
+
+/** Bottom bar of a custom role on a phone: the first four of these pages it may open. */
+const MOBILE_ICONS: Record<string, NavItem["icon"]> = {
+  "/overview": Home, "/portal": Home, "/members": Users, "/attendance": UserCheck, "/batches": CalendarDays, "/classes": Calendar,
+  "/billing": CreditCard, "/plans": FileText, "/expenses": TrendingUp, "/inventory": Package, "/assets": Package, "/leads": Activity,
+  "/insights": BarChart3, "/student-app": Smartphone, "/workouts": Music, "/assessments": Activity,
+};
 
 const PUBLIC_PATHS = new Set(["/", "/login", "/setup", "/offline", "/403", "/404"]);
 
@@ -201,6 +215,7 @@ function isItemActive(pathname: string, href: string) {
   if (href === "/members") {
     return pathname === "/members" || (pathname.startsWith("/members/") && !pathname.startsWith("/members/import"));
   }
+  if (href === "/accounts") return pathname === "/accounts";
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -226,7 +241,7 @@ function NavLinks({
 }) {
   const { prefs, updatePrefs } = useCustomization();
   const { user: sessionUser } = useSession();
-  const sectionAccess = demo ? null : (sessionUser?.sectionAccess ?? null);
+  const me = demo ? { role } : sessionUser;
   const collapsedGroups = prefs.nav.collapsedGroups;
 
   const toggleGroup = (groupName: string) => {
@@ -245,8 +260,7 @@ function NavLinks({
   const allAllowedItems = STAFF_NAV_GROUPS.flatMap((section) =>
     section.items.filter((i) => {
       if (demo && DEMO_SERVER_ONLY_PATHS.has(i.href)) return false;
-      if (!canOpenSection(role, sectionAccess, sectionForHref(i.href))) return false;
-      return !i.roles || (role ? i.roles.includes(role) : false);
+      return canOpenPage(me, i.href, i.roles);
     }),
   );
   const pinnedItems = prefs.nav.pinnedHrefs
@@ -302,8 +316,7 @@ function NavLinks({
       {STAFF_NAV_GROUPS.map((section, sectionIdx) => {
         const roleAllowed = section.items.filter((i) => {
           if (demo && DEMO_SERVER_ONLY_PATHS.has(i.href)) return false;
-          if (!canOpenSection(role, sectionAccess, sectionForHref(i.href))) return false;
-          return !i.roles || (role ? i.roles.includes(role) : false);
+          return canOpenPage(me, i.href, i.roles);
         });
 
         const visibleItems = roleAllowed.filter(
@@ -415,6 +428,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     createBranch,
     logout,
     apiFetch,
+    unreadNotifications,
+    setUnreadNotifications,
   } = useSession();
   const demoStore = useDemoStore();
   const { hasUpdate, applyUpdate } = useServiceWorkerUpdate();
@@ -423,6 +438,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const demo = isDemoMode();
 
   const isPublicPath = PUBLIC_PATHS.has(pathname);
+  const seesDesk = can(user, "desk.view");
+  const homeHref = demo ? "/overview" : homePage(user);
 
   useEffect(() => {
     if (demo || loading) return;
@@ -432,12 +449,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     if (authenticated && mustChangePassword && pathname !== "/my-account") {
       router.replace("/my-account");
+      return;
     }
-  }, [demo, loading, authenticated, mustChangePassword, isPublicPath, pathname, router]);
+    // A custom role without the desk dashboard starts on the first page it may open.
+    if (authenticated && pathname === "/overview" && homeHref !== "/overview") router.replace(homeHref);
+  }, [demo, loading, authenticated, mustChangePassword, homeHref, isPublicPath, pathname, router]);
 
   useEffect(() => {
-    const deskRole = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
-    if (demo || !authenticated || !deskRole) return;
+    // An alert that arrives while Forge is open also adds to the bell, so nothing has to ask the server.
+    if (demo || !("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "FORGE_NOTIFICATION") setUnreadNotifications((count) => count + 1);
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [demo, setUnreadNotifications]);
+
+  useEffect(() => {
+    if (demo || !authenticated || !seesDesk) return;
     let active = true;
     // The small header summary, not the full dashboard. On a fresh page load the
     // startup request already carries it, so this is served without a network call.
@@ -458,7 +487,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, demo, user?.role]);
+  }, [apiFetch, authenticated, demo, seesDesk]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -526,21 +555,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     await logout();
   };
 
-  const role = demo ? demoStore.state.activeRole : (user?.role ?? null);
+  const demoRole = demoStore.state.activeRole;
+  const me = demo ? { role: demoRole } : user;
+  const role = me?.role ?? null;
   const isStaff = role === "owner" || role === "manager" || role === "reception";
-  const isOwnerOrManager = role === "owner" || role === "manager";
-  const canViewMaintenance = role === "owner" || role === "manager" || role === "trainer";
-  const homeHref = !demo && (role === "trainer" || role === "member") ? "/portal" : "/overview";
+  const canAddStudent = can(me, "students.edit");
+  const canFindStudents = can(me, "students.view");
   const resolvedTagline = prefs.brandTagline.trim() || brand.tagline;
 
   const roleDestinations = useMemo(() => {
     return COMMAND_DESTINATIONS.filter((item) => {
       if (demo && DEMO_SERVER_ONLY_PATHS.has(item.href)) return false;
-      if (!demo && !canOpenSection(role, user?.sectionAccess ?? null, sectionForHref(item.href))) return false;
-      if (!item.roles) return true;
-      return role ? item.roles.includes(role) : false;
+      return canOpenPage(demo ? { role: demoRole } : user, item.href, item.roles);
     });
-  }, [demo, role, user?.sectionAccess]);
+  }, [demo, demoRole, user]);
 
   const quickRoutes = useMemo(() => {
     const q = quickQuery.trim().toLowerCase();
@@ -571,7 +599,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       router.push(quickRoutes[0].href);
       return;
     }
-    if (isStaff || role === "trainer") {
+    if (canFindStudents) {
       router.push(`/members?q=${encodeURIComponent(q)}`);
     }
   };
@@ -593,12 +621,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const workspaceName = demo ? demoStore.state.branch.name : sessionBranchName ?? "Forge Flagship";
   const activeMembersCount = demo ? demoActiveMembers : serverActiveMembers;
   const serverAttentionCount =
-    (serverAlerts.billing ? 1 : 0) +
-    (canViewMaintenance && serverAlerts.maintenance ? 1 : 0) +
-    (isStaff && serverAlerts.leads ? 1 : 0);
+    (serverAlerts.billing && canOpenPage(me, "/billing") ? 1 : 0) +
+    (serverAlerts.maintenance && canOpenPage(me, "/assets") ? 1 : 0) +
+    (serverAlerts.leads && canOpenPage(me, "/leads") ? 1 : 0);
   const attentionCount = demo ? demoAttentionCount : serverAttentionCount;
+  const seesNotifications = demo ? canOpenPage(me, "/notifications") : authenticated && canOpenPage(me, "/notifications");
+  const bellCount = attentionCount + (demo ? 2 : seesNotifications ? unreadNotifications : 0);
   const accountName = demo ? roleLabel(demoStore.state.activeRole) : user?.displayName ?? "Guest";
-  const accountSub = demo ? `Demo · ${roleLabel(demoStore.state.activeRole)}` : user?.role ? roleLabel(user.role) : "Signed out";
+  const accountSub = demo ? `Demo · ${roleLabel(demoStore.state.activeRole)}` : user?.role ? user.roleName ?? roleLabel(user.role) : "Signed out";
   const accountInitials = getInitials(accountName);
 
   const ThemeIcon = themeMode === "light" ? Sun : themeMode === "dark" ? Moon : Monitor;
@@ -1005,15 +1035,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)]"
                 >
                   <Bell className="h-4 w-4" aria-hidden="true" />
-                  {attentionCount > 0 ? (
+                  {bellCount > 0 ? (
                     <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-solid)] px-1 text-[10px] font-bold text-[var(--color-danger-ink)]">
-                      {attentionCount}
+                      {bellCount > 99 ? "99+" : bellCount}
                     </span>
                   ) : null}
                 </button>
 
                 {notifOpen ? (
-                  <div className="absolute right-0 z-50 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border-strong)] glass-popover p-3 shadow-2xl">
+                  <div className="absolute right-0 z-50 mt-2 max-h-[calc(100vh-5rem)] w-72 overflow-y-auto rounded-2xl border border-[var(--color-border-strong)] glass-popover p-3 shadow-2xl sm:w-80">
                     <div className="mb-2 flex items-center justify-between">
                       <p className="text-xs font-semibold text-[var(--color-text-primary)]">Notifications</p>
                       <span className="text-[11px] text-[var(--color-text-secondary)]">
@@ -1024,7 +1054,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {isStaff ? (
                         attentionCount > 0 ? (
                           <>
-                            {(demo ? demoOpenInvoicesCount > 0 : serverAlerts.billing) ? (
+                            {(demo ? demoOpenInvoicesCount > 0 : serverAlerts.billing && canOpenPage(me, "/billing")) ? (
                               <Link
                                 href="/billing"
                                 onClick={() => setNotifOpen(false)}
@@ -1051,7 +1081,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                                 Review lead follow-ups due today →
                               </Link>
                             ) : null}
-                            {!demo && canViewMaintenance && serverAlerts.maintenance ? (
+                            {!demo && serverAlerts.maintenance && canOpenPage(me, "/assets") ? (
                               <Link
                                 href="/assets"
                                 onClick={() => setNotifOpen(false)}
@@ -1061,7 +1091,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                               </Link>
                             ) : null}
                           </>
-                        ) : (
+                        ) : seesNotifications ? null : (
                           <p className="rounded-lg bg-[var(--color-bg-subtle)] px-2.5 py-2 text-[var(--color-text-secondary)]">
                             All caught up — no pending alerts.
                           </p>
@@ -1075,6 +1105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           View upcoming classes →
                         </Link>
                       )}
+                      {seesNotifications ? <BellList onNavigate={() => setNotifOpen(false)} /> : null}
                     </div>
                   </div>
                 ) : null}
@@ -1094,7 +1125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Settings className="h-4 w-4" aria-hidden="true" />
               </Link>
 
-              {isStaff ? (
+              {canAddStudent ? (
                 <Link
                   href={prefs.primaryAddRoute}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--color-accent)] px-3.5 text-sm font-semibold text-[var(--color-accent-ink)] transition-colors hover:bg-[var(--color-accent-hover)]"
@@ -1175,7 +1206,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       })}
                     </div>
 
-                    {isOwnerOrManager ? (
+                    {canOpenPage(me, "/settings/branch", ["owner", "manager"]) ? (
                       <>
                         <p className="mt-2.5 px-2 pb-1 text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
                           Workspace Settings
@@ -1251,7 +1282,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       Personal &amp; Preferences
                     </p>
                     <div className="space-y-0.5">
-                      {isStaff ? (
+                      {can(me, "desk.view") ? (
                         <Link
                           href="/settings/desk"
                           onClick={() => setAvatarOpen(false)}
@@ -1354,7 +1385,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link href={homeHref} className="inline-flex min-w-0 text-[var(--color-text-primary)]">
                 <BrandMark nameClassName="text-lg" />
               </Link>
-              <span className="truncate text-xs font-medium text-[var(--color-text-secondary)]">· {workspaceName}</span>
+              <span className="hidden truncate text-xs font-medium text-[var(--color-text-secondary)] sm:inline">· {workspaceName}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -1365,13 +1396,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <Search className="h-4 w-4" aria-hidden="true" />
               </button>
+              {seesNotifications ? (
+                <Link
+                  href="/notifications"
+                  aria-label={demo || !unreadNotifications ? "Notifications" : `Notifications, ${unreadNotifications} new`}
+                  className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
+                >
+                  <Bell className="h-4 w-4" aria-hidden="true" />
+                  {!demo && unreadNotifications > 0 ? (
+                    <span aria-hidden="true" className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--color-danger-solid)] px-1 text-[10px] font-bold text-[var(--color-danger-ink)]">
+                      {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                    </span>
+                  ) : null}
+                </Link>
+              ) : null}
               <button
                 type="button"
                 aria-label={`Theme: ${themeMode} (switch)`}
                 onClick={() =>
                   setThemeMode(themeMode === "dark" ? "light" : themeMode === "light" ? "system" : "dark")
                 }
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)]"
+                className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] sm:inline-flex"
               >
                 <ThemeIcon className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -1452,7 +1497,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       />
                     </div>
                     <div className="border-t border-[var(--color-border)] pt-3">
-                      {isStaff ? (
+                      {canAddStudent ? (
                         <Link
                           href={prefs.primaryAddRoute}
                           onClick={() => setDrawerOpen(false)}
@@ -1543,7 +1588,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 placeholder="Search students, payments, classes, instructors..."
                 className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
               />
-              {quickQuery.trim() && (isStaff || role === "trainer") ? (
+              {quickQuery.trim() && canFindStudents ? (
                 <button
                   type="button"
                   onClick={runMemberSearch}
@@ -1555,7 +1600,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </form>
             {quickRoutes.length === 0 ? (
               <p className="mt-3 rounded-xl border border-dashed border-[var(--color-border)] px-3 py-4 text-center text-xs text-[var(--color-text-secondary)]">
-                {isStaff || role === "trainer"
+                {canFindStudents
                   ? `No page named "${quickQuery.trim()}". Press Enter to search students.`
                   : `No destinations match "${quickQuery.trim()}".`}
               </p>
@@ -1593,20 +1638,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-30 grid h-16 grid-cols-5 border-t border-[var(--color-border)] glass-navigation lg:hidden"
       >
         {(
-          !demo && (user?.role === "member" || user?.role === "trainer")
+          user?.permissions && !demo
+            ? roleDestinations.filter((item) => MOBILE_ICONS[item.href]).slice(0, 4).map((item) => ({
+                label: item.label.split(" (")[0]!.split(" & ")[0]!, href: item.href, icon: MOBILE_ICONS[item.href]!,
+              }))
+            : !demo && (user?.role === "member" || user?.role === "trainer")
             ? [
                 { label: "Portal", href: "/portal", icon: Home },
                 { label: "Practice Plans", href: "/workouts", icon: Music },
                 { label: "Skill Reviews", href: "/assessments", icon: Activity },
-                { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
-      { label: "Class Sessions", href: "/classes", icon: Calendar },
+                { label: "Classes", href: "/classes", icon: Calendar },
               ]
             : [
                 { label: "Desk", href: "/overview", icon: Home },
                 { label: "Students", href: "/members", icon: Users },
                 { label: "Check-in", href: "/attendance", icon: UserCheck },
-                { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
-      { label: "Class Sessions", href: "/classes", icon: Calendar },
+                { label: "Classes", href: "/classes", icon: Calendar },
               ]
         ).map((item) => {
           const Icon = item.icon;

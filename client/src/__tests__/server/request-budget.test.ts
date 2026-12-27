@@ -114,7 +114,7 @@ describe("request budget: fewer database round trips per API call", () => {
   it("gives a signed-out visitor only the session and brand", async () => {
     const route = routes.find((r) => r.method === "GET" && r.path === "/bootstrap")!;
     const db = fakeDb((_sql, values) => {
-      expect(values?.slice(6)).toEqual([false, false]);
+      expect(values?.slice(6)).toEqual([false, false, false]);
       return { brandVersion: 2, branding: { name: "Studio", version: 2 }, branches: null, prefs: null, alerts: null };
     });
     const ctx = context("/bootstrap", db, "");

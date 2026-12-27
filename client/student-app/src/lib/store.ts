@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from "react";
 import { readContent, readPersonal, type AppBrand, type AppContent, type AppPersonal, type SyncResponse, type ThemeChoice } from "@/lib/student-app/config";
+import { turnPushOff } from "@/lib/push-client";
 import { api, ApiError, isOffline } from "./api";
 import { db } from "./db";
 import { clearFiles, syncFiles } from "./files";
 import { isPreview } from "./mode";
 import { saveSeenNotice, seenNotice } from "./notices";
+import { APP_SCOPE, push } from "./push";
 import { savedTheme, saveTheme } from "./theme";
 
 /**
@@ -87,9 +89,20 @@ export function sync({ manual = false } = {}): Promise<void> {
   return current;
 }
 
+/** Until when a payment made outside the app may still arrive. */
+let paymentUntil = 0;
+export const expectPayment = () => { paymentUntil = Date.now() + 30 * 60_000; };
+
 /** Called when the app comes back to the front or gets a connection. */
 export function syncIfStale() {
   if (state.phase !== "ready" || state.needsSignIn) return;
+  if (Date.now() < paymentUntil) {
+    paymentUntil = 0;
+    // Razorpay tells the academy within seconds, so look now and once more shortly after.
+    const before = state.hashes.me;
+    void sync().then(() => { if (state.hashes.me === before) setTimeout(() => void sync(), 8_000); });
+    return;
+  }
   const waiting = Object.keys(state.pendingReplies).length > 0;
   if (waiting || !state.syncedAt || Date.now() - state.syncedAt > FRESH_MS) void sync();
 }
@@ -193,6 +206,7 @@ export async function choosePassword(email: string, currentPassword: string, new
 
 /** Forgets everything on this phone, even when the server cannot be told right now. */
 export async function signOut(): Promise<void> {
+  await turnPushOff(APP_SCOPE, push).catch(() => undefined);
   await api("POST", "/auth/logout").catch(() => undefined);
   setState({
     phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice: null,

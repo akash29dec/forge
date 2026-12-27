@@ -19,10 +19,14 @@ import { operationRoutes } from "../features/operations";
 import { portalRoutes } from "../features/portal";
 import { privacyRoutes } from "../features/privacy";
 import { reportRoutes } from "../features/reports";
+import { staffRoleRoutes } from "../features/staff-roles";
 import { studentAppRoutes } from "../features/student-app";
 import { studentAppItemRoutes } from "../features/student-app-items";
 import { studentAppSlotRoutes } from "../features/student-app-slots";
 import type { Route } from "./context";
+import { notificationRoutes } from "../features/notifications";
+import { onlinePaymentRoutes } from "../features/online-payments";
+import { analyticsRoutes } from "../features/analytics";
 
 export const routes: readonly Route[] = [
   ...authRoutes,
@@ -45,6 +49,10 @@ export const routes: readonly Route[] = [
   ...reportRoutes,
   ...importRoutes,
   ...integrationRoutes,
+  ...staffRoleRoutes,
+  ...notificationRoutes,
+  ...onlinePaymentRoutes,
+  ...analyticsRoutes,
   ...studentAppRoutes,
   ...studentAppItemRoutes,
   ...studentAppSlotRoutes,

@@ -10,6 +10,7 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { roleLabel } from "@/lib/wording";
+import { can } from "@/lib/access/permissions";
 
 interface AssetRow {
   id: string;
@@ -63,7 +64,7 @@ export default function AssetsPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const canManage = user?.role === "owner" || user?.role === "manager";
+  const canManage = can(user, "equipment.manage");
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;
@@ -465,7 +466,7 @@ export default function AssetsPage() {
         ) : (
           <div className="space-y-2">
             {displayedTasks.map((t) => {
-              const canUpdateTask = canManage || (user?.role === "trainer" && t.assigneeUserId === user.id);
+              const canUpdateTask = canManage || (can(user, "equipment.view") && t.assigneeUserId === user?.id);
               return (
                 <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--color-border)] p-3">
                   <div>

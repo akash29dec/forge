@@ -18,6 +18,7 @@ import type {
   Role,
 } from "./types";
 import { addDaysIso, diffDaysIso } from "@/lib/format";
+import { demoCollectorName } from "@/demo/collectors";
 
 export interface DemoActionResult<T = unknown> {
   ok: boolean;
@@ -76,8 +77,10 @@ interface DemoContextValue {
   recordPayment: (input: {
     memberId: string;
     amountMinor: number;
-    method: DemoPayment["method"];
+    method: DemoPayment["method"] | "";
     externalReference: string | null;
+    receivedByUserId?: string;
+    note?: string | null;
   }) => DemoActionResult<DemoPayment>;
   refundPayment: (input: {
     paymentId: string;
@@ -768,9 +771,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     (input: {
       memberId: string;
       amountMinor: number;
-      method: DemoPayment["method"];
+      method: DemoPayment["method"] | "";
       externalReference: string | null;
+      receivedByUserId?: string;
+      note?: string | null;
     }): DemoActionResult<DemoPayment> => {
+      if (!input.method) return { ok: false, error: "Choose how the student paid." };
+      if (!input.receivedByUserId) return { ok: false, error: "Choose who took the payment." };
       if (input.amountMinor <= 0) {
         return { ok: false, error: "Payment amount must be greater than zero." };
       }
@@ -782,6 +789,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         method: input.method,
         receivedAt: new Date().toISOString(),
         externalReference: input.externalReference?.trim() || null,
+        receivedByName: demoCollectorName(input.receivedByUserId),
+        note: input.note ?? null,
       };
 
       let remaining = input.amountMinor;

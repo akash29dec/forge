@@ -12,6 +12,7 @@ import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { branchDay } from "@/lib/branch-day";
 import { MemberCombobox } from "@/components/members/member-combobox";
+import { can } from "@/lib/access/permissions";
 
 interface ServerPlan {
   id: string;
@@ -149,7 +150,7 @@ function ServerEnrollContent() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {user?.role === "owner" ? (
+                {can(user, "plans.manage") ? (
                   <Link
                     href="/plans"
                     className="inline-flex min-h-9 items-center rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-accent-ink)]"

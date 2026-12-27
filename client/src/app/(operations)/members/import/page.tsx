@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
+import { can } from "@/lib/access/permissions";
 
 interface ImportErrorRow {
   rowNumber: number;
@@ -185,7 +186,7 @@ export default function MemberCsvImportPage() {
                 Total rows: {preview.totalRows} · Valid: {preview.validRowCount} · Errors: {preview.errorCount}
               </p>
             </div>
-            {user?.role === "owner" ? (
+            {can(user, "students.import_apply") ? (
               <Button type="button" disabled={preview.validRowCount === 0 || submitting} onClick={() => setApplyOpen(true)}>
                 Apply {preview.validRowCount} valid rows
               </Button>

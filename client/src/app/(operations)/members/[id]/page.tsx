@@ -17,10 +17,13 @@ import {
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDemoStore } from "@/demo/demo-store";
-import type { DemoPayment, DerivedMemberStatus } from "@/demo/types";
+import type { DerivedMemberStatus } from "@/demo/types";
 import { addDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { can } from "@/lib/access/permissions";
+import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
+import { AutopayCard } from "@/components/billing/autopay-card";
 
 interface ServerMemberProfile {
   id: string;
@@ -130,23 +133,26 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [busyAction, setBusyAction] = useState(false);
   const [payBoxOpen, setPayBoxOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [paidInvoiceDoc, setPaidInvoiceDoc] = useState<GeneratedInvoiceDocument | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const isManagement = user?.role === "owner" || user?.role === "manager";
-  const isDesk = isManagement || user?.role === "reception";
+  const canEdit = can(user, "students.edit");
+  const canEnrol = can(user, "students.enrol");
+  const canCancel = can(user, "students.cancel_enrolment");
+  const canCollect = can(user, "billing.collect");
+  const canMessage = can(user, "messages.manage");
+  const canBiometrics = can(user, "biometrics.manage");
 
   const loadProfile = useCallback(async () => {
     try {
       const [{ data: mem }, trRes, plRes] = await Promise.all([
         apiFetch<ServerMemberProfile>(`/api/v1/members/${id}`),
-        isDesk
+        canEdit
           ? apiFetch<{ items: ServerTrainerOption[] }>("/api/v1/trainers")
           : Promise.resolve({ data: { items: [] as ServerTrainerOption[] } }),
-        isDesk
+        canEnrol
           ? apiFetch<{ items: ServerPlanOption[] }>("/api/v1/plans").catch(() => ({ data: { items: [] as ServerPlanOption[] } }))
           : Promise.resolve({ data: { items: [] as ServerPlanOption[] } }),
       ]);
@@ -158,7 +164,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       if (latestVer) {
         setRenewPlanVersionId((prev) => prev || latestVer.id);
       }
-      if (isManagement) {
+      if (canBiometrics) {
         const [{ data: bioState }, { data: bioMaps }] = await Promise.all([
           apiFetch<{ connector: { enabled: boolean } | null; devices: MemberBioDevice[] }>("/api/v1/integrations/biometrics").catch(
             () => ({ data: { connector: null, devices: [] as MemberBioDevice[] } }),
@@ -177,7 +183,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
     } catch (err) {
       setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load student profile.");
     }
-  }, [apiFetch, id, isDesk, isManagement]);
+  }, [apiFetch, canBiometrics, canEdit, canEnrol, id]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -189,12 +195,14 @@ function ServerMemberDetailView({ id }: { id: string }) {
       .catch((err) => {
         if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Student not found.");
       });
-    if (isDesk) {
+    if (canEdit) {
       void apiFetch<{ items: ServerTrainerOption[] }>("/api/v1/trainers")
         .then(({ data }) => {
           if (active) setTrainers(data.items);
         })
         .catch(() => {});
+    }
+    if (canEnrol) {
       void apiFetch<{ items: ServerPlanOption[] }>("/api/v1/plans")
         .then(({ data }) => {
           if (!active) return;
@@ -207,7 +215,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         })
         .catch(() => {});
     }
-    if (isDesk) {
+    if (canMessage) {
       void apiFetch<{ smsOptIn: boolean; whatsappOptIn: boolean; emailOptIn: boolean }>(
         `/api/v1/members/${id}/messaging-consent`,
       )
@@ -216,7 +224,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         })
         .catch(() => {});
     }
-    if (isManagement) {
+    if (canBiometrics) {
       void Promise.all([
         apiFetch<{ connector: { enabled: boolean } | null; devices: MemberBioDevice[] }>("/api/v1/integrations/biometrics"),
         apiFetch<{ items: MemberBioMapping[] }>(
@@ -238,7 +246,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, id, isDesk, isManagement]);
+  }, [apiFetch, authenticated, branchId, canBiometrics, canEdit, canEnrol, canMessage, id]);
 
   if (loadError) {
     return (
@@ -308,12 +316,12 @@ function ServerMemberDetailView({ id }: { id: string }) {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MemberStatusBadge status={profile.accessStatus} />
-            {isDesk && profile.status !== "anonymized" ? (
+            {canEdit && profile.status !== "anonymized" ? (
               <Button type="button" variant="secondary" disabled={busyAction} onClick={openEditProfile}>
                 {editOpen ? "Close edit" : "Edit profile"}
               </Button>
             ) : null}
-            {isDesk ? (
+            {canEdit ? (
               <Button asChild variant="secondary">
                 <Link href={`/members/${profile.id}/history`}>History</Link>
               </Button>
@@ -339,7 +347,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         <PaidInvoiceReceiptCard doc={paidInvoiceDoc} onDismiss={() => setPaidInvoiceDoc(null)} />
       ) : null}
 
-      {isDesk && (profile.outstandingMinor ?? 0) > 0 && !paidInvoiceDoc ? (
+      {canCollect && (profile.outstandingMinor ?? 0) > 0 && !paidInvoiceDoc ? (
         <Card className="no-print space-y-4 border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -395,8 +403,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                       memberId: profile.id,
                       amountMinor,
                       currency: profile.currency,
-                      method: payMethod,
-                      externalReference: payReference.trim() || null,
+                      ...paymentDetailsBody(details),
                     },
                   });
 
@@ -442,11 +449,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     unallocatedMinor: data.payment.unallocatedMinor,
                     currency: data.payment.currency,
                     method: data.payment.method,
-                    reference: payReference.trim() || null,
+                    reference: details.externalReference.trim() || null,
                     issuedAt: new Date().toISOString(),
                   });
                   setPayBoxOpen(false);
-                  setPayReference("");
+                  setDetails(EMPTY_PAYMENT_DETAILS);
                   return "Payment completed and paid invoice generated below.";
                 });
               }}
@@ -467,35 +474,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
                 />
               </div>
-              <div>
-                <label htmlFor="prof-pay-method" className="mb-1 block text-xs font-medium">
-                  Method
-                </label>
-                <select
-                  id="prof-pay-method"
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-                >
-                  <option value="upi_manual">UPI</option>
-                  <option value="cash">Cash</option>
-                  <option value="card_manual">Card (POS)</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="prof-pay-ref" className="mb-1 block text-xs font-medium">
-                  Reference / UTR
-                </label>
-                <input
-                  id="prof-pay-ref"
-                  placeholder="Optional UTR/Slip #"
-                  value={payReference}
-                  onChange={(e) => setPayReference(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-                />
-              </div>
+              <PaymentDetailsFields idPrefix="prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
               <div className="flex items-end gap-2">
                 <Button type="submit" disabled={busyAction} className="flex-1">
                   {busyAction ? "Paying..." : "Confirm & generate invoice"}
@@ -509,7 +488,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {editOpen && isDesk && profile.status !== "anonymized" ? (
+      {editOpen && canEdit && profile.status !== "anonymized" ? (
         <Card>
           <CardTitle className="mb-3">Edit Student Profile</CardTitle>
           <form
@@ -647,15 +626,15 @@ function ServerMemberDetailView({ id }: { id: string }) {
             ) : null}
           </div>
 
-          {isDesk ? (
+          {canEnrol || canCancel ? (
             currentMs ? (
               <div className="flex flex-wrap gap-2">
-                {currentMs.status === "active" ? (
+                {canEnrol && currentMs.status === "active" ? (
                   <Button type="button" variant="secondary" onClick={() => setFreezeOpen((v) => !v)}>
                     Freeze enrolment
                   </Button>
                 ) : null}
-                {currentMs.status === "frozen" ? (
+                {canEnrol && currentMs.status === "frozen" ? (
                   <Button
                     type="button"
                     onClick={() =>
@@ -671,7 +650,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     Resume now
                   </Button>
                 ) : null}
-                {isManagement && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
+                {canCancel && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
                   <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
                     Cancel enrolment
                   </Button>
@@ -1042,12 +1021,14 @@ function ServerMemberDetailView({ id }: { id: string }) {
           </Card>
           ) : null}
 
+          {can(user, "billing.view") ? <AutopayCard member={{ id: profile.id, name: `${profile.firstName} ${profile.lastName}`.trim(), phone: profile.phone }} /> : null}
+
           <Card>
             <CardTitle>Instructor assignment</CardTitle>
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
-            {isDesk ? (
+            {canEdit ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <select
                   aria-label="Assign instructor"
@@ -1135,9 +1116,9 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       </div>
 
-      <GuardiansPanel memberId={id} canEdit={isDesk} />
+      <GuardiansPanel memberId={id} canEdit={canEdit} />
 
-      {isDesk && consent ? (
+      {canMessage && consent ? (
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1192,7 +1173,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {isManagement && bioEnabled ? (
+      {canBiometrics && bioEnabled ? (
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1357,8 +1338,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
   const [selectedTrainerId, setSelectedTrainerId] = useState("");
   const [payBoxOpen, setPayBoxOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [paidInvoiceDoc, setPaidInvoiceDoc] = useState<GeneratedInvoiceDocument | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -1462,8 +1442,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 const res = recordPayment({
                   memberId: member.id,
                   amountMinor,
-                  method: payMethod,
-                  externalReference: payReference.trim() || null,
+                  ...paymentDetailsBody(details),
                 });
                 if (!res.ok || !res.data) {
                   setFeedback(res.error ?? "Payment failed.");
@@ -1505,7 +1484,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   issuedAt: res.data.receivedAt,
                 });
                 setPayBoxOpen(false);
-                setPayReference("");
+                setDetails(EMPTY_PAYMENT_DETAILS);
                 setFeedback("Payment completed and paid invoice generated below.");
               }}
               className="grid gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:grid-cols-4"
@@ -1525,35 +1504,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
                 />
               </div>
-              <div>
-                <label htmlFor="demo-prof-pay-method" className="mb-1 block text-xs font-medium">
-                  Method
-                </label>
-                <select
-                  id="demo-prof-pay-method"
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-                >
-                  <option value="upi_manual">UPI</option>
-                  <option value="cash">Cash</option>
-                  <option value="card_manual">Card (POS)</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="demo-prof-pay-ref" className="mb-1 block text-xs font-medium">
-                  Reference / UTR
-                </label>
-                <input
-                  id="demo-prof-pay-ref"
-                  placeholder="Optional UTR/Slip #"
-                  value={payReference}
-                  onChange={(e) => setPayReference(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-                />
-              </div>
+              <PaymentDetailsFields idPrefix="demo-prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
               <div className="flex items-end gap-2">
                 <Button type="submit" className="flex-1">
                   Confirm &amp; generate invoice
@@ -1728,6 +1679,8 @@ function DemoMemberDetailView({ id }: { id: string }) {
               </div>
             </dl>
           </Card>
+
+          <AutopayCard member={{ id: member.id, name: `${member.firstName} ${member.lastName}`, phone: member.phone }} />
 
           <Card>
             <CardTitle>Instructor assignment</CardTitle>

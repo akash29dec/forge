@@ -85,6 +85,8 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
 
     // 6. Inspect Insights (uses check-in already recorded by M2 E2E for chart + accessible data table, AC-042, AC-141)
     await page.goto("/insights");
+    await expect(page.getByRole("heading", { name: "Analytics" })).toBeVisible();
+    await page.getByRole("tab", { name: "Daily figures" }).click();
     await expect(page.getByText(/As recorded in Forge/)).toBeVisible();
     await expect(page.getByText("Operational Attention List")).toBeVisible();
     await expect(page.getByRole("table").first()).toBeVisible();

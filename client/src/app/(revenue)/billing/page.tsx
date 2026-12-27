@@ -2,13 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Download, FileText, Search } from "lucide-react";
+import { ArrowRight, Download, FileText, Link2, Search } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
-import type { DemoPayment } from "@/demo/types";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -16,6 +15,9 @@ import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
+import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
+import { paymentMethodLabel } from "@/lib/payments";
 
 interface ServerInvoiceRow {
   id: string;
@@ -44,17 +46,23 @@ interface ServerPaymentRow {
   currency: string;
   method: string;
   externalReference: string | null;
+  receivedByName?: string | null;
+  note?: string | null;
+  gatewayMethod?: string | null;
 }
 
 type InvoiceTab = "outstanding" | "paid" | "all";
 
-const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  cash: "Cash",
-  upi_manual: "UPI",
-  card_manual: "Card (POS)",
-  bank_transfer: "Bank transfer",
-  other: "Other",
-};
+function OnlinePaymentsLink() {
+  return (
+    <Button asChild variant="secondary">
+      <Link href="/billing/online">
+        <Link2 className="h-4 w-4" aria-hidden="true" />
+        <span>Online payments</span>
+      </Link>
+    </Button>
+  );
+}
 
 function InvoiceTone(status: string) {
   if (status === "paid") return "active" as const;
@@ -65,7 +73,7 @@ function InvoiceTone(status: string) {
 
 function ServerBillingView() {
   const { user, authenticated, apiFetch } = useSession();
-  const isManagement = user?.role === "owner" || user?.role === "manager";
+  const canExport = can(user, "reports.view");
   const { getSectionView } = useCustomization();
   const bilView = getSectionView("billing");
   const [invoices, setInvoices] = useState<ServerInvoiceRow[]>([]);
@@ -78,8 +86,7 @@ function ServerBillingView() {
   const [branchOutstandingMinor, setBranchOutstandingMinor] = useState<number | null>(null);
   const [memberId, setMemberId] = useState("");
   const [amountRupees, setAmountRupees] = useState("1000");
-  const [method, setMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [extRef, setExtRef] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [manualTab, setManualTab] = useState<InvoiceTab | null>(null);
   const tab: InvoiceTab =
@@ -197,14 +204,12 @@ function ServerBillingView() {
             memberId,
             amountMinor,
             currency,
-            method,
-            receivedAt: null,
-            externalReference: extRef.trim() || null,
+            ...paymentDetailsBody(details),
             allocations: null,
           },
         },
       );
-      setExtRef("");
+      setDetails(EMPTY_PAYMENT_DETAILS);
       setFeedback(
         `Recorded payment (${formatMoneyMinor(data.payment.amountMinor, data.payment.currency)}). Unallocated credit: ${formatMoneyMinor(data.payment.unallocatedMinor, data.payment.currency)}.`,
       );
@@ -236,7 +241,7 @@ function ServerBillingView() {
     <div className="space-y-6">
       <PageHeader
         title="Billing"
-        subtitle="Track what is owed and reconcile payments received. Recorded manually. Not verified by a bank or payment provider."
+        subtitle="Track what is owed and reconcile payments received. Desk payments are recorded by staff; online ones are confirmed by Razorpay."
         actions={
           <div className="flex flex-wrap gap-2">
             <ViewCustomizer
@@ -254,7 +259,8 @@ function ServerBillingView() {
               ]}
               onApplyFilter={(f) => setManualTab(f as InvoiceTab)}
             />
-            {isManagement ? (
+            <OnlinePaymentsLink />
+            {canExport ? (
               <Button asChild variant="secondary">
                 <Link href="/reports">
                   <Download className="h-4 w-4" aria-hidden="true" />
@@ -463,39 +469,22 @@ function ServerBillingView() {
               className="sm:col-span-2"
             />
 
-            <input
-              aria-label={`Amount in ${currency}`}
-              type="number"
-              min="1"
-              step="0.01"
-              required
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              placeholder={`Amount (${currency})`}
-              className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--color-border)] px-3 text-sm"
-            />
-
-            <select
-              aria-label="Payment method"
-              value={method}
-              onChange={(e) => setMethod(e.target.value as DemoPayment["method"])}
-              className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--color-border)] px-3 text-sm"
-            >
-              <option value="cash">Cash</option>
-              <option value="upi_manual">UPI (manual)</option>
-              <option value="card_manual">Card (manual)</option>
-              <option value="bank_transfer">Bank transfer</option>
-              <option value="other">Other</option>
-            </select>
-
-            <div className="flex min-w-0 gap-2">
+            <div>
+              <label htmlFor="bil-pay-amt" className="mb-1 block text-xs font-medium">Amount ({currency})</label>
               <input
-                aria-label="External reference"
-                value={extRef}
-                onChange={(e) => setExtRef(e.target.value)}
-                placeholder="Ref (optional)"
-                className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--color-border)] px-3 text-sm"
+                id="bil-pay-amt"
+                type="number"
+                min="1"
+                step="0.01"
+                required
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm tabular-nums"
               />
+            </div>
+
+            <PaymentDetailsFields idPrefix="bil-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-2" />
+            <div className="flex items-end sm:col-span-2 sm:justify-end">
               <Button type="submit" className="shrink-0">Record</Button>
             </div>
           </form>
@@ -508,9 +497,9 @@ function ServerBillingView() {
         </Card>
 
         <Card className="space-y-3 lg:col-span-2">
-          <CardTitle>Manual Payments ({payments.length})</CardTitle>
+          <CardTitle>Payments ({payments.length})</CardTitle>
           {payments.length === 0 ? (
-            <p className="py-4 text-xs text-[var(--color-text-secondary)]">No manual payments recorded yet.</p>
+            <p className="py-4 text-xs text-[var(--color-text-secondary)]">No payments recorded yet.</p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
               {payments.map((pay) => {
@@ -526,7 +515,7 @@ function ServerBillingView() {
                         {memberName}
                       </Link>
                       <p className="truncate text-xs text-[var(--color-text-secondary)]">
-                        {PAYMENT_METHOD_LABELS[pay.method] ?? pay.method.replaceAll("_", " ")} · {pay.externalReference ?? "No ref"}
+                        {[paymentMethodLabel(pay.method, pay.gatewayMethod), pay.receivedByName ? `taken by ${pay.receivedByName}` : null, pay.note ?? pay.externalReference].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <div className="shrink-0 text-right text-xs">
@@ -560,8 +549,7 @@ function DemoBillingView() {
 
   const [memberId, setMemberId] = useState(state.members.find((m) => m.status !== "anonymized")?.id ?? "");
   const [amountRupees, setAmountRupees] = useState("1000");
-  const [method, setMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [extRef, setExtRef] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [manualTab, setManualTab] = useState<InvoiceTab | null>(null);
   const defaultTab = bilView.defaultFilter;
@@ -577,15 +565,14 @@ function DemoBillingView() {
     const res = recordPayment({
       memberId,
       amountMinor,
-      method,
-      externalReference: extRef || null,
+      ...paymentDetailsBody(details),
     });
     setFeedback(
       res.ok && res.data
         ? `Recorded demo payment (${formatMoneyMinor(res.data.amountMinor, res.data.currency)}). Auto-allocated to oldest open invoice(s).`
         : res.error ?? "Payment failed.",
     );
-    if (res.ok) setExtRef("");
+    if (res.ok) setDetails(EMPTY_PAYMENT_DETAILS);
   };
 
   const outstandingInvoices = state.invoices.filter(
@@ -623,6 +610,8 @@ function DemoBillingView() {
         title="Billing"
         subtitle="Track what is owed and reconcile payments received. Demo payment — not verified by a bank or payment provider."
         actions={
+          <>
+          <OnlinePaymentsLink />
           <ViewCustomizer
             sectionKey="billing"
             title="Billing"
@@ -638,6 +627,7 @@ function DemoBillingView() {
             ]}
             onApplyFilter={(f) => setManualTab(f as InvoiceTab)}
           />
+          </>
         }
       />
 
@@ -830,39 +820,22 @@ function DemoBillingView() {
                 }))}
             />
 
-            <input
-              aria-label={`Amount in ${state.branch.currency}`}
-              type="number"
-              min="1"
-              step="0.01"
-              required
-              value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              placeholder={`Amount (${state.branch.currency})`}
-              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
-            />
-
-            <select
-              aria-label="Payment method"
-              value={method}
-              onChange={(e) => setMethod(e.target.value as DemoPayment["method"])}
-              className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm"
-            >
-              <option value="cash">Cash</option>
-              <option value="upi_manual">UPI (manual)</option>
-              <option value="card_manual">Card (manual)</option>
-              <option value="bank_transfer">Bank transfer</option>
-              <option value="other">Other</option>
-            </select>
-
-            <div className="flex gap-2">
+            <div>
+              <label htmlFor="demo-bil-pay-amt" className="mb-1 block text-xs font-medium">Amount ({state.branch.currency})</label>
               <input
-                aria-label="External reference"
-                value={extRef}
-                onChange={(e) => setExtRef(e.target.value)}
-                placeholder="Ref (optional)"
-                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+                id="demo-bil-pay-amt"
+                type="number"
+                min="1"
+                step="0.01"
+                required
+                value={amountRupees}
+                onChange={(e) => setAmountRupees(e.target.value)}
+                className="min-h-10 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm tabular-nums"
               />
+            </div>
+
+            <PaymentDetailsFields idPrefix="demo-bil-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-2" />
+            <div className="flex items-end sm:col-span-2 sm:justify-end">
               <Button type="submit">Record</Button>
             </div>
           </form>
@@ -875,9 +848,9 @@ function DemoBillingView() {
         </Card>
 
         <Card className="space-y-3 lg:col-span-2">
-          <CardTitle>Manual Payments ({state.payments.length})</CardTitle>
+          <CardTitle>Payments ({state.payments.length})</CardTitle>
           {state.payments.length === 0 ? (
-            <p className="py-4 text-xs text-[var(--color-text-secondary)]">No manual payments recorded yet.</p>
+            <p className="py-4 text-xs text-[var(--color-text-secondary)]">No payments recorded yet.</p>
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
               {state.payments.map((pay) => {
@@ -890,7 +863,7 @@ function DemoBillingView() {
                         {member ? `${member.firstName} ${member.lastName}` : pay.memberId}
                       </Link>
                       <p className="truncate text-xs text-[var(--color-text-secondary)]">
-                        {PAYMENT_METHOD_LABELS[pay.method] ?? pay.method.replaceAll("_", " ")} · {pay.externalReference ?? "No ref"}
+                        {[paymentMethodLabel(pay.method, pay.gatewayMethod), pay.receivedByName ? `taken by ${pay.receivedByName}` : null, pay.note ?? pay.externalReference].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <div className="shrink-0 text-right text-xs">

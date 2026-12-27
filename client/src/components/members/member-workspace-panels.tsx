@@ -20,18 +20,20 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   PaidInvoiceReceiptCard,
-  PAYMENT_METHOD_LABELS,
   type GeneratedInvoiceDocument,
   type GeneratedInvoiceLine,
 } from "@/components/billing/paid-invoice-receipt-card";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { useDemoStore } from "@/demo/demo-store";
-import type { DemoPayment, DerivedMemberStatus } from "@/demo/types";
+import type { DerivedMemberStatus } from "@/demo/types";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { branchDay } from "@/lib/branch-day";
 import { addDaysIso, diffDaysIso, formatMoneyMinor } from "@/lib/format";
+import { can } from "@/lib/access/permissions";
+import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
+import { paymentMethodLabel } from "@/lib/payments";
 
 /* -------------------------------------------------------------------------- */
 /* 1. ENROLL & PAY NOW -> GENERATED PAID INVOICE + RECEIPT                    */
@@ -128,8 +130,7 @@ export function MemberEnrollReceiptPanel({
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [serverOpenInvoices, setServerOpenInvoices] = useState<MemberOpenInvoice[]>([]);
   const [collectMajor, setCollectMajor] = useState("0");
-  const [method, setMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [externalReference, setExternalReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [generatedDoc, setGeneratedDoc] = useState<GeneratedInvoiceDocument | null>(null);
   const [ledgerTick, setLedgerTick] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -385,8 +386,7 @@ export function MemberEnrollReceiptPanel({
       const res = recordPayment({
         memberId: selectedMemberId,
         amountMinor,
-        method,
-        externalReference: externalReference.trim() || null,
+        ...paymentDetailsBody(details),
       });
       if (!res.ok || !res.data) {
         setError(res.error ?? "Failed to record payment.");
@@ -431,7 +431,7 @@ export function MemberEnrollReceiptPanel({
         reference: res.data.externalReference,
         issuedAt: res.data.receivedAt,
       });
-      setExternalReference("");
+      setDetails(EMPTY_PAYMENT_DETAILS);
       setCheckoutOpen(false);
       setStep("invoice");
       setFeedback("Payment successful! Official invoice & fee receipt generated below.");
@@ -466,8 +466,7 @@ export function MemberEnrollReceiptPanel({
           memberId: selectedMemberId,
           amountMinor,
           currency,
-          method,
-          externalReference: externalReference.trim() || null,
+          ...paymentDetailsBody(details),
           ...(explicitAllocations ? { allocations: explicitAllocations } : {}),
         },
       });
@@ -515,10 +514,10 @@ export function MemberEnrollReceiptPanel({
         unallocatedMinor: data.payment.unallocatedMinor,
         currency: data.payment.currency,
         method: data.payment.method,
-        reference: externalReference.trim() || null,
+        reference: details.externalReference.trim() || null,
         issuedAt: `${gymDay}T${new Date().toISOString().slice(11, 19)}Z`,
       });
-      setExternalReference("");
+      setDetails(EMPTY_PAYMENT_DETAILS);
       setCheckoutOpen(false);
       setLedgerTick((t) => t + 1);
       setStep("invoice");
@@ -1010,35 +1009,7 @@ export function MemberEnrollReceiptPanel({
                     className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm tabular-nums"
                   />
                 </div>
-                <div>
-                  <label htmlFor="hub-pay-method" className="mb-1 block text-xs font-medium">
-                    Payment method
-                  </label>
-                  <select
-                    id="hub-pay-method"
-                    value={method}
-                    onChange={(e) => setMethod(e.target.value as DemoPayment["method"])}
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm"
-                  >
-                    <option value="upi_manual">UPI</option>
-                    <option value="cash">Cash</option>
-                    <option value="card_manual">Card (POS)</option>
-                    <option value="bank_transfer">Bank transfer</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="hub-pay-ref" className="mb-1 block text-xs font-medium">
-                    Reference / UTR / Slip #
-                  </label>
-                  <input
-                    id="hub-pay-ref"
-                    value={externalReference}
-                    onChange={(e) => setExternalReference(e.target.value)}
-                    placeholder="e.g. UPI-432198"
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm"
-                  />
-                </div>
+                <PaymentDetailsFields idPrefix="hub-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-2" />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -1113,7 +1084,7 @@ export function MemberAttendancePanel({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const isManagement = demo || user?.role === "owner" || user?.role === "manager";
+  const isManagement = demo || can(user, "attendance.override");
 
   useEffect(() => {
     if (demo || !authenticated) return;
@@ -1684,6 +1655,9 @@ interface ServerAccountPayment {
   currency: string;
   method: string;
   receivedAt: string;
+  receivedByName?: string | null;
+  note?: string | null;
+  gatewayMethod?: string | null;
   externalReference: string | null;
 }
 
@@ -1928,12 +1902,14 @@ export function MemberAccountPanel({
                           <p className="font-semibold tabular-nums">
                             {formatMoneyMinor(pay.amountMinor, pay.currency)}{" "}
                             <span className="text-xs font-normal text-[var(--color-text-secondary)]">
-                              ({PAYMENT_METHOD_LABELS[pay.method] ?? pay.method})
+                              ({paymentMethodLabel(pay.method, pay.gatewayMethod)})
                             </span>
                           </p>
                           <p className="text-xs text-[var(--color-text-secondary)]">
                             {pay.receivedAt.slice(0, 10)}
+                            {pay.receivedByName ? ` · Taken by ${pay.receivedByName}` : ""}
                             {pay.externalReference ? ` · Ref: ${pay.externalReference}` : ""}
+                            {pay.note ? ` · ${pay.note}` : ""}
                           </p>
                         </div>
                         <Button
@@ -2024,7 +2000,7 @@ export function MemberIssuesPanel({
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const isManagement = !demo && (user?.role === "owner" || user?.role === "manager");
+  const isManagement = !demo && can(user, "biometrics.manage");
   const isOwner = !demo && user?.role === "owner";
 
   const demoOverdueInvoices = useMemo(() => {

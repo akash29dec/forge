@@ -14,6 +14,7 @@ import { gymDay } from "../domain/dates";
 import { id, safeEqual, signature } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { forgetStudent } from "./student-app-shared";
+import { can } from "../../lib/access/permissions";
 
 type Member = {
   id: string; firstName: string; lastName: string; memberCode: string; branchId: string; phone: string | null;
@@ -251,7 +252,7 @@ async function getMember(context: Context) {
   const { id: memberId, memberCode, firstName, lastName, phone, email, notes, status, version, allowDuplicatePhone, duplicatePhoneReason, createdAt } = m;
   const actor = identify(context);
   const { outstandingMinor, unallocatedMinor, ...nonFinancialResults } = (results ?? {}) as Record<string, unknown>;
-  const safeFinancials = actor.role === "trainer" ? {} : { outstandingMinor, unallocatedMinor };
+  const safeFinancials = !can(actor, "billing.view") ? {} : { outstandingMinor, unallocatedMinor };
   etag(context, version);
   return {
     id: memberId, memberCode, firstName, lastName, phone, email, notes, status, version,

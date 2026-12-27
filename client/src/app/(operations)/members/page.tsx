@@ -39,6 +39,7 @@ import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 type MembersTabId =
   | "directory"
@@ -116,12 +117,20 @@ function MembersHubFrame({
   const searchParams = useSearchParams();
   const { user } = useSession();
   const { state: demoState } = useDemoStore();
-  const effectiveRole = demo ? demoState.activeRole : (user?.role ?? null);
-  const isDesk = effectiveRole === "owner" || effectiveRole === "manager" || effectiveRole === "reception";
-  const isManagement = effectiveRole === "owner" || effectiveRole === "manager";
+  const demoRole = demoState.activeRole;
+  const me = useMemo(() => (demo ? { role: demoRole } : user), [demo, demoRole, user]);
+  const canImport = can(me, "students.import");
+  const tabs = useMemo(() => {
+    const allowed = new Set<MembersTabId>(["directory"]);
+    if (can(me, "students.edit")) allowed.add("add");
+    if (can(me, "students.enrol")) allowed.add("enroll").add("renewals");
+    if (can(me, "attendance.manage")) allowed.add("attendance");
+    if (can(me, "billing.view")) allowed.add("account").add("issues");
+    return allowed;
+  }, [me]);
 
   const rawTab = searchParams.get("tab") as MembersTabId | null;
-  const activeTab: MembersTabId = isDesk && rawTab && VALID_TABS.has(rawTab) ? rawTab : "directory";
+  const activeTab: MembersTabId = rawTab && VALID_TABS.has(rawTab) && tabs.has(rawTab) ? rawTab : "directory";
   const scopedMemberId = searchParams.get("memberId") ?? "";
   const scopedStep = searchParams.get("step") === "enroll" ? "enroll" : undefined;
 
@@ -167,7 +176,7 @@ function MembersHubFrame({
             description: "Search, filter, and quick-view all students",
             icon: Users,
           },
-          ...(isDesk
+          ...(tabs.has("add")
             ? [
                 {
                   id: "add" as const,
@@ -179,7 +188,7 @@ function MembersHubFrame({
             : []),
         ],
       },
-      ...(isDesk
+      ...(tabs.size > 1
         ? [
             {
               group: "Billing & Floor",
@@ -226,8 +235,10 @@ function MembersHubFrame({
           ]
         : []),
     ];
-    return allGroups;
-  }, [isDesk, issuesBadge, renewalsBadge]);
+    return allGroups
+      .map((group) => ({ ...group, items: group.items.filter((item) => tabs.has(item.id)) }))
+      .filter((group) => group.items.length > 0);
+  }, [tabs, issuesBadge, renewalsBadge]);
 
   const normalizedSearch = railQuery.trim().toLowerCase();
   const filteredGroups = useMemo(() => {
@@ -257,10 +268,10 @@ function MembersHubFrame({
         backLabel="All Students"
         onBack={activeTab !== "directory" ? navigateBack : undefined}
         actions={
-          activeTab === "directory" || (!demo && isManagement) ? (
+          activeTab === "directory" || (!demo && canImport) ? (
             <div className="flex flex-wrap gap-2">
               {activeTab === "directory" ? directoryActions : null}
-              {!demo && isManagement ? (
+              {!demo && canImport ? (
                 <Button asChild variant="secondary">
                   <Link href="/members/import">
                     <Upload className="h-4 w-4" aria-hidden="true" />
