@@ -12,6 +12,8 @@ import {
   type AccessPolicy,
 } from "@/server/domain/access-rules";
 import { classifyBiometricPunch } from "@/server/platform/biometric-punches";
+import { evaluateAndStore } from "@/server/services/member-access";
+import type { Context } from "@/server/api/context";
 
 const TZ = "Asia/Kolkata";
 // Wednesday 2026-12-16, times in IST (UTC+05:30).
@@ -164,6 +166,23 @@ describe("access engine", () => {
 
   it("normalizes bad stored policy values to defaults", () => {
     expect(normalizePolicy({ feeOverdueDays: 500, deviceMode: "nope", enabled: "yes" })).toEqual(DEFAULT_ACCESS_POLICY);
+  });
+});
+
+describe("saving access decisions", () => {
+  it("gives the evaluation time one type everywhere, which Postgres refuses to guess", async () => {
+    const saved: string[] = [];
+    const rows = async (sql: string) => {
+      if (/INSERT INTO forge\.member_access_state/.test(sql)) saved.push(sql);
+      return /FROM forge\.members m/.test(sql) ? [{ id: "m_1", ...facts() }] : [];
+    };
+    const context = { db: { rows, one: async () => undefined }, session: null } as unknown as Context;
+    await evaluateAndStore(context, { id: "b_1", timeZone: TZ }, policy, ["m_1"], at("2026-12-16T17:10:00"));
+    // Used once as a column and once inside CASE: without the cast Postgres answers
+    // "inconsistent types deduced for parameter $2" and no decision is ever stored.
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.match(/\$2\b/g)).toHaveLength(2);
+    expect(saved[0]!.match(/\$2::timestamptz/g)).toHaveLength(2);
   });
 });
 
