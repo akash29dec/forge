@@ -2,7 +2,7 @@
 
 import React from "react";
 import { Card, CardTitle } from "@/components/ui/card";
-import { CHAT_MEDIA, UPI_ID, type AppExtras } from "@/lib/student-app/config";
+import { ACADEMY_GROUP, CHAT_MEDIA, groupRules, UPI_ID, type AppExtras } from "@/lib/student-app/config";
 import { Field, inputClass, labelClass } from "./fields";
 
 type Part = { value: AppExtras; onChange: (value: AppExtras) => void };
@@ -26,7 +26,43 @@ export function PayDesigner({ value, onChange }: Part) {
   );
 }
 
-export function ChatDesigner({ value, onChange, menuVisible, onMenuVisible }: Part & { menuVisible: boolean; onMenuVisible: (visible: boolean) => void }) {
+const MEDIA_RULES = [{ key: "pictures", label: "Photos" }, { key: "videos", label: "Videos" }] as const;
+
+/** Photo and video rules, one group at a time. A group that matches "all groups" is not stored. */
+function GroupMediaRules({ chat, batches, onChange }: { chat: AppExtras["chat"]; batches: { id: string; name: string }[]; onChange: (groups: AppExtras["chat"]["groups"]) => void }) {
+  const groups = [...(chat.academyGroup ? [{ id: ACADEMY_GROUP, name: "Whole academy" }] : []), ...batches];
+  const toggle = (id: string, key: "pictures" | "videos", on: boolean) => {
+    const current = groupRules(chat, id);
+    const rule = { pictures: current.pictures, videos: current.videos, [key]: on };
+    // Rules for batches that have ended are dropped here.
+    const next = Object.fromEntries(Object.entries(chat.groups).filter(([group]) => group !== id && (group === ACADEMY_GROUP || batches.some((b) => b.id === group))));
+    if (rule.pictures !== chat.students.pictures || rule.videos !== chat.students.videos) next[id] = rule;
+    onChange(next);
+  };
+  if (!groups.length) return null;
+  return (
+    <fieldset>
+      <legend className={labelClass}>Photos and videos from students, group by group</legend>
+      <ul className="divide-y divide-[var(--color-border)]">
+        {groups.map((group) => {
+          const rules = groupRules(chat, group.id);
+          return (
+            <li key={group.id} className="flex flex-wrap items-center gap-x-6 py-1 text-sm">
+              <span className="min-w-40 flex-1 break-words">{group.name}{chat.groups[group.id] ? <span className="ml-2 text-xs text-[var(--color-text-secondary)]">own rule</span> : null}</span>
+              {MEDIA_RULES.map(({ key, label }) => (
+                <label key={key} className="flex min-h-11 items-center gap-2">
+                  <input type="checkbox" className="size-5 shrink-0" aria-label={`${label} in ${group.name}`} checked={rules[key]} onChange={(e) => toggle(group.id, key, e.target.checked)} />{label}
+                </label>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
+
+export function ChatDesigner({ value, onChange, menuVisible, onMenuVisible, batches }: Part & { menuVisible: boolean; onMenuVisible: (visible: boolean) => void; batches: { id: string; name: string }[] }) {
   const { chat } = value;
   const set = (patch: Partial<AppExtras["chat"]>) => onChange({ ...value, chat: { ...chat, ...patch } });
   return (
@@ -42,7 +78,7 @@ export function ChatDesigner({ value, onChange, menuVisible, onMenuVisible }: Pa
         <span>A group for the whole academy<span className="block text-xs font-normal text-[var(--color-text-secondary)]">Every batch also has its own group.</span></span>
       </label>
       <fieldset>
-        <legend className={labelClass}>Students may send</legend>
+        <legend className={labelClass}>Students may send, in all groups unless changed below</legend>
         <div className="grid gap-x-6 sm:grid-cols-2">
           {CHAT_MEDIA.map(({ key, label }) => (
             <label key={key} className="flex min-h-11 items-center gap-3 text-sm">
@@ -50,8 +86,9 @@ export function ChatDesigner({ value, onChange, menuVisible, onMenuVisible }: Pa
             </label>
           ))}
         </div>
-        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Staff can always send everything. With all of them off, only staff can write.</p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Staff can always send everything. With all of them off, only staff can write. Only Super admins and Branch admins can change these rules.</p>
       </fieldset>
+      <GroupMediaRules chat={chat} batches={batches} onChange={(groups) => set({ groups })} />
     </Card>
   );
 }

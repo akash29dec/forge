@@ -22,7 +22,8 @@ function serviceWorker(): Plugin {
       }
       for (const name of publicFiles) hash.update(name).update(readFileSync(here(`./public/${name}`)));
       // index.html is stored under "./" because hosts may redirect the file name to the folder.
-      const files = ["./", ...Object.keys(bundle).filter((name) => name !== "index.html"), ...publicFiles];
+      // The video shrinking tools are large and only for people who send a video, so they are fetched when first needed.
+      const files = ["./", ...Object.keys(bundle).filter((name) => name !== "index.html" && !name.startsWith("assets/video-")), ...publicFiles];
       const template = readFileSync(here("./src/sw.template.js"), "utf8");
       hash.update(template);
       this.emitFile({

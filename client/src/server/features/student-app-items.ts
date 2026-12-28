@@ -7,7 +7,7 @@ import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { audit } from "../services/audit";
 import { ownMedia, ref, studentNames, targetsInput } from "./student-app-shared";
-import { BACKGROUND_KEYS, ITEM_KINDS, isButtonTarget, isImageRef, isWebLink, type ItemKind, type PlanSection } from "../../lib/student-app/config";
+import { BACKGROUND_KEYS, ITEM_KINDS, isButtonTarget, isImageRef, isVideoRef, isWebLink, type ItemKind, type PlanSection } from "../../lib/student-app/config";
 
 /*
  * Shout outs, practice plans, diet plans, videos and notifications. They share
@@ -81,14 +81,14 @@ async function writeItem(context: Context, isUpdate: boolean) {
       body: pick("body", (v) => optional(v, "Text", 2000), null as string | null),
       imageRef: pick("imageRef", (v) => ownMedia(context, ref(v, "Picture", isImageRef, "Picture must be an https link or an uploaded picture.")), null as string | null),
       background: pick("background", (v) => choice(v, "background", BACKGROUND_KEYS) as string, "brand"),
-      link: pick("link", (v) => (kind === "video" ? ref(v, "Video link", isWebLink, "The video link must start with https://.")
+      link: pick("link", (v) => (kind === "video" ? ownMedia(context, ref(v, "Video link", isVideoRef, "The video link must start with https://."))
         : ref(v, "Link", isButtonTarget, "It must open an app screen, an event, or a link that starts with https://, tel: or mailto:.")), null as string | null),
       startsAt: pick("startsAt", (v) => new Date(instant(v, "Start")), new Date()),
       endsAt: pick("endsAt", (v) => (v == null || v === "" ? null : new Date(instant(v, "End"))), null as Date | null),
       status: pick("status", (v) => choice(v, "status", ["draft", "published"]) as string, "draft"),
     };
     if (!next.title) invalid("Title is required.");
-    if (kind === "video" && !next.link) invalid("Paste the video's link.");
+    if (kind === "video" && !next.link) invalid("Paste the video's link or upload a video.");
     if (next.endsAt && next.endsAt <= next.startsAt) invalid("It must end after it starts.");
     const data = body.data === undefined && existing ? existing.data : itemData(kind, body.data);
     const people = data.people?.map((p) => p.memberId) ?? [];

@@ -6,15 +6,16 @@ import { conflict, invalid, missing } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
-import { mediaStore, presign } from "../platform/r2";
+import { mediaStore } from "../platform/r2";
 import { audit } from "../services/audit";
 import { branch } from "./branches";
 import { brandProjection } from "./branding";
 import { itemSyncSql } from "./student-app-items";
+import { studentAppMediaRoutes } from "./student-app-media";
 import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
 import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
-  APP_SCREENS, BACKGROUND_KEYS, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MEDIA_KEY, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
+  APP_SCREENS, BACKGROUND_KEYS, GROUP_ID, MAX_GROUP_RULES, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
   defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
 } from "../../lib/student-app/config";
 
@@ -74,12 +75,19 @@ export function settingsInput(body: Data): AppSettings {
   const students = object(chat.students);
   const upiId = optional(pay.upiId, "UPI ID", 100);
   if (upiId && !UPI_ID.test(upiId)) invalid("The UPI ID looks like name@bank, for example academy@okaxis.");
+  const groups = Object.entries(object(chat.groups ?? {}));
+  if (groups.length > MAX_GROUP_RULES) invalid(`Set your own photo and video rules for at most ${MAX_GROUP_RULES} groups.`);
   return normalizeSettings({
     sections, cards, menu, links,
     extras: {
       pay: { upiId, payee: optional(pay.payee, "Name on the UPI account", 60), note: optional(pay.note, "Payment note", 300) },
       chat: {
         students: Object.fromEntries(CHAT_MEDIA.map(({ key, label }) => [key, bool(students[key], label)])),
+        groups: Object.fromEntries(groups.map(([groupId, value]) => {
+          if (!GROUP_ID.test(groupId)) invalid("Invalid chat group.");
+          const rule = object(value);
+          return [groupId, { pictures: bool(rule.pictures, "Photos"), videos: bool(rule.videos, "Videos") }];
+        })),
         academyGroup: bool(chat.academyGroup, "academyGroup"),
       },
       leave: { note: optional(object(extras.leave).note, "Leave note", 300) },
@@ -310,44 +318,6 @@ async function content(context: Context) {
   };
 }
 
-// ---------- Pictures and animations (R2) ----------
-
-const MEDIA_TYPES = {
-  "image/webp": { ext: "webp", max: 600_000 },
-  "image/jpeg": { ext: "jpg", max: 600_000 },
-  "image/png": { ext: "png", max: 600_000 },
-  "application/zip": { ext: "lottie", max: 500_000 },
-  "application/json": { ext: "json", max: 500_000 },
-} as const;
-
-async function createUpload(context: Context) {
-  const a = identify(context);
-  const body = await json(context, 2_048);
-  const store = mediaStore();
-  if (!store) conflict("File storage is not set up yet. Paste a link instead, or follow docs/STUDENT_APP.md to turn uploads on.", "uploads-not-configured");
-  const contentType = choice(body.contentType, "file type", Object.keys(MEDIA_TYPES) as (keyof typeof MEDIA_TYPES)[]);
-  const { ext, max } = MEDIA_TYPES[contentType];
-  const size = integer(body.size, "size", 1);
-  if (size > max) invalid(`The file is too big. Keep it under ${Math.floor(max / 1000)} KB.`);
-  const key = `media/${a.branchId}/${id("f").slice(2)}.${ext}`;
-  await audit(context, "app_media.upload_started", "app_media", key, { contentType, size });
-  return created(context, `/app/${key}`, {
-    ref: key,
-    uploadUrl: presign(store, "PUT", key, { expiresSeconds: 300, headers: { "content-type": contentType, "content-length": String(size) } }),
-    contentType,
-  });
-}
-
-/** Sends the app to a short-lived R2 link. The app keeps the file, so this runs once per device and file. */
-async function openMedia(context: Context) {
-  const a = identify(context);
-  const key = `media/${context.params.branchId}/${context.params.file}`;
-  const store = mediaStore();
-  if (!store || !MEDIA_KEY.test(key) || context.params.branchId !== a.branchId) missing("File not found.");
-  context.headers.set("Location", presign(store, "GET", key, { expiresSeconds: 300 }));
-  return new Response(null, { status: 302, headers: context.headers });
-}
-
 // ---------- Student side ----------
 
 /** A banner or event is for this student when it is for everyone, their batch or their style. */
@@ -493,7 +463,6 @@ export const studentAppRoutes: Route[] = [
   { method: "DELETE", path: "/app/events/{id}", access: management, handler: (context) => remove(context, "app_events", "app_event", "Event") },
   { method: "GET", path: "/app/events/{id}/replies", access: staff, handler: eventReplies },
   { method: "PUT", path: "/app/events/{id}/reply", access: ["member"], handler: reply },
-  { method: "POST", path: "/app/media", access: management, handler: createUpload },
-  { method: "GET", path: "/app/media/{branchId}/{file}", access: "session", handler: openMedia },
+  ...studentAppMediaRoutes,
   { method: "GET", path: "/app/sync", access: ["member"], handler: sync },
 ];

@@ -44,7 +44,7 @@ describe("Student app design", () => {
 
   it("keeps payment and chat rules, and refuses a mistyped UPI ID", () => {
     const design = defaultSettings();
-    const extras = { pay: { upiId: "academy@okhdfcbank", payee: "Natya Academy", note: null }, chat: { students: { text: true, links: false, pictures: true, videos: false, files: false }, academyGroup: false }, leave: { note: "Ask two days before." } };
+    const extras = { pay: { upiId: "academy@okhdfcbank", payee: "Natya Academy", note: null }, chat: { students: { text: true, links: false, pictures: true, videos: false, files: false }, groups: {}, academyGroup: false }, leave: { note: "Ask two days before." } };
     expect(settingsInput({ ...design, extras }).extras).toEqual(extras);
     expect(() => settingsInput({ ...design, extras: { ...extras, pay: { ...extras.pay, upiId: "academy@ok hdfc" } } })).toThrow(/UPI/);
     // Designs saved before these settings existed: students may write and share links, nothing else.

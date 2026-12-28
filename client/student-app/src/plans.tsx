@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { ExternalLink, Play, Salad, Dumbbell, Video } from "lucide-react";
-import type { AppContent, AppItem, PlanSection } from "@/lib/student-app/config";
+import { isUploadedVideo, type AppContent, type AppItem, type PlanSection } from "@/lib/student-app/config";
 import { isoWeekday } from "@/lib/student-app/time";
 import { WEEKDAYS } from "./blocks";
 import { Beats, EmptyScreen, Picture } from "./components";
 import { dayKey } from "./lib/dates";
 import { useTicks } from "./lib/ticks";
+import { Player } from "./player";
 import type { ScreenProps } from "./screens";
 
 const onDay = (section: PlanSection, weekday: number) => !section.days.length || section.days.includes(weekday);
@@ -112,18 +113,27 @@ function youtubeStill(link: string): string | null {
 }
 
 export function VideoGrid({ items }: { items: AppItem[] }) {
+  const [playing, setPlaying] = useState<AppItem | null>(null);
   return (
-    <div className="video-grid">
-      {items.map((video) => {
-        const picture = video.imageRef ?? youtubeStill(video.link ?? "");
-        return (
-          <a key={video.id} href={video.link ?? undefined} target="_blank" rel="noopener noreferrer">
-            <div className={`thumb bg-${video.background}`}>{picture ? <Picture source={picture} /> : null}<span><Play size={20} aria-hidden="true" /></span></div>
-            <span className="row-main"><b>{video.title}</b>{video.body ? <small>{video.body}</small> : null}</span>
-          </a>
-        );
-      })}
-    </div>
+    <>
+      <div className="video-grid">
+        {items.map((video) => {
+          const link = video.link ?? "";
+          const uploaded = isUploadedVideo(link);
+          const picture = video.imageRef ?? youtubeStill(link);
+          const inner = (
+            <>
+              <div className={`thumb bg-${video.background}`}>{picture ? <Picture source={picture} /> : null}<span><Play size={20} aria-hidden="true" /></span></div>
+              <span className="row-main"><b>{video.title}</b>{video.body ? <small>{video.body}</small> : null}</span>
+            </>
+          );
+          return uploaded
+            ? <button key={video.id} type="button" className="video-open" onClick={() => setPlaying(video)}>{inner}</button>
+            : <a key={video.id} href={link || undefined} target="_blank" rel="noopener noreferrer">{inner}</a>;
+        })}
+      </div>
+      {playing?.link ? <Player title={playing.title} source={playing.link} onClose={() => setPlaying(null)} /> : null}
+    </>
   );
 }
 

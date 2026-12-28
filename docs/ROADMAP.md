@@ -115,6 +115,8 @@ Branch-scoped connectors, devices and member mappings already exist. Add:
 
 ### Phase 4: Storage and media (goals 2 and 5)
 
+> Partly built in December 2026: on-device photo and video compression with an HD switch, video uploads to R2, a 9 GB cap and clean-up of unused files (see [STUDENT_APP.md](STUDENT_APP.md)). Differences from the plan below: one 720p rendition, no ffmpeg.wasm fallback and no Android plugin (the Android app uses the same WebCodecs path). Still open: per-upload-type "link only" settings, course renditions and protected playback.
+
 - **Storage policy setting** per branch: for each upload type (chat media, course video, documents, gallery) the admin chooses **"link only"** (Google Drive / YouTube unlisted / any URL) or **"direct upload"** (R2), with a size cap. Show remaining R2 quota on the settings page.
 - **Uploads** go browser → R2 directly with short-lived presigned URLs, so files never pass through Workers CPU or Supabase.
 - **All compression happens on the sender's device. There is no server transcoding.** This is free, keeps Workers inside the 10 ms CPU limit, and works with Cloudflare + Supabase free because the server only ever receives the already-small file.

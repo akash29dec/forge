@@ -17,13 +17,13 @@ Staff control it on **Studio → Student App** (`/student-app`), with a live pre
 | Banners | Text banners, or "Show only the picture" for ready-made posters (best at 2:1, for example 1200 × 600) |
 | **Content:** Shout outs | A title, up to 10 students with a note each, and optionally ranked places. Other students see a first name and an initial |
 | Practice plans, Diet plans | Days or meals with lines students tick off. Ticks stay on the phone and start again every day |
-| Videos | Titles with a YouTube, Google Drive or other https link, grouped under headings |
+| Videos | An uploaded video, or a YouTube, Google Drive or other https link, grouped under headings |
 | Events | Events and who is coming |
 | Notifications | Messages under the bell, now or at a set time |
 | **Requests:** Slot booking | Weekly times students can book (personal training, studio practice, trials), limits, closed days, and who has booked |
 | Leave | Approve or decline requests, with a note to the student |
 | **Settings:** Payments | The academy's UPI ID and a note for the Payments screen |
-| Group chat | What students may send, and whether there is a group for the whole academy. **Messages are not connected yet**; see below |
+| Group chat | What students may send, photos and videos for each group separately, and whether there is a group for the whole academy. Super admins and Branch admins only. **Messages are not connected yet**; see below |
 
 Shout outs, plans, videos, notifications and slots go to everyone or to any mix of batches, dance styles and single students.
 
@@ -53,9 +53,26 @@ The logo in the side menu and the academy's colour come from **Appearance & menu
 - The app keeps a student signed in for 60 days without use, 180 days at most (`FORGE_APP_SESSION_IDLE_DAYS`, `FORGE_APP_SESSION_ABSOLUTE_DAYS`). Signing out deletes everything saved on the phone.
 - The service worker covers `/app/` only. The staff portal keeps its no-cache policy.
 
-## Picture and animation uploads (optional)
+## Photos and videos
 
-Until this is set up, staff can paste `https://` links. Files go from the browser straight to Cloudflare R2; only the file name is stored in the database.
+Everything is made smaller **on the sender's own phone or computer** before it is sent. No server or paid service touches the file (code in `client/src/lib/media`).
+
+| What | Without HD (the default) | With HD |
+| --- | --- | --- |
+| Photo | Longest side 1600 px, WebP (JPEG on Safari), usually under 600 KB | The original, up to 25 MB |
+| Video | MP4, 720p, about 1.6 Mbps at 30 frames a second (about 12 MB a minute; more at 60), using the device's video chip where there is one | The original MP4, MOV or WebM, up to 500 MB |
+
+HD is off again after every upload. In both cases the place, phone model and other hidden details are removed from the file.
+
+How much smaller a video gets depends on the original. A 1 GB phone recording of about 8 minutes at 1080p comes out near 100 MB. A video that is already compressed (from WhatsApp or a download) shrinks little or not at all, and is then sent as it is. A browser that cannot shrink or open a video says so; iPhone HEVC videos are best sent from the iPhone itself. Keep the screen on while a video is being prepared.
+
+## Uploads (optional)
+
+Until this is set up, staff paste `https://` links and the upload buttons are hidden. Files go from the browser straight to Cloudflare R2; only the file name is stored in the database. R2 is free up to 10 GB; Cloudflare asks you to add an R2 subscription at checkout before the first bucket, and charges only past the free amount.
+
+- Uploads stop at **9 GB** used. That is about 12 hours of video without HD.
+- A file that nothing shows any more (a deleted video, a replaced picture) is removed the next time someone uploads, once it is two days old. So the bucket must belong to **this database only**: a second copy of Forge pointed at it would delete these files.
+- Videos need the internet to play. They are not kept on the phone.
 
 1. Create a private R2 bucket, for example `forge-media`.
 2. Create an R2 API token with Object Read & Write on that bucket only.
@@ -92,7 +109,10 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 
 ## Later: group chat
 
-The chat screens and the sending rules exist. Until messages are connected, everyone sees the same messages marked as examples and cannot type. Staff can hide the menu line under Settings → Group chat. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages, with the saved rules checked on the server, and photos and videos shrunk on the phone before they go to R2.
+The chat screens and the sending rules exist, and the preview on the staff page lets you try attaching a photo or video (it is shrunk, shown and not sent). Until messages are connected, everyone sees the same messages marked as examples and students cannot type. Staff can hide the menu line under Settings → Group chat. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages. When that is built:
+
+- The server must check `groupRules()` for the group before it accepts a message or gives a student an upload link; hiding a button stops nobody.
+- Keep chat files under their own prefix (not `media/`), or add them to `USED_FILES_SQL` in `student-app-media.ts`, or the clean-up deletes them.
 
 ## Later: courses and offline video
 

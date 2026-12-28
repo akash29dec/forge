@@ -11,7 +11,7 @@ import type { AdminItem, ItemInput, StudentNames } from "@/lib/student-app/admin
 import { APP_SCREENS, isButtonTarget, isWebLink, type ItemKind, type PlanSection } from "@/lib/student-app/config";
 import { fromField, toField } from "@/lib/student-app/time";
 import { chosenStatus, EditorButtons } from "./content-editors";
-import { BackgroundField, Field, hintClass, inputClass, labelClass, PictureField, type FieldContext } from "./fields";
+import { BackgroundField, Field, hintClass, inputClass, labelClass, PictureField, VideoField, type FieldContext } from "./fields";
 import { moved, MoveButtons } from "./home-designer";
 import { TargetsField, targetsText } from "./targets-field";
 
@@ -20,7 +20,7 @@ export const KIND_TEXT: Record<ItemKind, KindText> = {
   shoutout: { one: "Shout out", add: "New shout out", edit: "Edit shout out", empty: "No shout outs yet. Praise a student, or list a batch's top three.", title: "Title, for example Stars of December", body: "Message (optional)", from: "Show from" },
   practice: { one: "Practice plan", add: "New practice plan", edit: "Edit practice plan", empty: "No practice plans yet. Write one and give it to a student, a batch or a style.", title: "Plan name", body: "Note at the top (optional)", from: "Starts" },
   diet: { one: "Diet plan", add: "New diet plan", edit: "Edit diet plan", empty: "No diet plans yet. Write one and give it to a student, a batch or a style.", title: "Plan name", body: "Note at the top (optional)", from: "Starts" },
-  video: { one: "Video", add: "New video", edit: "Edit video", empty: "No videos yet. Paste a YouTube or Google Drive link to share a lesson.", title: "Title", body: "Short description (optional)", from: "Show from" },
+  video: { one: "Video", add: "New video", edit: "Edit video", empty: "No videos yet. Paste a YouTube or Google Drive link, or upload a video, to share a lesson.", title: "Title", body: "Short description (optional)", from: "Show from" },
   notification: { one: "Notification", add: "New notification", edit: "Edit notification", empty: "Nothing sent yet. Notifications show under the bell in the app.", title: "Title", body: "Message (optional)", from: "Send at" },
 };
 
@@ -160,7 +160,9 @@ export function ItemEditor({ value, editing, busy, onChange, onSave, onCancel, c
       }}>
         <Field id="item-title" label={text.title} wide><input id="item-title" required maxLength={120} value={value.title} onChange={(e) => set({ title: e.target.value })} className={inputClass} /></Field>
         {value.kind === "video" ? <>
-          <Field id="item-video" label="Video link" hint="YouTube, Google Drive or any https link. YouTube pictures appear by themselves."><input id="item-video" type="url" required pattern="https://.*" placeholder="https://" value={value.link ?? ""} onChange={(e) => set({ link: e.target.value.trim() || null })} className={inputClass} /></Field>
+          <VideoField id="item-video" value={value.link} context={context}
+            // The still from the video becomes its picture, unless one was chosen already.
+            onChange={(link, posterRef) => set({ link, imageRef: value.imageRef ?? posterRef ?? null })} />
           <Field id="item-group" label="List it under (optional)" hint="Videos with the same heading are shown together."><input id="item-group" list="item-groups" maxLength={40} placeholder="Kathak basics" value={value.data.group ?? ""} onChange={(e) => set({ data: { ...value.data, group: e.target.value || null } })} className={inputClass} />
             <datalist id="item-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></Field>
         </> : null}
