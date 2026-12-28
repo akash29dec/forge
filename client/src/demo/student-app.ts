@@ -1,5 +1,5 @@
 import type {
-  AdminBanner, AdminBooking, AdminContent, AdminEvent, AdminItem, AdminLeave, AdminSlot, BannerInput, EventInput, EventReply, ItemInput, SlotInput, StudentNames,
+  AdminBanner, AdminBooking, AdminContent, AdminEvent, AdminItem, AdminLeave, AdminSlot, BannerInput, EventInput, EventReply, ItemInput, SlotInput, StudentNames, Uploaded,
 } from "@/lib/student-app/admin-api";
 import { defaultSettings, normalizeSettings, type AppSettings } from "@/lib/student-app/config";
 
@@ -148,5 +148,5 @@ export const demoStudentApp = {
   async answerLeave(request: { id: string; version: number }, answer: { status: "approved" | "declined"; staffNote: string | null }): Promise<unknown> {
     return change((state) => upsert(state.leave, { ...answer, decidedAt: new Date().toISOString() }, "lve", {}, request));
   },
-  async upload(): Promise<string> { throw new Error("Uploads need the live app. Paste a link in demo mode."); },
+  async upload(): Promise<Uploaded> { throw new Error("Uploads need the live app. Paste a link in demo mode."); },
 };

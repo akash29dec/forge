@@ -125,7 +125,7 @@ export const APP_SCREENS = [
   { key: "profile", label: "Profile", icon: "user", start: true },
 ] as const;
 
-export const MEDIA_KEY = /^media\/[A-Za-z0-9_-]{2,64}\/[a-f0-9]{32}\.(webp|jpg|png|lottie|json)$/;
+export const MEDIA_KEY = /^media\/[A-Za-z0-9_-]{2,64}\/[a-f0-9]{32}\.(webp|jpg|png|lottie|json|mp4|webm)$/;
 const LINK_URL = /^(https:\/\/[^\s"'<>\\]+|tel:\+?[0-9 ()-]{5,20}|mailto:[^\s"'<>\\]+@[^\s"'<>\\]+)$/i;
 
 function isHttps(value: string): boolean {
@@ -164,6 +164,10 @@ export function isButtonTarget(value: string): boolean {
 /** A web address: a video, or more about a line in a plan. */
 export const isWebLink = isHttps;
 
+/** A video file the academy uploaded, as opposed to a link to one elsewhere. */
+export const isUploadedVideo = (value: string): boolean => MEDIA_KEY.test(value) && /\.(mp4|webm)$/.test(value);
+export const isVideoRef = (value: string): boolean => isUploadedVideo(value) || isHttps(value);
+
 export function isLinkUrl(value: string): boolean {
   return value.length <= 600 && LINK_URL.test(value);
 }
@@ -178,20 +182,34 @@ export const CHAT_MEDIA = [
   { key: "files", label: "Documents" },
 ] as const;
 export type ChatMedia = (typeof CHAT_MEDIA)[number]["key"];
+/** Groups whose photo and video rule differs from the one for all groups. */
+export type GroupMedia = Record<string, { pictures: boolean; videos: boolean }>;
+export const ACADEMY_GROUP = "academy";
+export const MAX_GROUP_RULES = 80;
+export const GROUP_ID = /^[A-Za-z0-9_-]{2,64}$/;
+
 export interface AppExtras {
   /** Shown on the Payments screen. With a UPI ID students can pay from any UPI app. */
   pay: { upiId: string | null; payee: string | null; note: string | null };
   /** What students may send. Staff may always send everything. */
-  chat: { students: Record<ChatMedia, boolean>; academyGroup: boolean };
+  chat: { students: Record<ChatMedia, boolean>; groups: GroupMedia; academyGroup: boolean };
   /** A line above the leave form, such as how early to ask. */
   leave: { note: string | null };
 }
 export const UPI_ID = /^[A-Za-z0-9._-]{2,64}@[A-Za-z][A-Za-z0-9]{1,31}$/;
 export const defaultExtras = (): AppExtras => ({
   pay: { upiId: null, payee: null, note: null },
-  chat: { students: { text: true, links: true, pictures: false, videos: false, files: false }, academyGroup: true },
+  chat: { students: { text: true, links: true, pictures: false, videos: false, files: false }, groups: {}, academyGroup: true },
   leave: { note: null },
 });
+
+/**
+ * What students may send in one group. The server must use this too when
+ * messages are connected: hiding a button stops nobody.
+ */
+export function groupRules(chat: AppExtras["chat"], groupId: string): Record<ChatMedia, boolean> {
+  return { ...chat.students, ...chat.groups[groupId] };
+}
 
 function normalizeExtras(value: unknown): AppExtras {
   const raw = record(value);
@@ -205,6 +223,8 @@ function normalizeExtras(value: unknown): AppExtras {
     pay: { upiId: upiId && UPI_ID.test(upiId) ? upiId : null, payee: text(pay.payee, 60), note: text(pay.note, 300) },
     chat: {
       students: Object.fromEntries(CHAT_MEDIA.map(({ key }) => [key, typeof students[key] === "boolean" ? students[key] : start.chat.students[key]])) as Record<ChatMedia, boolean>,
+      groups: Object.fromEntries(Object.entries(record(chat.groups)).filter(([id]) => GROUP_ID.test(id)).slice(0, MAX_GROUP_RULES)
+        .map(([id, value]) => [id, { pictures: record(value).pictures === true, videos: record(value).videos === true }])),
       academyGroup: chat.academyGroup !== false,
     },
     leave: { note: text(record(raw.leave).note, 300) },

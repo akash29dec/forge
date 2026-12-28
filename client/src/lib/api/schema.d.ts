@@ -2698,7 +2698,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Redirect to a short-lived download link */
+        /** Redirect to a short-lived download link, or return it with link=1 */
         get: operations["OpenStudentAppMedia"];
         put?: never;
         post?: never;
@@ -3925,6 +3925,13 @@ export interface components {
                         files: boolean;
                     };
                     academyGroup: boolean;
+                    /** @description Photo and video rules for single groups, by batch id or 'academy' */
+                    groups?: {
+                        [key: string]: {
+                            pictures: boolean;
+                            videos: boolean;
+                        };
+                    };
                 };
                 leave: {
                     note?: null | string;
@@ -3975,7 +3982,7 @@ export interface components {
         };
         StudentAppUploadRequest: {
             /** @enum {string} */
-            contentType: "image/webp" | "image/jpeg" | "image/png" | "application/zip" | "application/json";
+            contentType: "image/webp" | "image/jpeg" | "image/png" | "video/mp4" | "video/webm" | "application/zip" | "application/json";
             /** Format: int32 */
             size: number;
         };
@@ -8427,7 +8434,9 @@ export interface operations {
     };
     OpenStudentAppMedia: {
         parameters: {
-            query?: never;
+            query?: {
+                link?: "1";
+            };
             header?: never;
             path: {
                 branchId: string;
@@ -8437,6 +8446,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Found */
             302: {
                 headers: {

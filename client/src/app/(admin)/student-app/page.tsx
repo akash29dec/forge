@@ -311,7 +311,7 @@ export default function StudentAppPage() {
                 })} />
                 </> : tab === "menu" ? <MenuDesigner value={design.menu} onChange={(menu) => setDesign({ ...design, menu })} /> : tab === "leave" ? <LeaveNoteDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} />
                   : tab === "pay" ? <PayDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} />
-                    : tab === "chat" ? <ChatDesigner value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} menuVisible={chatLine?.visible ?? false}
+                    : tab === "chat" ? <ChatDesigner batches={batches} value={design.extras} onChange={(extras) => setDesign({ ...design, extras })} menuVisible={chatLine?.visible ?? false}
                       onMenuVisible={(visible) => setDesign({ ...design, menu: design.menu.map((m) => (m.target === "screen:chat" ? { ...m, visible } : m)) })} /> : <>
                 <LookDesigner value={design.look} onChange={(look) => { setPreviewTheme(null); setDesign({ ...design, look }); }} />
                 <MotionDesigner value={design.motion} onChange={(motion) => setDesign({ ...design, motion })} context={context} />

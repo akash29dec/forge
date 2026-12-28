@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ChevronRight, FileText, Image, MessagesSquare, Play, Send, Video } from "lucide-react";
-import { CHAT_MEDIA, type AppPersonal, type AppSettings, type ChatMedia } from "@/lib/student-app/config";
+import { CHAT_MEDIA, groupRules, type AppPersonal, type AppSettings, type ChatMedia } from "@/lib/student-app/config";
+import { Attachment, type Sent } from "./attach";
 import { Empty, EmptyScreen, initials } from "./components";
 import { isPreview } from "./lib/mode";
 import { hrefFor } from "./lib/route";
@@ -12,7 +13,7 @@ import type { ScreenProps } from "./screens";
  * designer's preview lets you type.
  */
 
-interface Message { from: string | null; text: string; at: string; media?: "pictures" | "videos" }
+interface Message { from: string | null; text: string; at: string; media?: "pictures" | "videos"; sent?: Sent }
 const SAMPLE: Message[] = [
   { from: "Meera Nair", text: "Lovely energy today! Please practise the last two counts slowly at home.", at: "6:42 pm" },
   { from: "Meera Nair", text: "Here is the full sequence.", at: "6:44 pm", media: "videos" },
@@ -20,6 +21,7 @@ const SAMPLE: Message[] = [
   { from: "Meera Nair", text: "Yes, red. Reach by 5 pm.", at: "7:12 pm" },
 ];
 const MEDIA_ICONS = { pictures: Image, videos: Video, files: FileText } as const;
+const ACCEPT = { pictures: "image/*", videos: "video/*,.mkv" } as const;
 
 interface Group { id: string; name: string; note: string }
 function groupsFor(settings: AppSettings, me: AppPersonal, academy: string): Group[] {
@@ -56,9 +58,10 @@ export function rulesText(rules: Record<ChatMedia, boolean>): string {
 export function ChatThread({ data, me, content, id }: ScreenProps & { id: string }) {
   const [own, setOwn] = useState<Message[]>([]);
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const group = groupsFor(content.settings, me, data.brand?.name ?? "Academy").find((g) => g.id === id);
   if (!group) return <Empty>You are not in this group.</Empty>;
-  const rules = content.settings.extras.chat.students;
+  const rules = groupRules(content.settings.extras.chat, id);
   const live = isPreview();
   const send = (e: FormEvent) => {
     e.preventDefault();
@@ -73,21 +76,35 @@ export function ChatThread({ data, me, content, id }: ScreenProps & { id: string
         {[...SAMPLE, ...own].map((m, i) => (
           <div key={i} className={`bubble${m.from ? "" : " own"}`}>
             {m.from ? <b>{m.from}</b> : null}
-            {m.media ? <div className="thumb bg-ocean"><span><Play size={20} aria-hidden="true" /></span></div> : null}
+            {m.media ? <div className="thumb bg-ocean">{m.sent?.picture ? <img src={m.sent.picture} alt="" /> : null}{m.media === "videos" ? <span><Play size={20} aria-hidden="true" /></span> : null}</div> : null}
+            {m.sent ? <small>{m.sent.size}</small> : null}
             {m.text}<time>{m.at}</time>
           </div>
         ))}
       </div>
-      {rules.text || rules.links ? (
-        <form className="composer" onSubmit={send}>
-          {(["pictures", "videos", "files"] as const).filter((key) => rules[key]).map((key) => {
-            const Icon = MEDIA_ICONS[key];
-            return <button key={key} type="button" className="icon-button" disabled={!live} aria-label={`Send ${CHAT_MEDIA.find((m) => m.key === key)!.label.toLowerCase()}`}><Icon size={22} aria-hidden="true" /></button>;
-          })}
-          <input aria-label="Message" disabled={!live} placeholder={!live ? "Chat opens soon" : rules.links ? "Message or link" : "Message"} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
-          <button className="icon-button send" disabled={!live} aria-label="Send"><Send size={20} aria-hidden="true" /></button>
-        </form>
-      ) : null}
+      {/* Stays at the bottom of the screen: the chosen file above the message box. */}
+      <div className="dock">
+        {file ? (
+          <Attachment key={`${file.name}.${file.size}.${file.lastModified}`} file={file} onCancel={() => setFile(null)}
+            onSend={(sent) => { setOwn([...own, { from: null, text: "", at: "now", media: sent.kind === "video" ? "videos" : "pictures", sent }]); setFile(null); }} />
+        ) : null}
+        {rules.text || rules.links || rules.pictures || rules.videos ? (
+          <form className="composer" onSubmit={send}>
+            {(["pictures", "videos", "files"] as const).filter((key) => rules[key]).map((key) => {
+              const Icon = MEDIA_ICONS[key];
+              const label = `Send ${CHAT_MEDIA.find((m) => m.key === key)!.label.toLowerCase()}`;
+              return key === "files" || !live ? <button key={key} type="button" className="icon-button" disabled={!live} aria-label={label}><Icon size={22} aria-hidden="true" /></button> : (
+                <label key={key} className="icon-button">
+                  <Icon size={22} aria-hidden="true" />
+                  <input type="file" className="sr-only" aria-label={label} accept={ACCEPT[key]} onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ""; }} />
+                </label>
+              );
+            })}
+            <input aria-label="Message" disabled={!live || !(rules.text || rules.links)} placeholder={!live ? "Chat opens soon" : rules.links ? "Message or link" : "Message"} maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} />
+            <button className="icon-button send" disabled={!live} aria-label="Send"><Send size={20} aria-hidden="true" /></button>
+          </form>
+        ) : null}
+      </div>
     </>
   );
 }

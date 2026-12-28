@@ -14,6 +14,7 @@ const CONTENT_SECURITY_POLICY = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   // Uploads for the student app go straight from the browser to R2 (presigned links).
   "connect-src 'self' https://*.r2.cloudflarestorage.com",
+  "media-src 'self' blob: https://*.r2.cloudflarestorage.com",
   "worker-src 'self'",
 ].join("; ");
 
@@ -32,6 +33,7 @@ const STUDENT_APP_CSP = [
   "style-src 'self' 'unsafe-inline'",
   "script-src 'self' 'wasm-unsafe-eval'",
   "connect-src 'self' blob: https:",
+  "media-src 'self' blob: https:",
   "worker-src 'self'",
 ].join("; ");
 

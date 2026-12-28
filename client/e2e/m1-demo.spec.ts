@@ -293,7 +293,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
     await page.getByRole("button", { name: "Settings", exact: true }).last().click();
     await page.getByRole("button", { name: "Group chat", exact: true }).click();
-    await page.getByRole("checkbox", { name: "Photos" }).check();
+    await page.getByRole("checkbox", { name: "Photos", exact: true }).check();
     await expect(phone.getByText(/photos/i)).toBeVisible();
     await page.getByRole("button", { name: "Save settings" }).click();
     await expect(page.getByText("Everything is saved.")).toBeVisible();

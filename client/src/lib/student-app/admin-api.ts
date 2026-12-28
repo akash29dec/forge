@@ -74,12 +74,10 @@ export function useStudentAppApi() {
       answerLeave: (request: { id: string; version: number }, answer: { status: "approved" | "declined"; staffNote: string | null }) =>
         write<unknown>("PATCH", `/leave/${request.id}`, answer, request.version),
       /** Sends a file straight to R2 and returns the reference to save. */
-      async upload(file: Blob): Promise<string> {
-        const ticket = await write<{ ref: string; uploadUrl: string; contentType: string }>("POST", "/media", { contentType: file.type, size: file.size });
-        const response = await fetch(ticket.uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": ticket.contentType } })
-          .catch(() => null);
-        if (!response?.ok) throw new Error("The file could not be uploaded. Check the storage bucket's CORS rule in docs/STUDENT_APP.md.");
-        return ticket.ref;
+      async upload(file: Blob, options: UploadOptions = {}): Promise<Uploaded> {
+        const ticket = await write<Uploaded & { uploadUrl: string; contentType: string }>("POST", "/media", { contentType: file.type, size: file.size });
+        await put(ticket.uploadUrl, ticket.contentType, file, options);
+        return { ref: ticket.ref, storage: ticket.storage };
       },
     };
   }, [apiFetch, demo]);
@@ -88,32 +86,26 @@ export type StudentAppApi = ReturnType<typeof useStudentAppApi>;
 
 // ---------- Files ----------
 
-const MAX_PICTURE_BYTES = 600_000;
+export interface Uploaded { ref: string; storage?: { usedBytes: number; limitBytes: number } }
+export interface UploadOptions { onProgress?: (done: number) => void; signal?: AbortSignal }
 
-/** Shrinks a photo in the browser (longest side 1280 px, WebP) before it is uploaded. */
-export async function shrinkPicture(file: File): Promise<Blob> {
-  const url = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode().catch(() => { throw new Error("This file could not be read as a picture."); });
-    for (const [edge, quality] of [[1280, 0.82], [1080, 0.72], [800, 0.65]] as const) {
-      const scale = Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Pictures cannot be prepared in this browser.");
-      context.imageSmoothingQuality = "high";
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", quality));
-      // Browsers without WebP encoding answer with PNG, which the server also accepts when small enough.
-      if (blob && blob.size <= MAX_PICTURE_BYTES) return blob;
-    }
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-  throw new Error("This picture is too detailed. Try a smaller one.");
+/** XMLHttpRequest because fetch cannot say how much of a large video has gone. */
+function put(url: string, contentType: string, file: Blob, { onProgress, signal }: UploadOptions): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const request = new XMLHttpRequest();
+    const stop = () => request.abort();
+    const failed = () => reject(new Error("The file could not be uploaded. Check your connection, and the storage bucket's CORS rule in docs/STUDENT_APP.md."));
+    request.open("PUT", url);
+    request.setRequestHeader("Content-Type", contentType);
+    request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress?.(event.loaded / event.total); };
+    request.onload = () => (request.status >= 200 && request.status < 300 ? resolve() : failed());
+    request.onerror = failed;
+    request.onabort = () => reject(new DOMException("Upload stopped.", "AbortError"));
+    request.onloadend = () => signal?.removeEventListener("abort", stop);
+    signal?.addEventListener("abort", stop, { once: true });
+    request.send(file);
+  });
 }
 
 /** Lottie files keep their bytes; only the type is made explicit, because browsers do not know .lottie. */

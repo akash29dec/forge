@@ -4641,7 +4641,7 @@
         "tags": [
           "Forge.Api"
         ],
-        "summary": "Redirect to a short-lived download link",
+        "summary": "Redirect to a short-lived download link, or return it with link=1",
         "operationId": "OpenStudentAppMedia",
         "parameters": [
           {
@@ -4659,9 +4659,23 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "OK"
+          },
           "302": {
             "description": "Found"
           }
@@ -8581,6 +8595,25 @@
                   },
                   "academyGroup": {
                     "type": "boolean"
+                  },
+                  "groups": {
+                    "type": "object",
+                    "description": "Photo and video rules for single groups, by batch id or 'academy'",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "pictures",
+                        "videos"
+                      ],
+                      "properties": {
+                        "pictures": {
+                          "type": "boolean"
+                        },
+                        "videos": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
                   }
                 }
               },
@@ -8771,6 +8804,8 @@
               "image/webp",
               "image/jpeg",
               "image/png",
+              "video/mp4",
+              "video/webm",
               "application/zip",
               "application/json"
             ]
