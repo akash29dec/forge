@@ -34,8 +34,13 @@ export interface AppData {
 }
 type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies">;
 
-/** Coming back to the app within this time shows saved data without asking the server. */
-export const FRESH_MS = 10 * 60_000;
+/**
+ * How new changes from the academy arrive without a refresh: the app asks when the
+ * student comes back to it, and when they touch it. It never asks while it lies
+ * unused, so an open app costs nothing until someone uses it.
+ */
+const RETURN_MS = 15_000;
+const TOUCH_MS = 60_000;
 
 let state: AppData = {
   phase: "starting", brand: null, content: null, me: null, hashes: {}, syncedAt: null, syncing: false,
@@ -104,10 +109,19 @@ export function syncIfStale() {
     return;
   }
   const waiting = Object.keys(state.pendingReplies).length > 0;
-  if (waiting || !state.syncedAt || Date.now() - state.syncedAt > FRESH_MS) void sync();
+  if (waiting || !state.syncedAt || Date.now() - state.syncedAt > RETURN_MS) void sync();
+}
+
+/** When the server was last asked, answered or not, so touches never pile up requests on a bad connection. */
+let askedAt = 0;
+
+/** Called on every touch and key press. */
+export function syncOnUse() {
+  if (state.phase === "ready" && state.online && !state.needsSignIn && Date.now() - askedAt > TOUCH_MS) void sync();
 }
 
 async function run(manual: boolean): Promise<void> {
+  askedAt = Date.now();
   setState({ syncing: true, ...(manual ? { notice: null } : {}) });
   try {
     await sendReplies();

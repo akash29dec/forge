@@ -46,7 +46,7 @@ The logo in the side menu and the academy's colour come from **Appearance & menu
 ## How offline works
 
 - The app draws from the copy saved on the phone (IndexedDB), then sends one request: `GET /api/v1/app/sync?have=...`. `have` lists a hash of each part it holds (brand, content, personal). Postgres compares the hashes and returns only the parts that changed, so an up-to-date app costs one tiny response.
-- It asks when it opens, when it comes back to the front after 10 minutes, when the connection returns and when the student taps Refresh in the side menu. It never polls.
+- It asks when it opens, when the student comes back to it, when the connection returns, when the student touches it and the last check is over a minute old, and when they tap Refresh in the side menu. New banners and other changes appear at that moment, with no page reload. It never polls: an app that lies open unused asks nothing.
 - Pictures and animations are downloaded once and kept on the phone. The six built-in animations are inside the app.
 - "I'm coming" works offline and is sent later.
 - A new version of the PWA is fetched in the background. It is offered with an Update button, and otherwise used the next time the app opens. The preview on the staff page always loads the newest version.
@@ -134,4 +134,4 @@ Not built yet. The plan this app leaves room for:
 - **Limits**: Android can also block screenshots and screen recording. An iPhone PWA cannot, and Safari may clear saved data, so protected offline video is an Android feature. Nothing stops a second phone filming the screen.
 - **Selling**: Google Play requires its own billing for digital courses sold inside the app. In India another payment method may be offered [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en). The alternative is to sell on the website and let the app only play what was bought, with [no payment link in the app](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en).
 
-Also not built: push notifications (they need a Firebase project). New banners and events appear the next time the app updates.
+Also not built: push notifications (they need a Firebase project). New banners and events appear when the student next opens or touches the app.

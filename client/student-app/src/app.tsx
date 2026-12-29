@@ -6,7 +6,7 @@ import { isPreview } from "./lib/mode";
 import { hideSplash, isNative, matchStatusBar, onBackButton, onResume } from "./lib/native";
 import { buildFeed, unreadCount } from "./lib/feed";
 import { goBack, hrefFor, parseRoute, useHash } from "./lib/route";
-import { setState, syncIfStale, useApp, type AppData } from "./lib/store";
+import { setState, syncIfStale, syncOnUse, useApp, type AppData } from "./lib/store";
 import { applyTheme, useStill } from "./lib/theme";
 import { useAppUpdate } from "./lib/update";
 import { SideMenu } from "./menu";
@@ -99,8 +99,16 @@ export function App() {
     const offline = () => setState({ online: false });
     window.addEventListener("online", online);
     window.addEventListener("offline", offline);
+    window.addEventListener("pointerdown", syncOnUse, { passive: true });
+    window.addEventListener("keydown", syncOnUse);
     const stop = onResume(syncIfStale);
-    return () => { window.removeEventListener("online", online); window.removeEventListener("offline", offline); stop(); };
+    return () => {
+      window.removeEventListener("pointerdown", syncOnUse);
+      window.removeEventListener("keydown", syncOnUse);
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+      stop();
+    };
   }, []);
   // Each screen starts at its top.
   useEffect(() => { page.current?.scrollTo(0, 0); }, [route.screen, route.id]);
