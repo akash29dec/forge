@@ -98,4 +98,42 @@ describe("Student app offline", () => {
     expect(app.getState()).toMatchObject({ phase: "signed-out", me: null, content: null });
     expect(saved.get("data")).toMatchObject({ me: null, content: null });
   });
+
+  it("picks up changes when the student returns or touches the app, and asks nothing while it lies unused", async () => {
+    answer = online;
+    const app = await openApp();
+    await app.signIn("a@example.com", "pw");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const later = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
+      const settle = () => vi.waitFor(() => expect(app.getState().syncing).toBe(false));
+      calls = [];
+      later(10);
+      app.syncIfStale();
+      app.syncOnUse();
+      expect(calls).toEqual([]);
+      later(10);
+      app.syncIfStale();
+      await settle();
+      expect(calls).toHaveLength(1);
+      later(50);
+      app.syncOnUse();
+      expect(app.getState().syncing).toBe(false);
+      later(11);
+      app.syncOnUse();
+      app.syncOnUse();
+      await settle();
+      expect(calls).toHaveLength(2);
+      // A connection that fails is not tried again on every touch.
+      answer = offline;
+      later(61);
+      app.syncOnUse();
+      await settle();
+      app.syncOnUse();
+      expect(app.getState().syncing).toBe(false);
+      expect(calls).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
