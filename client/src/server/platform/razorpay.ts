@@ -43,7 +43,7 @@ export async function razorpay<T>(keys: RazorpayKeys, method: "GET" | "POST", pa
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
-      redirect: "error",
+      redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
