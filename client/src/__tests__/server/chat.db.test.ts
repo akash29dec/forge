@@ -238,4 +238,17 @@ describe.skipIf(!url)("Group chat and student logins on a real database", () => 
     await expect(open()).rejects.toThrow(/not in this group/);
     expect(await chatOf(made.id)).toEqual([]);
   });
+
+  it("keeps a batch's fee with it, and shows the amount only to people who may see fee plans", async () => {
+    const plan = await call<{ id: string }>("POST", "/plans", { body: { name: "Juniors fee", durationDays: 30, priceMinor: 200, freezeAllowed: false, maxFreezeDays: 0 } });
+    const id = await newBatch("With fee", "06:00", { planId: plan.id });
+    type Row = { id: string; planId: string | null; feeMinor: number | null; feeDays: number | null; feeVersionId: string | null };
+    const listed = async (as?: Session) => (await call<{ items: Row[] }>("GET", "/batches", { as })).items.find((b) => b.id === id);
+    expect(await listed()).toMatchObject({ planId: plan.id, feeMinor: 200, feeDays: 30 });
+    expect((await listed())!.feeVersionId).toBeTruthy();
+    const [trainer] = await sql<{ id: string }>("INSERT INTO forge.trainers (id,branch_id,name,specialty,status,version,created_at) VALUES ($1,$2,'Ravi','','active',1,now()) RETURNING id", [`tr_${run}`, B]);
+    await sql("UPDATE forge.batches SET instructor_id=$2 WHERE id=$1", [id, trainer!.id]);
+    expect(await listed(staff("trainer", { trainerId: trainer!.id }))).toMatchObject({ planId: null, feeMinor: null });
+    await expect(newBatch("Bad fee", "07:00", { planId: "pl_elsewhere" })).rejects.toThrow(/Fee plan not found/);
+  });
 });

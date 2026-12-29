@@ -8274,6 +8274,13 @@
       "BatchRequest": {
         "type": "object",
         "properties": {
+          "planId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fee plan that students of this batch are billed on."
+          },
           "name": {
             "type": "string"
           },
