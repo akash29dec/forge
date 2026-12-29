@@ -394,7 +394,7 @@ async function dispatchDueReminders(context: Context) {
           Authorization: `Bearer ${secretKey}`,
         },
         body: payloadBody,
-        redirect: "error",
+        redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
         signal: typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(8000) : undefined,
       });
 

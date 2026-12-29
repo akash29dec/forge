@@ -67,7 +67,9 @@ export function pushAuthorization(keys: PushKeys, endpoint: string, contact: str
   } });
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
   const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + 12 * 3600, sub: contact })}`;
-  const signature = sign("sha256", Buffer.from(unsigned), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  // As PEM text: Workers do not accept the key object next to `dsaEncoding`.
+  const pem = key.export({ type: "pkcs8", format: "pem" });
+  const signature = sign("sha256", Buffer.from(unsigned), { key: pem, dsaEncoding: "ieee-p1363" }).toString("base64url");
   return `vapid t=${unsigned}.${signature}, k=${keys.publicKey}`;
 }
 
@@ -79,7 +81,7 @@ export async function sendPush(target: PushTarget, message: object, authorizatio
       method: "POST",
       headers: { Authorization: authorization, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "86400", Urgency: "normal" },
       body: new Uint8Array(encryptPush(target, JSON.stringify(message))),
-      redirect: "error",
+      redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
       signal: AbortSignal.timeout(8000),
     });
     await response.body?.cancel();
