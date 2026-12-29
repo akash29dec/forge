@@ -14,6 +14,8 @@ import { gymDay } from "../domain/dates";
 import { id, safeEqual, signature } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { forgetStudent } from "./student-app-shared";
+import { chatGroupIds, joinChats, purgeStudentChats } from "./chat";
+import { createLoginRoute, createStudentLogin } from "./student-logins";
 import { can } from "../../lib/access/permissions";
 
 type Member = {
@@ -247,7 +249,9 @@ async function getMember(context: Context) {
         (SELECT b.id,b.class_id AS "classId",c.name AS "className",c.starts_at AS "startsAt",b.status,b.waitlist_seq AS "waitlistSeq"
           FROM forge.bookings b JOIN forge.classes c ON c.id=b.class_id
           WHERE b.branch_id=$1 AND b.member_id=$2 AND b.status IN ('booked','waitlisted') AND c.starts_at>=now()
-          ORDER BY c.starts_at ASC,b.id ASC LIMIT 25) r),'[]') AS "upcomingBookings"
+          ORDER BY c.starts_at ASC,b.id ASC LIMIT 25) r),'[]') AS "upcomingBookings",
+      (SELECT jsonb_build_object('email',u.email,'passwordIsMobile',NOT u.must_change_password AND u.auth_password_version IS NULL,'disabled',u.status<>'active')
+        FROM forge.users u WHERE u.member_id=$2 AND u.role='member' ORDER BY (u.status='active') DESC,u.created_at LIMIT 1) AS "appLogin"
   `, [...values, gymDay(b.timeZone)]);
   const { id: memberId, memberCode, firstName, lastName, phone, email, notes, status, version, allowDuplicatePhone, duplicatePhoneReason, createdAt } = m;
   const actor = identify(context);
@@ -353,6 +357,7 @@ async function anonymize(context: Context) {
     await audit(context, "member.anonymized", "member", m.id, { memberId: m.id });
     return m;
   });
+  await purgeStudentChats(context, result.id);
   const tasks = await context.db.rows<{ auth_user_id: string }>("SELECT auth_user_id FROM forge.auth_erasure_tasks WHERE member_id=$1", [result.id]);
   for (const task of tasks) {
     const deleted = await authAdmin().deleteUser(task.auth_user_id);
@@ -543,6 +548,7 @@ async function deleteMember(context: Context) {
     }
     await context.db.rows("DELETE FROM forge.auth_erasure_tasks WHERE auth_user_id=$1 AND member_id=$2", [task.auth_user_id, out.id]);
   }
+  await purgeStudentChats(context, out.id);
   await deleteBiometricMappingsBestEffort(context, out.biometrics);
   return { id: out.id, memberCode: out.memberCode, deleted: true };
 }
@@ -551,12 +557,17 @@ export const memberRoutes: Route[] = [
   { method: "GET", path: "/members", access: staff, handler: listMembers },
   { method: "POST", path: "/members", access: desk, async handler(context) {
     const input = await json(context);
-    return context.db.transaction(async () => {
-      const result = await createMemberRecord(context, input);
-      etag(context, result.version);
-      return created(context, `/members/${result.id}`, result);
+    const chats = chatGroupIds(input.chatGroupIds);
+    const result = await context.db.transaction(async () => {
+      const record = await createMemberRecord(context, input);
+      await joinChats(context, record.id, chats);
+      return record;
     });
+    const appLogin = input.createLogin === false ? undefined : await createStudentLogin(context, result.id);
+    etag(context, result.version);
+    return created(context, `/members/${result.id}`, { ...result, appLogin });
   } },
+  { method: "POST", path: "/members/{id}/app-login", access: desk, handler: createLoginRoute },
   { method: "GET", path: "/members/{id}", access: staff, handler: getMember },
   { method: "PATCH", path: "/members/{id}", access: desk, handler: patchMember },
   { method: "GET", path: "/members/{id}/delete-check", access: owners, handler: deleteCheck },

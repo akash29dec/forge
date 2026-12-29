@@ -20,7 +20,7 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
   "students.edit": [
     "POST /members", "PATCH /members/{id}", "GET /members/{id}/history", "PUT /members/{id}/date-of-birth", "GET /members/{id}/guardians",
     "POST /members/{id}/guardians", "PATCH /members/{id}/guardians/{guardianId}", "DELETE /members/{id}/guardians/{guardianId}",
-    "POST /members/{id}/trainer",
+    "POST /members/{id}/trainer", "POST /members/{id}/app-login",
   ],
   "students.enrol": [
     "POST /enrollments", "GET /renewals", "POST /memberships/{id}/renew", "POST /memberships/{id}/freeze", "POST /memberships/{id}/resume",
@@ -38,6 +38,12 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
   ],
   "batches.manage": [
     "POST /batches", "PATCH /batches/{id}", "POST /dance-styles", "PATCH /dance-styles/{id}", "POST /dance-levels", "PATCH /dance-levels/{id}",
+  ],
+  "chat.view": [
+    "GET /chat/groups", "POST /chat/groups/{id}/ticket", "POST /chat/groups/{id}/files", "GET /chat/groups/{id}/students",
+  ],
+  "chat.manage": [
+    "POST /chat/groups/{id}/students", "POST /chat/groups/{id}/students/{memberId}/remove", "POST /chat/groups/{id}/messages/{seq}/remove",
   ],
   "billing.view": [
     "GET /invoices", "GET /invoices/{id}", "GET /payments", "GET /payments/{id}", "GET /payment-links", "GET /autopay",
@@ -96,6 +102,8 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
 export const SIGNED_IN_ROUTES: readonly string[] = [
   "POST /auth/change-password", "POST /auth/logout", "POST /auth/switch-branch", "GET /auth/mfa/status", "GET /branches", "GET /preferences",
   "GET /me/preferences", "PUT /me/preferences", "DELETE /me/preferences", "GET /announcements", "GET /app/media/{branchId}/{file}",
+  // The handler lets only people in the group through.
+  "GET /chat/files/{branchId}/{groupId}/{file}",
   "GET /trainers/{id}", "GET /trainers/{id}/availability", "GET /push/key", "POST /push/subscriptions", "POST /push/subscriptions/remove",
   // The handlers of these let only the student, or an instructor for their own students, through.
   "POST /members/{id}/consents", "POST /consents/{id}/withdraw", "GET /portal/trainer", "GET /portal/member",
@@ -112,7 +120,7 @@ export const RESERVED_ROUTES: readonly string[] = [
   "POST /users/{id}/mfa-reset", "PUT /users/{id}/sections", "GET /users/{id}/sessions", "POST /users/{id}/sessions/{sessionId}/revoke",
   "GET /roles", "POST /roles", "PUT /roles/{id}", "DELETE /roles/{id}", "PUT /users/{id}/roles",
   "PUT /app/events/{id}/reply", "POST /app/leave", "POST /app/leave/{id}/cancel", "POST /app/slots/{id}/bookings", "GET /app/slots/{id}/taken",
-  "GET /app/sync", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel", "GET /portal/member/export", "POST /portal/member/deletion-request",
+  "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel", "GET /portal/member/export", "POST /portal/member/deletion-request",
 ];
 
 const permissionByRoute = new Map<string, Permission>(

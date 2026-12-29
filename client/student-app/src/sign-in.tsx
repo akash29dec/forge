@@ -38,7 +38,7 @@ export function SignIn({ brand, newPassword, onCancel }: { brand: AppBrand | nul
     <main className="sign-in">
       <div className="sign-in-stage"><Animation name="spotlight" className="banner-animation" /><Logo brand={brand} /></div>
       <h1>{newPassword ? "Choose your password" : brand?.name ?? "Your dance academy"}</h1>
-      <p>{newPassword ? "Replace the password the academy gave you. Use at least 12 characters." : "Sign in with the email and password from the front desk."}</p>
+      <p>{newPassword ? "Replace the password the academy gave you. Use at least 12 characters." : "Sign in with your email. Your first password is your mobile number, unless the front desk gave you another."}</p>
       <form onSubmit={submit}>
         {askCurrent ? <>
           <label className="field">Email

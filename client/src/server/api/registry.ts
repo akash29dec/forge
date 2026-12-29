@@ -6,6 +6,7 @@ import { bootstrapRoutes } from "../features/bootstrap";
 import { brandingRoutes } from "../features/branding";
 import { biometricRoutes } from "../features/biometrics";
 import { catalogRoutes } from "../features/catalog";
+import { chatRoutes } from "../features/chat";
 import { classRoutes } from "../features/classes";
 import { danceRoutes } from "../features/dance";
 import { mfaRoutes } from "../features/identity/mfa";
@@ -38,6 +39,7 @@ export const routes: readonly Route[] = [
   ...accessControlRoutes,
   ...adminRoutes,
   ...catalogRoutes,
+  ...chatRoutes,
   ...classRoutes,
   ...danceRoutes,
   ...memberRoutes,

@@ -211,7 +211,7 @@ export function groupRules(chat: AppExtras["chat"], groupId: string): Record<Cha
   return { ...chat.students, ...chat.groups[groupId] };
 }
 
-function normalizeExtras(value: unknown): AppExtras {
+export function normalizeExtras(value: unknown): AppExtras {
   const raw = record(value);
   const start = defaultExtras();
   const pay = record(raw.pay);
@@ -411,6 +411,8 @@ export interface AppPersonal {
   invoices: { id: string; number: string; status: string; issueDate: string; dueDate: string | null; totalMinor: number; dueMinor: number; currency: string }[];
   batches: { id: string; name: string; style: string; color: string | null; level: string | null; weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; instructor: string | null }[];
   classes: { id: string; name: string; startsAt: string; endsAt: string; status: string; room: string | null; mode: string; meetingUrl: string | null; instructor: string | null; booking: string | null; batchId?: string | null }[];
+  /** Batch group chats the student is in. The academy group comes from the settings. */
+  chats: { id: string; name: string }[];
   attendance: string[];
   replies: Record<string, boolean>;
   bookings: AppBooking[];
@@ -425,7 +427,8 @@ export interface AppPersonal {
 export const readContent = (value: AppContent): AppContent =>
   ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [] });
 export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [],
-  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null });
+  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null,
+  chats: value.chats ?? (value.batches ?? []).map(({ id, name }) => ({ id, name })) });
 
 export interface SyncPart<T> { hash: string; data: T }
 export interface SyncResponse {

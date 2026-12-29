@@ -16,7 +16,7 @@ import { hrefFor } from "./lib/route";
 import { TodayPlans, todayPlans, VideoGrid } from "./plans";
 import { ShoutCard } from "./shoutouts";
 import { Bookings, upcoming } from "./slots";
-import { askForDeletion, markNoticesSeen, reply, replyFor, signOut, type AppData } from "./lib/store";
+import { askForDeletion, changePassword, markNoticesSeen, reply, replyFor, signOut, type AppData } from "./lib/store";
 import { saveStill, savedStill } from "./lib/theme";
 import { ThemePicker } from "./menu";
 
@@ -208,6 +208,49 @@ function AutopayPanel({ me }: { me: AppPersonal }) {
   );
 }
 
+/** Optional: a student may replace the password they started with (their mobile number). */
+function PasswordPanel({ email }: { email: string | null }) {
+  const [open, setOpen] = useState(false);
+  const [login, setLogin] = useState(email ?? "");
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [done, setDone] = useState(false);
+  const { busy, problem, run } = useAction();
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => {
+      await changePassword(login.trim(), current, next);
+      setOpen(false);
+      setCurrent("");
+      setNext("");
+      setDone(true);
+    });
+  };
+  if (!open) {
+    return (
+      <>
+        {done ? <p className="alert" role="status">Password changed.</p> : null}
+        <button type="button" className="button quiet" onClick={() => { setOpen(true); setDone(false); }}>Change password</button>
+      </>
+    );
+  }
+  return (
+    <form className="card stack" onSubmit={submit}>
+      <label className="field">Sign-in email
+        <input type="email" autoComplete="username" autoCapitalize="none" required value={login} onChange={(e) => setLogin(e.target.value)} /></label>
+      <label className="field">Current password
+        <input type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
+      <label className="field">New password (12 characters or more)
+        <input type="password" autoComplete="new-password" required minLength={12} value={next} onChange={(e) => setNext(e.target.value)} /></label>
+      {problem ? <p className="alert bad" role="alert">{problem}</p> : null}
+      <div className="answer-buttons">
+        <button className="button" disabled={busy || isPreview()}>Save password</button>
+        <button type="button" className="button quiet" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 /** Alerts on this phone, for the iPhone and browser version. */
 function AlertSwitch() {
   const [state, setState] = useState<PushState | null>(isPreview() ? "off" : null);
@@ -334,6 +377,7 @@ export function Profile({ data, me, theme }: ScreenProps & { theme: ThemeChoice 
       </div>
       {message ? <p className="alert" role="status">{message}</p> : null}
       <div className="section stack">
+        <PasswordPanel email={student.email} />
         {leaving ? (
           <div className="card stack" role="alertdialog" aria-label="Sign out">
             <p>Signing out removes your saved information from this phone.{pending ? " Your unsent event reply will be lost." : ""}</p>

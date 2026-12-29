@@ -51,6 +51,8 @@ export const PERMISSION_GROUPS = [
     { key: "classes.view", label: "See batches, classes and bookings", roles: all, hrefs: ["/classes", "/batches"] },
     { key: "classes.manage", label: "Schedule classes, book students, add students to batches", roles: desk, hrefs: ["/classes/new"] },
     { key: "batches.manage", label: "Create and edit batches, styles and levels", roles: management },
+    { key: "chat.view", label: "Read and write in group chats", roles: all, hrefs: ["/chat"] },
+    { key: "chat.manage", label: "Add or remove students from group chats and delete messages", roles: desk },
   ] },
   { key: "money", label: "Fees and money", permissions: [
     { key: "billing.view", label: "See invoices, payments and autopay", roles: desk, hrefs: ["/billing"] },
@@ -112,7 +114,7 @@ const NEEDS: Partial<Record<Permission, readonly Permission[]>> = {
   "attendance.manage": ["students.view"], "attendance.override": ["attendance.manage"], "access.rules": ["access.view"],
   "students.view": ["instructors.view"], "students.edit": ["students.view"],
   "students.enrol": ["students.view", "plans.view"], "students.cancel_enrolment": ["students.view"], "students.import_apply": ["students.import"],
-  "classes.view": ["instructors.view"], "classes.manage": ["classes.view", "students.view"], "batches.manage": ["classes.view"],
+  "classes.view": ["instructors.view"], "classes.manage": ["classes.view", "students.view"], "batches.manage": ["classes.view"], "chat.manage": ["chat.view", "students.view"],
   "billing.collect": ["billing.view", "students.view"], "billing.void": ["billing.view"], "billing.refund": ["billing.view"],
   "plans.manage": ["plans.view"], "instructors.manage": ["instructors.view"], "inventory.manage": ["inventory.view"],
   "equipment.manage": ["equipment.view"], "messages.send": ["messages.manage"], "practice.manage": ["students.view"],

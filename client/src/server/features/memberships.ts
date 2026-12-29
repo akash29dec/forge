@@ -11,6 +11,8 @@ import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { assignTrainer, createMemberRecord, member } from "./members";
+import { chatGroupIds, joinChats } from "./chat";
+import { withStudentLogin } from "./student-logins";
 import { syncMemberBiometricsBestEffort } from "./biometrics";
 import { stopAutopayBestEffort } from "./online-payments";
 
@@ -99,17 +101,20 @@ async function enroll(context: Context) {
   if (Boolean(memberId) === Boolean(input.member)) invalid("Select an existing student or enter the new student's details.");
   const today = gymDay(b.timeZone);
   let affectedMemberId: string | null = null;
+  const chats = chatGroupIds(input.chatGroupIds);
   const response = await idempotent(context, input, async () => {
     const m = memberId ? await member(context, memberId, { lock: true }) : await createMemberRecord(context, object(input.member));
     if (m.status === "anonymized") conflict("Anonymized students cannot be enrolled.");
     if (memberId) await reconcileMember(context, b, memberId, today);
     const result = await createMembership(context, b, m.id, versionId, startDate, today);
     if (trainerId) await assignTrainer(context, m.id, trainerId, today);
+    await joinChats(context, m.id, chats);
     affectedMemberId = m.id;
     return { status: 201, location: `/members/${m.id}`, body: { member: { id: m.id, memberCode: m.memberCode }, ...result } };
   });
   if (affectedMemberId) await syncMemberBiometricsBestEffort(context, affectedMemberId);
-  return response;
+  // A new student gets their app login.
+  return withStudentLogin(context, response, memberId ? null : affectedMemberId, input.createLogin);
 }
 
 async function renew(context: Context) {

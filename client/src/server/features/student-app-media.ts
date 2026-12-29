@@ -55,6 +55,20 @@ async function tidyStorage(context: Context, store: MediaStore): Promise<number>
   return stored.reduce((sum, file) => sum + file.bytes, 0) - unused.reduce((sum, file, i) => sum + (removed[i] ? file.bytes : 0), 0);
 }
 
+/** Refuses a new file when the bucket is too full for it. Chat files have their own folder and are not tidied away. */
+export async function roomFor(context: Context, store: MediaStore, size: number): Promise<number> {
+  const usedBytes = await Promise.all([tidyStorage(context, store), listObjects(store, "chat/")])
+    .then(([media, chat]) => chat.reduce((sum, file) => sum + file.bytes, media))
+    .catch((error: unknown) => {
+      console.error("Checking file storage failed", { message: error instanceof Error ? error.message : "unknown" });
+      conflict("File storage could not be checked. Try again in a minute.", "storage-unavailable");
+    });
+  if (usedBytes + size > STORAGE_LIMIT_BYTES) {
+    conflict(`File storage is full: ${fileSize(usedBytes)} of ${fileSize(STORAGE_LIMIT_BYTES)} is used. Delete old videos, or share links instead. Deleted files free their room after two days.`, "storage-full");
+  }
+  return usedBytes + size;
+}
+
 async function createUpload(context: Context) {
   const a = identify(context);
   const body = await json(context, 2_048);
@@ -64,20 +78,14 @@ async function createUpload(context: Context) {
   const { ext, max } = MEDIA_TYPES[contentType];
   const size = integer(body.size, "size", 1);
   if (size > max) invalid(`The file is too big. Keep it under ${fileSize(max)}.`);
-  const usedBytes = await tidyStorage(context, store).catch((error: unknown) => {
-    console.error("Checking file storage failed", { message: error instanceof Error ? error.message : "unknown" });
-    conflict("File storage could not be checked. Try again in a minute.", "storage-unavailable");
-  });
-  if (usedBytes + size > STORAGE_LIMIT_BYTES) {
-    conflict(`File storage is full: ${fileSize(usedBytes)} of ${fileSize(STORAGE_LIMIT_BYTES)} is used. Delete old videos, or share links instead. Deleted files free their room after two days.`, "storage-full");
-  }
+  const usedBytes = await roomFor(context, store, size);
   const key = `media/${a.branchId}/${id("f").slice(2)}.${ext}`;
   await audit(context, "app_media.upload_started", "app_media", key, { contentType, size });
   return created(context, `/app/${key}`, {
     ref: key,
     uploadUrl: presign(store, "PUT", key, { expiresSeconds: 900, headers: { "content-type": contentType, "content-length": String(size) } }),
     contentType,
-    storage: { usedBytes: usedBytes + size, limitBytes: STORAGE_LIMIT_BYTES },
+    storage: { usedBytes, limitBytes: STORAGE_LIMIT_BYTES },
   });
 }
 

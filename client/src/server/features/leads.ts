@@ -10,6 +10,7 @@ import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { createMemberRecord, member, normalizePhone } from "./members";
+import { withStudentLogin } from "./student-logins";
 
 async function renewals(context: Context) {
   queryKeys(context, ["window", "q", "cursor", "limit"]);
@@ -138,7 +139,8 @@ async function convert(context: Context) {
   const a = identify(context);
   const input = await json(context);
   const confirmed = optional(input.confirmExistingMemberId, "confirmExistingMemberId", 64);
-  return idempotent(context, input, async () => {
+  let newStudentId: string | null = null;
+  const response = await idempotent(context, input, async () => {
     const item = await lead(context, true);
     if (item.convertedMemberId) return { status: 200, body: { leadId: item.id, memberId: item.convertedMemberId, linkedExisting: false } };
     const matches = await context.db.rows<{ id: string; member_code: string }>(`
@@ -154,8 +156,10 @@ async function convert(context: Context) {
     await context.db.rows("UPDATE forge.leads SET converted_member_id=$2,stage='won',version=version+1 WHERE id=$1", [item.id, linked.id]);
     await activity(context, item.id, "converted", selected ? `Linked to existing student ${linked.id}` : `Created new student ${linked.id}`);
     await audit(context, "lead.converted", "lead", item.id, { memberId: linked.id, linkedExisting: !!selected });
+    if (!selected) newStudentId = linked.id;
     return { status: 200, body: { leadId: item.id, memberId: linked.id, linkedExisting: !!selected } };
   });
+  return withStudentLogin(context, response, newStudentId, input.createLogin);
 }
 
 export const leadRoutes: Route[] = [

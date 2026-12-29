@@ -84,6 +84,7 @@ export async function forgetStudent(context: Context, branchId: string, memberId
       FROM jsonb_array_elements(n.data->'payments') WITH ORDINALITY p(item,nr)))
     WHERE n.branch_id=$1 AND n.kind='daily_summary' AND n.data->'payments' @> jsonb_build_array(jsonb_build_object('memberId',$2::text))
   `, [branchId, memberId]);
+  await context.db.rows("DELETE FROM forge.chat_members WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_leave_requests WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_slot_bookings WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_items WHERE branch_id=$1 AND targets=ARRAY[$2::text]", [branchId, target]);

@@ -18,7 +18,7 @@ export interface BatchSummary extends Required<BatchInput> {
   id: string; version: number; styleName: string; styleColor: string | null; levelName: string | null;
   instructorName: string | null; activeStudents: number;
 }
-export interface BatchStudent { id: string; memberCode: string; firstName: string; lastName: string; joinedOn: string; leftOn: string | null }
+export interface BatchStudent { id: string; memberCode: string; firstName: string; lastName: string; joinedOn: string; leftOn: string | null; inChat?: boolean }
 export interface BatchDetail extends BatchSummary { students: BatchStudent[] }
 export interface Guardian {
   id: string; fullName: string; relationship: string; phone: string | null; email: string | null; version: number;
@@ -224,8 +224,8 @@ export function useDanceApi() {
       async scheduleBatch(id: string, weeks = 4) {
         return (await apiFetch<{ sessionsCreated: number }>(`/api/v1/batches/${encodeURIComponent(id)}/sessions`, { method: "POST", body: { weeks } })).data;
       },
-      async addStudent(batchId: string, memberId: string) {
-        await apiFetch(`/api/v1/batches/${encodeURIComponent(batchId)}/students`, { method: "POST", body: { memberId } });
+      async addStudent(batchId: string, memberId: string, joinChat = true) {
+        await apiFetch(`/api/v1/batches/${encodeURIComponent(batchId)}/students`, { method: "POST", body: { memberId, joinChat } });
       },
       async removeStudent(batchId: string, memberId: string) {
         await apiFetch(`/api/v1/batches/${encodeURIComponent(batchId)}/students/${encodeURIComponent(memberId)}/remove`, { method: "POST", body: {} });

@@ -10,7 +10,7 @@ export const ACCESS_SECTIONS = [
   { key: "members", label: "Students", description: "Student profiles, enrolment, CSV import, consents", api: ["members", "enrollments", "imports", "consents", "privacy-exports", "guardians"], hrefs: ["/members", "/enroll"] },
   { key: "access", label: "Entry & access rules", description: "Door access by class time and fees, staff overrides, all-branch status", api: ["access"], hrefs: ["/access"] },
   { key: "attendance", label: "Attendance", description: "Check-ins and attendance history", api: ["check-ins", "attendance"], hrefs: ["/attendance"] },
-  { key: "classes", label: "Classes & batches", description: "Batches, dance styles, levels, sessions, bookings", api: ["classes", "bookings", "batches", "dance-styles", "dance-levels"], hrefs: ["/classes", "/batches"] },
+  { key: "classes", label: "Classes & batches", description: "Batches, group chats, dance styles, levels, sessions, bookings", api: ["classes", "bookings", "batches", "dance-styles", "dance-levels", "chat"], hrefs: ["/classes", "/batches", "/chat"] },
   { key: "billing", label: "Payments & invoices", description: "Invoices, payments, refunds", api: ["invoices", "payments", "payment-links", "autopay"], hrefs: ["/billing"] },
   { key: "plans", label: "Fee plans & renewals", description: "Fee plans, enrolments, renewals", api: ["plans", "memberships", "renewals"], hrefs: ["/plans", "/renewals"] },
   { key: "expenses", label: "Expenses", description: "Expense ledger", api: ["expenses"], hrefs: ["/expenses"] },

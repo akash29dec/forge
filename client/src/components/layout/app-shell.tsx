@@ -47,6 +47,7 @@ import {
   Users,
   WifiOff,
   X,
+  MessagesSquare,
 } from "lucide-react";
 import { isDemoMode } from "@/lib/data/mode";
 import { useSession } from "@/lib/auth/session-context";
@@ -86,6 +87,7 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
       { label: "Attendance", href: "/attendance", icon: UserCheck, roles: ["owner", "manager", "reception"] },
       { label: "Entry & Access", href: "/access", icon: DoorOpen, roles: ["owner", "manager", "reception"] },
       { label: "Batches", href: "/batches", icon: CalendarDays, roles: ["owner", "manager", "reception", "trainer"] },
+      { label: "Group Chat", href: "/chat", icon: MessagesSquare, roles: ["owner", "manager", "reception", "trainer"] },
       { label: "Class Sessions", href: "/classes", icon: Calendar },
     ],
   },
@@ -147,6 +149,7 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Entry & Access (biometric door rules)", category: "Operations", href: "/access", roles: ["owner", "manager", "reception"] },
   { label: "Classes Schedule", category: "Classes", href: "/classes" },
   { label: "Batches & Weekly Schedule", category: "Classes", href: "/batches", roles: ["owner", "manager", "reception", "trainer"] },
+  { label: "Group Chat", category: "Classes", href: "/chat", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Create Class Session", category: "Classes", href: "/classes/new", roles: ["owner", "manager", "reception"] },
   { label: "Payments & Invoices", category: "Billing", href: "/billing", roles: ["owner", "manager", "reception"] },
   { label: "Fee Plans", category: "Plans", href: "/plans", roles: ["owner", "manager", "reception"] },
@@ -181,7 +184,7 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
 
 /** Bottom bar of a custom role on a phone: the first four of these pages it may open. */
 const MOBILE_ICONS: Record<string, NavItem["icon"]> = {
-  "/overview": Home, "/portal": Home, "/members": Users, "/attendance": UserCheck, "/batches": CalendarDays, "/classes": Calendar,
+  "/overview": Home, "/portal": Home, "/members": Users, "/attendance": UserCheck, "/batches": CalendarDays, "/chat": MessagesSquare, "/classes": Calendar,
   "/billing": CreditCard, "/plans": FileText, "/expenses": TrendingUp, "/inventory": Package, "/assets": Package, "/leads": Activity,
   "/insights": BarChart3, "/student-app": Smartphone, "/workouts": Music, "/assessments": Activity,
 };

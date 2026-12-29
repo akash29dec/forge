@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React from "react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ACADEMY_GROUP, CHAT_MEDIA, groupRules, UPI_ID, type AppExtras } from "@/lib/student-app/config";
@@ -68,10 +69,10 @@ export function ChatDesigner({ value, onChange, menuVisible, onMenuVisible, batc
   return (
     <Card className="space-y-4">
       <CardTitle>Group chat</CardTitle>
-      <p className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">The chat screens are in the app with example messages. Real messages are not connected yet. Your rules are saved and will apply once they are.</p>
+      <p className="text-sm text-[var(--color-text-secondary)]">Read and write in the groups on the <Link href="/chat" className="font-semibold underline">Group Chat</Link> page. A change to these rules reaches open chats at once. The phone preview shows example messages.</p>
       <label className="flex min-h-11 items-start gap-3 text-sm font-semibold">
         <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={menuVisible} onChange={(e) => onMenuVisible(e.target.checked)} />
-        <span>Show Group chat in the side menu<span className="block text-xs font-normal text-[var(--color-text-secondary)]">Until messages are connected, students see example messages, marked as examples.</span></span>
+        <span>Show Group chat in the side menu<span className="block text-xs font-normal text-[var(--color-text-secondary)]">Students see the groups they are in.</span></span>
       </label>
       <label className="flex min-h-11 items-start gap-3 text-sm font-semibold">
         <input type="checkbox" className="mt-0.5 size-5 shrink-0" checked={chat.academyGroup} onChange={(e) => set({ academyGroup: e.target.checked })} />

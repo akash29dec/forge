@@ -37,6 +37,7 @@ function sampleStudent(content: AppContent): AppPersonal {
     enrolments: [{ id: "e1", plan: "Monthly Kathak", startDate: day(-20), endDate: day(10), status: "active", totalMinor: 250000, paidMinor: 150000, currency: "INR" }],
     invoices: [{ id: "i1", number: "INV-0042", status: "open", issueDate: day(-2), dueDate: day(5), totalMinor: 250000, dueMinor: 100000, currency: "INR" }],
     batches: [{ id: "b1", name: "Kathak Juniors", style: "Kathak", color: "#C81E5A", level: "Beginner", weekdays: [2, 4, 6], startTime: "17:30", durationMinutes: 60, room: "Studio A", instructor: "Meera Nair" }],
+    chats: [{ id: "b1", name: "Kathak Juniors" }],
     classes: [lesson("c1", 1, "Kathak Juniors", 17, "Studio A"), lesson("c2", 3, "Hip-hop Teens", 18, "Studio B"), lesson("c3", 4, "Kathak Juniors", 17, "Studio A")],
     attendance: [1, 3, 5, 8, 10].map((n) => day(-n)),
     replies: {},
