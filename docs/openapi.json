@@ -5727,6 +5727,28 @@
             "description": "OK"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Make a group chat that is not tied to a batch",
+        "operationId": "createChatGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatGroupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/v1/chat/groups/{id}/ticket": {
@@ -6019,6 +6041,30 @@
         ],
         "summary": "Create the student app login",
         "operationId": "CreateStudentAppLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a group chat that staff made",
+        "operationId": "deleteChatGroup",
         "parameters": [
           {
             "name": "id",
@@ -9728,6 +9774,18 @@
           "size": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "ChatGroupRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
           }
         }
       }

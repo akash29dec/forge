@@ -120,6 +120,8 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 - **Testing.** Durable Objects only exist in the Workers runtime: use `npm run cf:preview`, not `npm run dev`. `src/__tests__/server/chat-room.test.ts` runs the room in Miniflare.
 - **Not built:** pop-up alerts for new messages, unread counts, read receipts and mute.
 
+Staff with chat management can also press **New group** on the Group Chat page to make a group that has no batch, pick its students, and delete it later.
+
 ## Student logins
 
 Adding a student (on its own, with an enrolment or from an enquiry) creates their app login unless the box is unticked: the username is their email and the first password is their mobile number without the country code. They are not made to change it; they can under Profile → Change password (12 characters or more). It needs an email and a phone, and each login needs its own email, so siblings sharing a parent's address get only one. The student's profile shows the login, has a button for students added earlier, and says whether the password is still the mobile number. Changing the student's email or phone later does not change the login. CSV import does not create logins.

@@ -3,23 +3,23 @@
 import React, { useEffect, useState } from "react";
 import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
-import { useDanceApi } from "@/lib/dance/dance-api";
+import { useChatApi } from "@/lib/chat/admin-api";
 
 /** The app login and group chats of a student who is about to be added. */
 export interface NewStudentChoices { createLogin: boolean; chatGroupIds: string[] }
 export const NEW_STUDENT_CHOICES: NewStudentChoices = { createLogin: true, chatGroupIds: [] };
 
 export function NewStudentOptions({ value, onChange }: { value: NewStudentChoices; onChange: (value: NewStudentChoices) => void }) {
-  const api = useDanceApi();
+  const api = useChatApi();
   const { user, authenticated } = useSession();
-  const [batches, setBatches] = useState<{ id: string; name: string }[]>([]);
-  const mayList = api.demo || (authenticated && can(user, "classes.view"));
+  const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
+  const mayList = api.demo || (authenticated && can(user, "chat.view"));
 
   useEffect(() => {
     if (!mayList) return;
     let active = true;
     // The student can always be added to a chat later, so a failed list is not worth an error.
-    api.listBatches().then((items) => active && setBatches(items.filter((b) => b.status !== "archived")), () => undefined);
+    api.groups().then((result) => active && setGroups(result.groups.filter((g) => g.students !== null)), () => undefined);
     return () => { active = false; };
   }, [api, mayList]);
 
@@ -34,12 +34,12 @@ export function NewStudentOptions({ value, onChange }: { value: NewStudentChoice
           <p id="student-login-help" className="text-xs text-[var(--color-text-secondary)]">The username is the address above, and the first password is the mobile number without the country code. Both are needed.</p>
         </div>
       )}
-      {batches.length ? (
+      {groups.length ? (
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Add to group chats (optional)</legend>
           <p className="mb-1 text-xs text-[var(--color-text-secondary)]">Everyone is in the whole-academy group already.</p>
           <div className="grid max-h-44 gap-x-4 overflow-y-auto sm:grid-cols-2">
-            {batches.map((batch) => (
+            {groups.map((batch) => (
               <label key={batch.id} className="flex min-h-11 items-center gap-3 text-sm">
                 <input type="checkbox" className="size-5 shrink-0" checked={value.chatGroupIds.includes(batch.id)}
                   onChange={(e) => onChange({ ...value, chatGroupIds: e.target.checked ? [...value.chatGroupIds, batch.id] : value.chatGroupIds.filter((x) => x !== batch.id) })} />

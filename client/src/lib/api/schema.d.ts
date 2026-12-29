@@ -3305,7 +3305,8 @@ export interface paths {
         /** Group chats the caller may open */
         get: operations["ListChatGroups"];
         put?: never;
-        post?: never;
+        /** Make a group chat that is not tied to a batch */
+        post: operations["createChatGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3460,6 +3461,23 @@ export interface paths {
         put?: never;
         /** Create the student app login */
         post: operations["CreateStudentAppLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/chat/groups/{id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete a group chat that staff made */
+        post: operations["deleteChatGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4311,6 +4329,9 @@ export interface components {
             contentType: string;
             /** Format: int64 */
             size: number;
+        };
+        ChatGroupRequest: {
+            name: string;
         };
     };
     responses: never;
@@ -9566,6 +9587,28 @@ export interface operations {
             };
         };
     };
+    createChatGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     OpenChatGroup: {
         parameters: {
             query?: never;
@@ -9765,6 +9808,26 @@ export interface operations {
         };
     };
     CreateStudentAppLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteChatGroup: {
         parameters: {
             query?: never;
             header?: never;

@@ -89,7 +89,7 @@ describe.skipIf(!url)("Group chat and student logins on a real database", () => 
   });
 
   it("gives every new batch a chat group", async () => {
-    expect(await groups()).toEqual([{ id: "academy", name: "Whole academy", students: null }, { id: batchId, name: "Juniors", students: 0 }]);
+    expect(await groups()).toEqual([{ id: "academy", name: "Whole academy", students: null, custom: false }, { id: batchId, name: "Juniors", students: 0, custom: false }]);
   });
 
   it("creates the app login with the email and mobile number, once, and joins the chosen groups", async () => {
@@ -218,5 +218,24 @@ describe.skipIf(!url)("Group chat and student logins on a real database", () => 
     const as = staff("member", { userId: user!.id, memberId: student.id });
     const ticket = await call<{ rules: { links: boolean } }>("POST", "/app/chat/{id}/ticket", { params: { id: batchId }, as });
     expect(ticket.rules.links).toBe(false);
+  });
+
+  it("lets staff make a group without a batch, fill it and delete it", async () => {
+    const made = await call<{ id: string }>("POST", "/chat/groups", { body: { name: "Recital team" } });
+    await expect(call("POST", "/chat/groups", { body: { name: "recital TEAM" } })).rejects.toThrow(/already a group/);
+    const student = await addStudent({ chatGroupIds: [made.id] });
+    await call("POST", "/chat/groups/{id}/students/{memberId}/remove", { params: { id: made.id, memberId: student.id } });
+    await call("POST", "/chat/groups/{id}/students", { params: { id: made.id }, body: { memberId: student.id } });
+    expect(await groups()).toContainEqual({ id: made.id, name: "Recital team", students: 1, custom: true });
+
+    const [user] = await sql<{ id: string }>("SELECT id FROM forge.users WHERE member_id=$1", [student.id]);
+    const as = staff("member", { userId: user!.id, memberId: student.id });
+    const open = () => call<{ group: { name: string } }>("POST", "/app/chat/{id}/ticket", { params: { id: made.id }, as });
+    expect((await open()).group.name).toBe("Recital team");
+
+    await call("POST", "/chat/groups/{id}/remove", { params: { id: made.id } });
+    expect((await groups()).map((g) => g.id)).not.toContain(made.id);
+    await expect(open()).rejects.toThrow(/not in this group/);
+    expect(await chatOf(made.id)).toEqual([]);
   });
 });

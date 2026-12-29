@@ -29,7 +29,7 @@ export function groupsFor(settings: AppSettings, me: AppPersonal, academy: strin
     ...(settings.extras.chat.academyGroup ? [{ id: "academy", name: academy, note: "Everyone at the academy" }] : []),
     ...me.chats.map((chat) => {
       const batch = me.batches.find((b) => b.id === chat.id);
-      return { id: chat.id, name: chat.name, note: batch?.instructor ? `Batch with ${batch.instructor}` : "Batch group" };
+      return { id: chat.id, name: chat.name, note: !batch ? "Group" : batch.instructor ? `Batch with ${batch.instructor}` : "Batch group" };
     }),
   ];
 }
