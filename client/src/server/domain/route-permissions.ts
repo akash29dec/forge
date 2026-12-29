@@ -43,7 +43,7 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
     "GET /chat/groups", "POST /chat/groups/{id}/ticket", "POST /chat/groups/{id}/files", "GET /chat/groups/{id}/students",
   ],
   "chat.manage": [
-    "POST /chat/groups/{id}/students", "POST /chat/groups/{id}/students/{memberId}/remove", "POST /chat/groups/{id}/messages/{seq}/remove",
+    "POST /chat/groups", "POST /chat/groups/{id}/remove", "POST /chat/groups/{id}/students", "POST /chat/groups/{id}/students/{memberId}/remove", "POST /chat/groups/{id}/messages/{seq}/remove",
   ],
   "billing.view": [
     "GET /invoices", "GET /invoices/{id}", "GET /payments", "GET /payments/{id}", "GET /payment-links", "GET /autopay",

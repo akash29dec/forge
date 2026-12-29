@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChatStudents } from "@/components/chat/chat-students";
 import { DemoThread, LiveThread } from "@/components/chat/thread";
@@ -34,14 +35,56 @@ function Chat() {
   }, [api, authenticated, load]);
 
   const group = groups?.find((item) => item.id === chosen) ?? null;
+  const canManage = can(me, "chat.manage");
+  const [name, setName] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const act = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      await load();
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const create = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name?.trim()) return;
+    void act(async () => {
+      const made = await api.create(name.trim());
+      setName(null);
+      setChosen(made.id);
+      // A new group is empty, so go straight to adding students.
+      setShowStudents(true);
+    });
+  };
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Group Chat" subtitle="One group for every batch, and one for the whole academy" />
+      <PageHeader title="Group Chat" subtitle="One group for every batch, one for the whole academy, and any you make" />
       {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
       {!available ? <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">Messages only work on the live academy site. You can still choose who is in each group here.</p> : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
         <Card className={`h-fit p-2 ${group ? "hidden lg:block" : ""}`}>
+          {canManage && !api.demo ? (name === null ? (
+            <Button type="button" size="sm" className="mb-2 min-h-11 w-full" onClick={() => setName("")}>New group</Button>
+          ) : (
+            <form className="mb-2 space-y-2 p-1" onSubmit={create}>
+              <label className="block text-sm font-medium">Group name
+                <input autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
+                  className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] bg-transparent px-3 text-sm" />
+              </label>
+              <div className="flex gap-2">
+                <Button type="submit" size="sm" disabled={!name.trim()} loading={busy}>Create group</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setName(null)}>Cancel</Button>
+              </div>
+            </form>
+          )) : null}
           {!groups ? <p className="p-2 text-sm text-[var(--color-text-secondary)]">Loading groups…</p>
             : !groups.length ? <p className="p-2 text-sm text-[var(--color-text-secondary)]">No groups yet. Every batch you create gets one.</p> : (
               <ul aria-label="Groups">
@@ -66,14 +109,22 @@ function Chat() {
                 <button type="button" className="min-h-11 text-sm font-semibold underline lg:hidden" onClick={() => setChosen(null)}>All groups</button>
                 <h2 className="text-base font-bold">{group.name}</h2>
               </div>
+              <div className="flex flex-wrap gap-2">
+              {group.custom && canManage ? (
+                <Button type="button" size="sm" variant="ghost" className="min-h-11" loading={busy} onClick={() => {
+                  if (confirming !== group.id) return setConfirming(group.id);
+                  void act(async () => { await api.destroy(group.id); setChosen(null); setConfirming(null); });
+                }}>{confirming === group.id ? "Delete this group for everyone?" : "Delete group"}</Button>
+              ) : null}
               {group.students === null ? null : (
                 <button type="button" aria-pressed={showStudents} onClick={() => setShowStudents(!showStudents)}
                   className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 text-sm font-semibold">
                   {showStudents ? "Back to messages" : `Students (${group.students})`}
                 </button>
               )}
+              </div>
             </div>
-            {showStudents ? <ChatStudents key={group.id} api={api} groupId={group.id} canManage={can(me, "chat.manage")} onChange={() => void load()} />
+            {showStudents ? <ChatStudents key={group.id} api={api} groupId={group.id} canManage={canManage} onChange={() => void load()} />
               : api.demo ? <DemoThread key={group.id} />
                 : available ? <LiveThread key={group.id} api={api} groupId={group.id} />
                   : <p className="text-sm text-[var(--color-text-secondary)]">No messages to show here.</p>}
