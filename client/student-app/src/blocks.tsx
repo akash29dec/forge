@@ -41,19 +41,30 @@ export function Banners({ banners, motion, now }: { banners: AppBanner[]; motion
   const still = useStill();
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
-  const touched = useRef(false);
   const live = banners.filter((b) => isLive(b, now));
   const count = live.length;
 
+  // Each move, by the app or by the student, starts the wait again, so a banner is always shown for its full time.
   useEffect(() => {
-    if (count < 2 || motion.bannerSeconds === 0 || still) return;
-    const timer = setInterval(() => {
-      const box = track.current;
-      if (!box || touched.current || document.visibilityState !== "visible") return;
-      const next = (Math.round(box.scrollLeft / box.clientWidth) + 1) % count;
-      box.scrollTo({ left: next * box.clientWidth, behavior: "smooth" });
-    }, motion.bannerSeconds * 1000);
-    return () => clearInterval(timer);
+    const box = track.current;
+    if (!box || count < 2 || motion.bannerSeconds === 0 || still) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const hold = () => clearTimeout(timer);
+    const wait = () => { hold(); timer = setTimeout(next, motion.bannerSeconds * 1000); };
+    const next = () => {
+      wait();
+      // Someone moving through the banners with a keyboard keeps their place.
+      if (document.visibilityState !== "visible" || box.matches(":focus-visible") || box.querySelector(":focus-visible")) return;
+      const to = (Math.round(box.scrollLeft / box.clientWidth) + 1) % count;
+      box.scrollTo({ left: to * box.clientWidth, behavior: "smooth" });
+    };
+    const on = { scroll: wait, touchstart: hold, touchend: wait, touchcancel: wait };
+    for (const [name, run] of Object.entries(on)) box.addEventListener(name, run, { passive: true });
+    wait();
+    return () => {
+      hold();
+      for (const [name, run] of Object.entries(on)) box.removeEventListener(name, run);
+    };
   }, [count, motion.bannerSeconds, still]);
 
   if (!count) return null;
@@ -63,8 +74,6 @@ export function Banners({ banners, motion, now }: { banners: AppBanner[]; motion
         ref={track}
         className="banner-track"
         tabIndex={count > 1 ? 0 : undefined}
-        onPointerDown={() => { touched.current = true; }}
-        onFocus={() => { touched.current = true; }}
         onScroll={(e) => setIndex(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
       >
         {live.map((b) => <BannerCard key={b.id} banner={b} motion={motion} />)}
