@@ -16,7 +16,7 @@ const content: AppContent = {
 };
 const me: AppPersonal = {
   student: { id: "m", code: "M-1", firstName: "Anaya", lastName: "Rao", phone: null, email: null, accessStatus: "active" },
-  branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], batches: [], classes: [], attendance: [], replies: {},
+  branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], batches: [], chats: [], classes: [], attendance: [], replies: {},
   invoices: [
     { id: "i1", number: "INV-1", status: "issued", issueDate: "2026-12-01", dueDate: "2026-12-25", totalMinor: 150000, dueMinor: 100000, currency: "INR" },
     { id: "i2", number: "INV-2", status: "issued", issueDate: "2026-12-01", dueDate: "2027-01-25", totalMinor: 150000, dueMinor: 150000, currency: "INR" },

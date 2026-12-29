@@ -1,7 +1,10 @@
-// Cloudflare Worker entry: the OpenNext app plus a Cron Trigger for Phase 1 access rules.
+// Cloudflare Worker entry: the OpenNext app, group chat sockets and a Cron Trigger for Phase 1 access rules.
 // The cron calls the app's own /api/v1/webhooks/access-scheduler route in-process (no network hop),
 // authenticated with an HMAC of FORGE_APP_SECRET, so no extra secret has to be configured.
 import app from "../.open-next/worker.js";
+import { handleChatSocket, SOCKET_PATH } from "./chat-room.mjs";
+
+export { ChatRoom } from "./chat-room.mjs";
 
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "../.open-next/worker.js";
 
@@ -23,7 +26,8 @@ async function schedulerToken(secret) {
 }
 
 const worker = {
-  fetch: app.fetch,
+  // Chat sockets go straight to their group's Durable Object; everything else is the Next.js app.
+  fetch: (request, env, ctx) => (new URL(request.url).pathname === SOCKET_PATH ? handleChatSocket(request, env) : app.fetch(request, env, ctx)),
   async scheduled(controller, env, ctx) {
     if (!env.FORGE_APP_SECRET) return;
     const token = await schedulerToken(env.FORGE_APP_SECRET);

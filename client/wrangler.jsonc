@@ -12,6 +12,10 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "durable_objects": {
+    "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }]
+  },
+  "migrations": [{ "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom"] }],
   "triggers": {
     "crons": ["*/2 * * * *"]
   },

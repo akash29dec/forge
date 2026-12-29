@@ -5714,6 +5714,327 @@
           }
         }
       }
+    },
+    "/api/v1/chat/groups": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Group chats the caller may open",
+        "operationId": "ListChatGroups",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived pass to open a group chat (staff)",
+        "operationId": "OpenChatGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upload link for a photo, video or PDF (staff)",
+        "operationId": "UploadChatFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/students": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Students in a batch group chat",
+        "operationId": "ListChatStudents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a student to a batch group chat",
+        "operationId": "AddChatStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/students/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remove a student from a batch group chat",
+        "operationId": "RemoveChatStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/messages/{seq}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a chat message",
+        "operationId": "RemoveChatMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/files/{branchId}/{groupId}/{file}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a file sent in a group chat (people in the group)",
+        "operationId": "OpenChatFile",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the file"
+          }
+        }
+      }
+    },
+    "/api/v1/app/chat/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived pass to open a group chat (students)",
+        "operationId": "OpenStudentChatGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/chat/{id}/files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upload link for a photo, video or PDF, if the group allows it (students)",
+        "operationId": "UploadStudentChatFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/app-login": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create the student app login",
+        "operationId": "CreateStudentAppLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5902,6 +6223,10 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
           }
         },
         "additionalProperties": false
@@ -6428,6 +6753,17 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
+          },
+          "chatGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch group chats to add the student to."
           }
         },
         "additionalProperties": false
@@ -6747,6 +7083,17 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
+          },
+          "chatGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch group chats to add the student to."
           }
         },
         "additionalProperties": false
@@ -7972,6 +8319,10 @@
           "joinedOn": {
             "type": "string",
             "format": "date"
+          },
+          "joinChat": {
+            "type": "boolean",
+            "description": "Add the student to the batch's group chat. On unless false."
           }
         },
         "additionalProperties": false,
@@ -9352,6 +9703,33 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChatStudentRequest": {
+        "required": [
+          "memberId"
+        ],
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatFileRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     }
   },

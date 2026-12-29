@@ -75,7 +75,8 @@ export async function api<T>(method: "GET" | "POST" | "PUT", path: string, body?
 
 /** Downloads a picture or animation. Uploaded files come through the server's short-lived link. */
 export async function download(ref: string): Promise<Blob> {
-  const url = ref.startsWith("media/") ? `${__API_ORIGIN__}/api/v1/app/${ref}` : ref;
+  const url = ref.startsWith("media/") ? `${__API_ORIGIN__}/api/v1/app/${ref}`
+    : ref.startsWith("chat/") ? `${__API_ORIGIN__}/api/v1/chat/files/${ref.slice(5)}` : ref;
   if (native) {
     const response = await CapacitorHttp.get({ url, responseType: "blob", connectTimeout: TIMEOUT_MS, readTimeout: TIMEOUT_MS });
     if (response.status !== 200 || typeof response.data !== "string") throw new Error("Download failed");

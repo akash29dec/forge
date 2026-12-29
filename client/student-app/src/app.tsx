@@ -153,7 +153,7 @@ export function App() {
   return (
     <>
       <TopBar
-        title={screen === "home" ? null : screen === "chat" && id ? (id === "academy" ? data.brand?.name : me.batches.find((b) => b.id === id)?.name) ?? name : name}
+        title={screen === "home" ? null : screen === "chat" && id ? (id === "academy" ? data.brand?.name : me.chats.find((c) => c.id === id)?.name) ?? name : name}
         back={nested ? hrefFor(screen) : undefined} onMenu={() => setMenuOpen(true)}
         unread={unreadCount(feed, data.seenNotice)}
         initials={`${student.firstName[0] ?? ""}${student.lastName[0] ?? ""}`.toUpperCase()}

@@ -66,7 +66,8 @@ export function contentRefs(content: AppContent): string[] {
 export async function syncFiles(content: AppContent): Promise<void> {
   const wanted = new Set(contentRefs(content));
   for (const key of await db.keys("files")) {
-    if (wanted.has(key)) continue;
+    // Pictures sent in a chat are looked after by the chat (keepChatFiles).
+    if (wanted.has(key) || key.startsWith("chat/")) continue;
     await db.delete("files", key);
     const url = objectUrls.get(key);
     if (url) URL.revokeObjectURL(url);
@@ -79,4 +80,18 @@ export async function clearFiles(): Promise<void> {
   for (const url of objectUrls.values()) URL.revokeObjectURL(url);
   objectUrls.clear();
   await db.clear("files");
+}
+
+/** Drops a group's saved pictures once its saved messages no longer show them. */
+export async function keepChatFiles(groupId: string, refs: string[]): Promise<void> {
+  const wanted = new Set(refs);
+  for (const key of await db.keys("files")) {
+    // Chat files are named chat/<branch>/<group>/<file>.
+    const [folder, , group] = key.split("/");
+    if (folder !== "chat" || group !== groupId || wanted.has(key)) continue;
+    await db.delete("files", key);
+    const url = objectUrls.get(key);
+    if (url) URL.revokeObjectURL(url);
+    objectUrls.delete(key);
+  }
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarPlus, Plus, UserMinus, Users } from "lucide-react";
+import Link from "next/link";
+import { CalendarPlus, MessagesSquare, Plus, UserMinus, Users } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ export default function BatchesPage() {
   const [newStyle, setNewStyle] = useState("");
   const [newLevel, setNewLevel] = useState("");
   const [studentId, setStudentId] = useState("");
+  const [joinChat, setJoinChat] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -120,7 +122,7 @@ export default function BatchesPage() {
       const result = await api.createBatch(form);
       setForm(null);
       await reload();
-      return `Batch created. ${result.sessionsCreated} class sessions scheduled for the next 4 weeks.`;
+      return `Batch created with its own group chat. ${result.sessionsCreated} class sessions scheduled for the next 4 weeks.`;
     });
   };
 
@@ -272,6 +274,11 @@ export default function BatchesPage() {
                 </div>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(null)}>Close</Button>
               </div>
+              {can(me, "chat.view") && selected.status !== "archived" ? (
+                <Link href={`/chat?group=${encodeURIComponent(selected.id)}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline">
+                  <MessagesSquare className="size-4" aria-hidden="true" /> Open group chat
+                </Link>
+              ) : null}
               {canDesk ? (
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" size="sm" variant="secondary" loading={busy} disabled={selected.status !== "active"}
@@ -293,19 +300,25 @@ export default function BatchesPage() {
                 </div>
               ) : null}
               {canDesk ? (
-                <form className="flex items-end gap-2" onSubmit={(e) => {
+                <form onSubmit={(e) => {
                   e.preventDefault();
                   if (!studentId) return;
                   void run(async () => {
-                    await api.addStudent(selected.id, studentId);
+                    await api.addStudent(selected.id, studentId, joinChat);
                     setStudentId("");
                     setSelected(await api.getBatch(selected.id));
                     await reload();
-                    return "Student added to the batch.";
+                    return joinChat ? "Student added to the batch and its group chat." : "Student added to the batch.";
                   });
                 }}>
-                  <MemberCombobox label="Add student" value={studentId} onChange={(id) => setStudentId(id)} className="flex-1" />
-                  <Button type="submit" size="sm" disabled={!studentId} loading={busy}>Add</Button>
+                  <div className="flex items-end gap-2">
+                    <MemberCombobox label="Add student" value={studentId} onChange={(id) => setStudentId(id)} className="flex-1" />
+                    <Button type="submit" size="sm" disabled={!studentId} loading={busy}>Add</Button>
+                  </div>
+                  <label className="flex min-h-11 items-center gap-2 text-xs font-medium">
+                    <input type="checkbox" checked={joinChat} onChange={(e) => setJoinChat(e.target.checked)} />
+                    Also add to this batch&apos;s group chat
+                  </label>
                 </form>
               ) : null}
               <div>

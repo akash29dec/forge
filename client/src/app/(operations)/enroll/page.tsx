@@ -12,6 +12,7 @@ import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { branchDay } from "@/lib/branch-day";
 import { MemberCombobox } from "@/components/members/member-combobox";
+import { NEW_STUDENT_CHOICES, NewStudentOptions, rememberLoginResult } from "@/components/members/new-student-options";
 import { can } from "@/lib/access/permissions";
 
 interface ServerPlan {
@@ -47,6 +48,7 @@ function ServerEnrollContent() {
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [trainerId, setTrainerId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [choices, setChoices] = useState(NEW_STUDENT_CHOICES);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -92,7 +94,7 @@ function ServerEnrollContent() {
     }
     setSubmitting(true);
     try {
-      const { data } = await apiFetch<{ member: { id: string }; invoice?: { id: string } }>("/api/v1/enrollments", {
+      const { data } = await apiFetch<{ member: { id: string }; invoice?: { id: string }; appLogin?: { status: string; reason?: string } }>("/api/v1/enrollments", {
         method: "POST",
         idempotencyKey: crypto.randomUUID(),
         body: {
@@ -113,8 +115,10 @@ function ServerEnrollContent() {
           planVersionId,
           startDate,
           trainerId: trainerId || null,
+          ...(mode === "new" ? { createLogin: choices.createLogin, chatGroupIds: choices.chatGroupIds } : {}),
         },
       });
+      rememberLoginResult(data.member.id, data.appLogin);
       router.push(
         data.invoice?.id
           ? `/members/${data.member.id}?enrolled=1&invoiceId=${encodeURIComponent(data.invoice.id)}`
@@ -315,6 +319,8 @@ function ServerEnrollContent() {
               ))}
             </select>
           </div>
+
+          {mode === "new" ? <NewStudentOptions value={choices} onChange={setChoices} /> : null}
 
           {error ? (
             <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">

@@ -23,7 +23,7 @@ Staff control it on **Studio → Student App** (`/student-app`), with a live pre
 | **Requests:** Slot booking | Weekly times students can book (personal training, studio practice, trials), limits, closed days, and who has booked |
 | Leave | Approve or decline requests, with a note to the student |
 | **Settings:** Payments | The academy's UPI ID and a note for the Payments screen |
-| Group chat | What students may send, photos and videos for each group separately, and whether there is a group for the whole academy. Super admins and Branch admins only. **Messages are not connected yet**; see below |
+| Group chat | What students may send, photos and videos for each group separately, and whether there is a group for the whole academy. Super admins and Branch admins only. Messages themselves are on the staff **Group Chat** page; see [Group chat](#group-chat) |
 
 Shout outs, plans, videos, notifications and slots go to everyone or to any mix of batches, dance styles and single students.
 
@@ -79,8 +79,10 @@ Until this is set up, staff paste `https://` links and the upload buttons are hi
 3. Set the bucket's CORS policy, with your own address:
 
    ```json
-   [{ "AllowedOrigins": ["https://<your address>"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
+   [{ "AllowedOrigins": ["https://<your address>", "https://localhost"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
    ```
+
+   `https://localhost` is the Android app, which needs it to send photos and videos in group chat.
 4. Add four Worker secrets with `npx wrangler secret put <name>`: `FORGE_R2_ACCOUNT_ID`, `FORGE_MEDIA_BUCKET`, `FORGE_R2_ACCESS_KEY_ID`, `FORGE_R2_SECRET_ACCESS_KEY`.
 
 ## Android
@@ -107,12 +109,22 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 4. Run the workflow by hand (Run workflow) and upload `student-app-google-play-bundle` to Play Console. The version number rises on its own.
 5. Play Console also asks for a privacy policy link, the data safety form and a test login for the reviewers. The app already has "Delete my account" under Profile; check whether Play also wants a web page for deletion requests.
 
-## Later: group chat
+## Group chat
 
-The chat screens and the sending rules exist, and the preview on the staff page lets you try attaching a photo or video (it is shrunk, shown and not sent). Until messages are connected, everyone sees the same messages marked as examples and students cannot type. Staff can hide the menu line under Settings → Group chat. The plan is Phase 5 in `ROADMAP.md`: Durable Objects for messages. When that is built:
+- **Groups.** Every batch has its own group (its id is the batch id), and there is one for the whole academy unless it is switched off under Settings → Group chat. Students added to a batch join its group unless staff untick the box; removing them from the batch removes them from the group. Staff can also add any student on the **Group Chat** page, or while adding a new student. An archived batch's group is closed.
+- **Who may write.** Staff may send everything. Students may send what Settings → Group chat allows (photos and videos can differ per group). The chat server checks this for every message, and the API checks it again before it gives a student an upload link.
+- **Who reads what.** Students see the groups they are in and each other's first name and initial. Instructors see the batches they teach and the academy group. Branch admins and front desk see every group, add and remove students and delete messages.
+- **Where messages live.** One Cloudflare Durable Object per group, with its own SQLite (`worker/chat-room.mjs`), bound as `CHAT` in `wrangler.jsonc`. Supabase only holds which students are in which batch group (`forge.chat_members`). Opening a group costs one API request for a 60-second ticket; sending and reading then use the WebSocket at `/chat-socket`. Nothing polls. A group keeps its newest 5,000 messages and a phone keeps the newest 200.
+- **Free plan.** Durable Objects allow 100,000 requests a day (20 incoming WebSocket messages count as one), 100,000 rows written and 5 GB stored. Sleeping sockets cost nothing.
+- **Files.** Photos and videos are shrunk on the sender's device, then go straight to R2 under `chat/`. They count towards the 9 GB limit and are removed when their message is deleted. Uploads need the [R2 setup](#uploads-optional); text and links work without it.
+- **Testing.** Durable Objects only exist in the Workers runtime: use `npm run cf:preview`, not `npm run dev`. `src/__tests__/server/chat-room.test.ts` runs the room in Miniflare.
+- **Not built:** pop-up alerts for new messages, unread counts, read receipts and mute.
 
-- The server must check `groupRules()` for the group before it accepts a message or gives a student an upload link; hiding a button stops nobody.
-- Keep chat files under their own prefix (not `media/`), or add them to `USED_FILES_SQL` in `student-app-media.ts`, or the clean-up deletes them.
+## Student logins
+
+Adding a student (on its own, with an enrolment or from an enquiry) creates their app login unless the box is unticked: the username is their email and the first password is their mobile number without the country code. They are not made to change it; they can under Profile → Change password (12 characters or more). It needs an email and a phone, and each login needs its own email, so siblings sharing a parent's address get only one. The student's profile shows the login, has a button for students added earlier, and says whether the password is still the mobile number. Changing the student's email or phone later does not change the login. CSV import does not create logins.
+
+A mobile number is easy to guess for anyone who knows the student. Sign-in attempts are limited, but ask students to change it.
 
 ## Later: courses and offline video
 

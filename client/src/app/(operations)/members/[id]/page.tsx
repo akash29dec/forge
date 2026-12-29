@@ -7,6 +7,7 @@ import { CreditCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { GuardiansPanel } from "@/components/members/guardians-panel";
+import { AppLoginCard, type AppLogin } from "@/components/members/app-login-card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -45,6 +46,7 @@ interface ServerMemberProfile {
   trainerHistory: { id: string; trainerId: string; trainerName?: string | null; assignedFrom: string; assignedTo: string | null }[];
   recentAttendance: { id: string; checkedInAt: string; gymDay: string; source: string }[];
   upcomingBookings: { id: string; classId: string; className: string; startsAt: string; status: string }[];
+  appLogin?: AppLogin | null;
 }
 
 interface ServerPlanOption {
@@ -1115,6 +1117,8 @@ function ServerMemberDetailView({ id }: { id: string }) {
           )}
         </Card>
       </div>
+
+      <AppLoginCard memberId={id} login={profile.appLogin} canCreate={canEdit && profile.status !== "anonymized"} onCreated={loadProfile} />
 
       <GuardiansPanel memberId={id} canEdit={canEdit} />
 

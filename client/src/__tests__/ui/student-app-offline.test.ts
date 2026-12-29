@@ -15,7 +15,7 @@ const firstSync = {
   serverTime: "2026-12-21T10:00:00Z",
   brand: { hash: "1", data: { name: "Natya", shortName: "Natya", tagline: "", logoDataUrl: null, palette: [] } },
   content: { hash: "aa", data: { settings: defaultSettings(), banners: [], events: [], announcements: [], items: [], slots: [] } },
-  me: { hash: "bb", data: { student, branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], invoices: [], batches: [], classes: [], attendance: [], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null } },
+  me: { hash: "bb", data: { student, branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], invoices: [], batches: [], chats: [], classes: [], attendance: [], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null } },
 } as SyncResponse;
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });

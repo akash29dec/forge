@@ -9,6 +9,8 @@ import { insert } from "../platform/postgres";
 import { audit } from "../services/audit";
 import { branch } from "./branches";
 import { member } from "./members";
+import { joinChats, leaveChat } from "./chat";
+import { refreshRooms, removeFromRoom } from "../platform/chat-rooms";
 
 /*
  * Phase 0 dance data: styles, levels, recurring weekly batches and guardians.
@@ -176,7 +178,8 @@ async function getBatch(context: Context) {
   if (!item) missing("Batch not found.");
   const students = await context.db.rows(`
     SELECT m.id,m.member_code AS "memberCode",m.first_name AS "firstName",m.last_name AS "lastName",
-      bm.joined_on::text AS "joinedOn",bm.left_on::text AS "leftOn"
+      bm.joined_on::text AS "joinedOn",bm.left_on::text AS "leftOn",
+      EXISTS (SELECT 1 FROM forge.chat_members c WHERE c.batch_id=bm.batch_id AND c.member_id=m.id) AS "inChat"
     FROM forge.batch_members bm JOIN forge.members m ON m.id=bm.member_id
     WHERE bm.batch_id=$1 AND bm.branch_id=$2 AND m.status<>'anonymized'
     ORDER BY (bm.left_on IS NULL) DESC, m.first_name, m.last_name LIMIT 500
@@ -188,7 +191,8 @@ async function getBatch(context: Context) {
 async function writeBatch(context: Context, isUpdate: boolean) {
   const a = identify(context);
   const body = await json(context);
-  return context.db.transaction(async () => {
+  let recheckChat: string | null = null;
+  const response = await context.db.transaction(async () => {
     const existing = isUpdate ? await batch(context, true) : undefined;
     if (existing) matchVersion(context, existing.version);
     const pick = <T,>(key: keyof Batch, parse: (value: unknown) => T, fallback: T): T =>
@@ -246,8 +250,12 @@ async function writeBatch(context: Context, isUpdate: boolean) {
     await audit(context, isUpdate ? "batch.updated" : "batch.created", "batch", batchId, { name: next.name, generated });
     etag(context, version);
     const result = { id: batchId, ...next, version, sessionsCreated: generated };
+    // Someone may no longer be allowed in: an archived batch, or an instructor who was replaced.
+    if (existing && (next.status === "archived" || next.instructorId !== existing.instructorId)) recheckChat = batchId;
     return isUpdate ? result : created(context, `/batches/${batchId}`, result);
   });
+  if (recheckChat) await refreshRooms(a.branchId, [recheckChat]);
+  return response;
 }
 
 async function scheduleAhead(context: Context, batchId: string, weeks = 4): Promise<number> {
@@ -280,6 +288,8 @@ async function addStudent(context: Context) {
   const a = identify(context);
   const body = await json(context);
   const memberId = string(body.memberId, "memberId", 64);
+  // On unless staff untick it.
+  const joinChat = body.joinChat == null ? true : bool(body.joinChat, "joinChat");
   return context.db.transaction(async () => {
     const current = await batch(context, true);
     const student = await member(context, memberId, { active: true });
@@ -293,14 +303,15 @@ async function addStudent(context: Context) {
       VALUES ($1,$2,$3,$4::date,$5,now())
       ON CONFLICT (batch_id,member_id) DO UPDATE SET joined_on=excluded.joined_on,left_on=NULL
     `, [current.id, student.id, a.branchId, joinedOn, a.userId]);
-    await audit(context, "batch.student_added", "batch", current.id, { memberId: student.id });
+    if (joinChat && current.status !== "archived") await joinChats(context, student.id, [current.id]);
+    await audit(context, "batch.student_added", "batch", current.id, { memberId: student.id, joinChat });
     return { batchId: current.id, memberId: student.id, joinedOn };
   });
 }
 
 async function removeStudent(context: Context) {
   const a = identify(context);
-  return context.db.transaction(async () => {
+  const result = await context.db.transaction(async () => {
     const current = await batch(context, true);
     const today = gymDay((await branch(context)).timeZone);
     const row = await context.db.one(`
@@ -308,9 +319,13 @@ async function removeStudent(context: Context) {
       RETURNING member_id
     `, [current.id, context.params.memberId, a.branchId, today]);
     if (!row) missing("Student is not in this batch.");
+    // Leaving the batch leaves its chat. Staff can add them to the chat again.
+    await leaveChat(context, context.params.memberId ?? "", current.id);
     await audit(context, "batch.student_removed", "batch", current.id, { memberId: context.params.memberId });
-    return { batchId: current.id, memberId: context.params.memberId, leftOn: today };
+    return { batchId: current.id, memberId: context.params.memberId ?? "", leftOn: today };
   });
+  await removeFromRoom(a.branchId, result.batchId, result.memberId);
+  return result;
 }
 
 // ---------- Guardians ----------

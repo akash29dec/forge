@@ -289,6 +289,18 @@ button { cursor: pointer; }
 .composer input { font-size: max(16px, 1rem); flex: 1; min-width: 0; min-height: 48px; padding: 0 18px; border: 0; border-radius: 99px; background: var(--bg-surface); }
 .composer .send { background: var(--accent); color: var(--accent-ink); width: 48px; height: 48px; }
 .chat-note { margin-bottom: 14px; font-size: 0.875rem; color: var(--ink-2); text-align: center; }
+.bubble-row { display: flex; flex-direction: column; gap: 8px; }
+.chat-day { align-self: center; font-size: 0.75rem; color: var(--ink-2); }
+.bubble b em { font-style: normal; font-weight: 600; font-size: 0.75rem; color: var(--ink-2); }
+.chat-text { display: block; white-space: pre-wrap; }
+.bubble a { color: inherit; text-decoration: underline; }
+.chat-picture img, .chat-picture > * { display: block; width: 220px; max-width: 100%; border-radius: 12px; margin: 4px 0 6px; }
+.chat-video { display: block; width: 260px; max-width: 100%; margin: 4px 0 6px; border-radius: 12px; background: #000; }
+.chat-file { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 4px 0; padding: 6px 12px; border: 1px solid currentColor; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: start; }
+.chat-file span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.chat-file small { opacity: 0.75; }
+.chat-alert { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; }
+.chat-alert span { flex: 1; }
 
 /* Notifications */
 .feed .card { padding-block: 4px; }

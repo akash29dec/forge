@@ -144,6 +144,8 @@ test.describe.serial("Milestone M3 Operations & WCAG A11y E2E Tests", () => {
       "/members/import",
       "/retention",
       "/admin/reconciliation",
+      "/members/new",
+      "/chat",
     ];
 
     const viewports = [

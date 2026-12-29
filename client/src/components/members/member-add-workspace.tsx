@@ -7,6 +7,8 @@ import { AlertTriangle, CheckCircle2, Search, ShieldAlert, UserPlus } from "luci
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
+import { NEW_STUDENT_CHOICES, NewStudentOptions, rememberLoginResult } from "@/components/members/new-student-options";
+import { useDanceApi } from "@/lib/dance/dance-api";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -49,6 +51,8 @@ export function MemberAddWorkspace({
   const [allowDuplicatePhone, setAllowDuplicatePhone] = useState(false);
   const [duplicatePhoneReason, setDuplicatePhoneReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [choices, setChoices] = useState(NEW_STUDENT_CHOICES);
+  const dance = useDanceApi();
   const [error, setError] = useState<string | null>(null);
 
   const [serverMatches, setServerMatches] = useState<DuplicateCandidate[]>([]);
@@ -220,6 +224,7 @@ export function MemberAddWorkspace({
         setError(res.error ?? "Failed to create student.");
         return;
       }
+      for (const groupId of choices.chatGroupIds) void dance.addStudent(groupId, res.data.id).catch(() => undefined);
       if (onCreated) {
         onCreated({
           id: res.data.id,
@@ -234,7 +239,7 @@ export function MemberAddWorkspace({
 
     setSubmitting(true);
     try {
-      const { data } = await apiFetch<{ id: string; memberCode?: string; firstName?: string; lastName?: string }>("/api/v1/members", {
+      const { data } = await apiFetch<{ id: string; memberCode?: string; firstName?: string; lastName?: string; appLogin?: { status: string; reason?: string } }>("/api/v1/members", {
         method: "POST",
         body: {
           firstName: firstName.trim(),
@@ -245,8 +250,11 @@ export function MemberAddWorkspace({
           legacyReference: null,
           allowDuplicatePhone,
           duplicatePhoneReason: allowDuplicatePhone ? duplicatePhoneReason.trim() : null,
+          createLogin: choices.createLogin,
+          chatGroupIds: choices.chatGroupIds,
         },
       });
+      rememberLoginResult(data.id, data.appLogin);
       if (onCreated) {
         onCreated({
           id: data.id,
@@ -373,6 +381,8 @@ export function MemberAddWorkspace({
                 ) : null}
               </div>
             ) : null}
+
+            <NewStudentOptions value={choices} onChange={setChoices} />
 
             {error ? (
               <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">

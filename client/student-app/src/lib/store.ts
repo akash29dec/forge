@@ -196,9 +196,15 @@ async function sendReplies(): Promise<void> {
 
 // ---------- Signing in and out ----------
 
+/** Chat history is one student's own, so it goes when they sign out or someone else signs in. */
+async function forgetChats(): Promise<void> {
+  for (const key of await db.keys("state")) if (key.startsWith("chat:")) await db.delete("state", key);
+}
+
 export async function signIn(email: string, password: string): Promise<void> {
   const result = await api<{ mustChangePassword: boolean }>("POST", "/auth/login", { email, password, client: "app" });
   // Never mix two students on one phone.
+  await forgetChats().catch(() => undefined);
   setState({ me: null, content: null, hashes: {}, pendingReplies: {}, needsSignIn: false, syncedAt: null, notice: null });
   if (result.mustChangePassword) {
     setState({ phase: "new-password" });
@@ -218,6 +224,19 @@ export async function choosePassword(email: string, currentPassword: string, new
   await signIn(email, newPassword);
 }
 
+/** A change the student chose to make. The server ends every sign-in, so sign this phone in again. */
+export async function changePassword(email: string, currentPassword: string, newPassword: string): Promise<void> {
+  await api("POST", "/auth/change-password", { currentPassword, newPassword });
+  try {
+    await api("POST", "/auth/login", { email, password: newPassword, client: "app" });
+    setState({ needsSignIn: false });
+  } catch {
+    // The password is changed either way; the usual "sign in again" strip takes it from here.
+    setState({ needsSignIn: true });
+  }
+  await save();
+}
+
 /** Forgets everything on this phone, even when the server cannot be told right now. */
 export async function signOut(): Promise<void> {
   await turnPushOff(APP_SCOPE, push).catch(() => undefined);
@@ -226,6 +245,7 @@ export async function signOut(): Promise<void> {
     phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice: null,
   });
   await save();
+  await forgetChats().catch(() => undefined);
   await clearFiles().catch(() => undefined);
 }
 

@@ -10,13 +10,14 @@ import { mediaStore } from "../platform/r2";
 import { audit } from "../services/audit";
 import { branch } from "./branches";
 import { brandProjection } from "./branding";
+import { refreshRooms } from "../platform/chat-rooms";
 import { itemSyncSql } from "./student-app-items";
 import { studentAppMediaRoutes } from "./student-app-media";
 import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
 import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
-  APP_SCREENS, BACKGROUND_KEYS, GROUP_ID, MAX_GROUP_RULES, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
-  defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeSettings, type AppSettings,
+  ACADEMY_GROUP, APP_SCREENS, BACKGROUND_KEYS, GROUP_ID, MAX_GROUP_RULES, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
+  defaultSettings, isAnimationRef, isButtonTarget, isImageRef, isLinkUrl, normalizeExtras, normalizeSettings, type AppSettings,
 } from "../../lib/student-app/config";
 
 /*
@@ -119,12 +120,17 @@ async function audience(context: Context, body: Data, current?: { audience: stri
 
 type SettingsRow = { sections: unknown; cards: unknown; menu: unknown; look: unknown; motion: unknown; links: unknown; extras: unknown; version: number };
 
+/** The same rules always give the same text, whatever order the database returns the groups in. */
+const chatKey = (chat: AppSettings["extras"]["chat"]) => JSON.stringify({ ...chat, groups: Object.entries(chat.groups).sort(([a], [b]) => a.localeCompare(b)) });
+
 async function putSettings(context: Context) {
   const a = identify(context);
   const next = settingsInput(await json(context, 32_768));
   for (const value of [next.motion.opening, next.motion.celebrate]) ownMedia(context, value);
-  return context.db.transaction(async () => {
-    const current = await context.db.one<{ version: number; upiId: string | null }>("SELECT version,extras->'pay'->>'upiId' AS \"upiId\" FROM forge.app_settings WHERE branch_id=$1 FOR UPDATE", [a.branchId]);
+  let chatChanged = false;
+  const result = await context.db.transaction(async () => {
+    const current = await context.db.one<{ version: number; upiId: string | null; chat: unknown }>("SELECT version,extras->'pay'->>'upiId' AS \"upiId\",extras->'chat' AS chat FROM forge.app_settings WHERE branch_id=$1 FOR UPDATE", [a.branchId]);
+    chatChanged = chatKey(normalizeExtras({ chat: current?.chat }).chat) !== chatKey(next.extras.chat);
     matchVersion(context, current?.version ?? 0);
     const saved = await context.db.one<{ version: number }>(`
       INSERT INTO forge.app_settings (branch_id,sections,motion,links,cards,menu,look,extras,version,updated_by,updated_at)
@@ -145,6 +151,12 @@ async function putSettings(context: Context) {
     etag(context, saved.version);
     return { ...next, version: saved.version };
   });
+  // Open chats pick up the new sending rules.
+  if (chatChanged) {
+    const batches = await context.db.rows<{ id: string }>("SELECT id FROM forge.batches WHERE branch_id=$1 AND status<>'archived' ORDER BY created_at DESC LIMIT 44", [a.branchId]);
+    await refreshRooms(a.branchId, [ACADEMY_GROUP, ...batches.map((row) => row.id)]);
+  }
+  return result;
 }
 
 // ---------- Banners ----------
@@ -369,6 +381,9 @@ const syncSql = `
           b.duration_minutes AS "durationMinutes",b.room,tr.name AS instructor
         FROM mine JOIN forge.batches b ON b.id=mine.batch_id JOIN forge.dance_styles s ON s.id=b.style_id
         LEFT JOIN forge.dance_levels l ON l.id=b.level_id LEFT JOIN forge.trainers tr ON tr.id=b.instructor_id) t),'[]'),
+      'chats',coalesce((SELECT jsonb_agg(t ORDER BY t.name,t.id) FROM (
+        SELECT b.id,b.name FROM forge.chat_members cm JOIN forge.batches b ON b.id=cm.batch_id
+        WHERE cm.member_id=$2 AND cm.branch_id=$1 AND b.status<>'archived') t),'[]'),
       'classes',coalesce((SELECT jsonb_agg(t ORDER BY t."startsAt",t.id) FROM (
         SELECT c.id,c.name,c.starts_at AS "startsAt",c.ends_at AS "endsAt",c.status,c.location AS room,c.delivery_mode AS mode,
           c.meeting_url AS "meetingUrl",tr.name AS instructor,bk.status AS booking,c.batch_id AS "batchId"
