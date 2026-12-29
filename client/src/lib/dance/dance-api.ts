@@ -13,10 +13,14 @@ export interface BatchInput {
   name: string; styleId: string; levelId: string | null; instructorId: string | null; ageGroup: string | null;
   weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; capacity: number;
   startsOn: string; endsOn: string | null; status?: "active" | "paused" | "archived";
+  /** The fee plan students of this batch are billed on. */
+  planId?: string | null;
 }
-export interface BatchSummary extends Required<BatchInput> {
+export interface BatchSummary extends Required<Omit<BatchInput, "planId">> {
+  planId?: string | null;
   id: string; version: number; styleName: string; styleColor: string | null; levelName: string | null;
   instructorName: string | null; activeStudents: number;
+  feeName?: string | null; feeVersionId?: string | null; feeMinor?: number | null; feeDays?: number | null; feeCurrency?: string | null;
 }
 export interface BatchStudent { id: string; memberCode: string; firstName: string; lastName: string; joinedOn: string; leftOn: string | null; inChat?: boolean }
 export interface BatchDetail extends BatchSummary { students: BatchStudent[] }
@@ -48,7 +52,7 @@ export function formatWeekdays(days: readonly number[]): string {
 interface DemoDance {
   styles: DanceStyle[];
   levels: DanceLevel[];
-  batches: (Required<BatchInput> & { id: string; version: number })[];
+  batches: (Required<Omit<BatchInput, "planId">> & { planId?: string | null; id: string; version: number })[];
   batchStudents: { batchId: string; memberId: string; joinedOn: string; leftOn: string | null }[];
   guardians: (Guardian & { memberId: string })[];
 }
@@ -101,12 +105,17 @@ export function useDanceApi() {
   const demo = isDemoMode();
   const members = demoStore.state.members;
   const trainers = demoStore.state.trainers;
+  const plans = demoStore.state.plans;
 
   return useMemo(() => {
     const summarize = (state: DemoDance, b: DemoDance["batches"][number]): BatchSummary => {
       const style = state.styles.find((s) => s.id === b.styleId);
+      const plan = plans.find((item) => item.id === b.planId);
+      const fee = plan?.versions.find((v) => v.id === plan.currentVersionId);
       return {
         ...b,
+        feeName: plan?.name ?? null, feeVersionId: fee?.id ?? null, feeMinor: fee?.priceMinor ?? null,
+        feeDays: fee?.durationDays ?? null, feeCurrency: fee?.currency ?? null,
         styleName: style?.name ?? "Style",
         styleColor: style?.color ?? null,
         levelName: state.levels.find((l) => l.id === b.levelId)?.name ?? null,
@@ -130,6 +139,16 @@ export function useDanceApi() {
           const state = readDemo();
           if (state.levels.some((l) => l.name.toLowerCase() === input.name.trim().toLowerCase())) throw new Error("A level with this name already exists.");
           state.levels.push({ id: uid("lvl"), name: input.name.trim(), sortOrder: input.sortOrder, active: true, version: 1 });
+          writeDemo(state);
+        },
+        async updateStyle(style: DanceStyle, patch: { name?: string; active?: boolean }) {
+          const state = readDemo();
+          state.styles = state.styles.map((s) => (s.id === style.id ? { ...s, ...patch, version: s.version + 1 } : s));
+          writeDemo(state);
+        },
+        async updateLevel(level: DanceLevel, patch: { name?: string; active?: boolean }) {
+          const state = readDemo();
+          state.levels = state.levels.map((l) => (l.id === level.id ? { ...l, ...patch, version: l.version + 1 } : l));
           writeDemo(state);
         },
         async listBatches() {
@@ -213,6 +232,12 @@ export function useDanceApi() {
       async createLevel(input: { name: string; sortOrder: number }) {
         await apiFetch("/api/v1/dance-levels", { method: "POST", body: input });
       },
+      async updateStyle(style: DanceStyle, patch: { name?: string; active?: boolean }) {
+        await apiFetch(`/api/v1/dance-styles/${encodeURIComponent(style.id)}`, { method: "PATCH", body: patch, ifMatch: style.version });
+      },
+      async updateLevel(level: DanceLevel, patch: { name?: string; active?: boolean }) {
+        await apiFetch(`/api/v1/dance-levels/${encodeURIComponent(level.id)}`, { method: "PATCH", body: patch, ifMatch: level.version });
+      },
       async listBatches() { return (await apiFetch<{ items: BatchSummary[] }>("/api/v1/batches")).data.items; },
       async getBatch(id: string) { return (await apiFetch<BatchDetail>(`/api/v1/batches/${encodeURIComponent(id)}`)).data; },
       async createBatch(input: BatchInput) {
@@ -245,5 +270,5 @@ export function useDanceApi() {
         await apiFetch(`/api/v1/members/${encodeURIComponent(memberId)}/guardians/${encodeURIComponent(guardianId)}`, { method: "DELETE" });
       },
     };
-  }, [apiFetch, demo, members, trainers]);
+  }, [apiFetch, demo, members, trainers, plans]);
 }

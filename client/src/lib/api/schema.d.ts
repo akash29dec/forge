@@ -3966,6 +3966,8 @@ export interface components {
             active?: boolean;
         };
         BatchRequest: {
+            /** @description Fee plan that students of this batch are billed on. */
+            planId?: string | null;
             name?: string;
             styleId?: string;
             levelId?: string | null;
