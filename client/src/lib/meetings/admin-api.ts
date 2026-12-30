@@ -5,7 +5,7 @@ import { demoMeetings } from "@/demo/meetings";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import type { StudentNames } from "@/lib/student-app/admin-api";
-import type { MeetingAccess, MeetingFormat, MeetingQuality, MeetingTicket } from "./types";
+import type { MeetingAccess, MeetingFormat, MeetingQuality, MeetingTicket, VideoOptions } from "./types";
 
 /** Data access for the Live Classes page (server or demo mode). */
 export interface MeetingInput {
@@ -23,7 +23,7 @@ export interface MeetingReport extends AdminMeeting {
 export interface MeetingList {
   items: AdminMeeting[]; students: StudentNames; nextCursor: string | null;
   /** Only with the upcoming list. */
-  ready?: "ready" | "server" | "keys"; used?: { bytes: number; limit: number };
+  ready?: "ready" | "server" | "keys"; used?: { bytes: number; limit: number }; video?: VideoOptions & { version: number };
 }
 export interface StaffChoice { id: string; name: string; role: string }
 type Row = { id: string; version: number };
@@ -44,6 +44,7 @@ export function useMeetingsApi() {
       create: (input: MeetingInput & { repeatWeeks: number; notify: boolean }) => write<Row>("POST", "", input, undefined, crypto.randomUUID()),
       save: (input: MeetingInput & { notify: boolean }, existing: Row) => write<Row>("PATCH", `/${existing.id}`, input, existing.version),
       cancel: (id: string, series: boolean) => write<{ cancelled: number }>("POST", `/${id}/cancel`, { series }),
+      saveVideo: ({ version, ...options }: VideoOptions & { version: number }) => write<VideoOptions & { version: number }>("PUT", "/video", options, version),
       remind: (id: string) => write<{ devices: number }>("POST", `/${id}/remind`),
       invite: (id: string, memberIds: string[]) => write<{ added: number }>("POST", `/${id}/invites`, { memberIds }),
       ticket: (id: string) => write<MeetingTicket>("POST", `/${id}/ticket`),

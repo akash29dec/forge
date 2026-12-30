@@ -13,8 +13,8 @@ import { sendAlerts } from "./notifications";
 import { student, studentNames, targetsInput } from "./student-app-shared";
 import { can } from "../../lib/access/permissions";
 import {
-  EARLY_MINUTES, FREE_BYTES, MEETING_ACCESS, MEETING_FORMATS, MEETING_QUALITY, REMIND_CHOICES,
-  type MeetingAccess, type MeetingFormat, type MeetingQuality, type MeetingTicket,
+  EARLY_MINUTES, FREE_BYTES, GRID_CHOICES, MEETING_ACCESS, MEETING_FORMATS, MEETING_QUALITY, REMIND_CHOICES, SCREEN_CHOICES, videoOptions,
+  type MeetingAccess, type MeetingFormat, type MeetingQuality, type MeetingTicket, type VideoOptions,
 } from "../../lib/meetings/types";
 
 /*
@@ -56,11 +56,36 @@ function stillOpen(meeting: Meeting): void {
 
 // ---------- The free allowance ----------
 
+const VIDEO_KEY = "live_video";
+
 /** Cloudflare counts per calendar month (UTC) for the whole account, so this counts every branch. */
-async function usedThisMonth(context: Context): Promise<number> {
-  const row = await context.db.one<{ bytes: number }>(
-    "SELECT coalesce(sum(bytes_used),0)::float8 AS bytes FROM forge.meetings WHERE bytes_used>0 AND started_at>=date_trunc('month',now(),'UTC')");
-  return row?.bytes ?? 0;
+async function streaming(context: Context): Promise<{ bytes: number; video: VideoOptions & { version: number } }> {
+  const row = await context.db.one<{ bytes: number; video: unknown; version: number | null }>(`
+    SELECT (SELECT coalesce(sum(bytes_used),0)::float8 FROM forge.meetings WHERE bytes_used>0 AND started_at>=date_trunc('month',now(),'UTC')) AS bytes,s.value AS video,s.version
+    FROM (SELECT 1) x LEFT JOIN forge.settings s ON s.branch_id=$1 AND s.key='${VIDEO_KEY}'`, [identify(context).branchId]);
+  return { bytes: row?.bytes ?? 0, video: { ...videoOptions(row?.video), version: row?.version ?? 0 } };
+}
+/** How the branch's classes start. Classes that are running keep what they have. */
+async function saveVideo(context: Context) {
+  const a = identify(context);
+  const body = await json(context, 1_024);
+  const number = <T extends number>(value: unknown, name: string, allowed: readonly T[]) => allowed.find((n) => n === value) ?? invalid(`Choose ${name} from the list.`);
+  const next: VideoOptions = {
+    saver: bool(body.saver, "saver"), codecs: bool(body.codecs, "codecs"), dtx: bool(body.dtx, "dtx"), direct: bool(body.direct, "direct"),
+    screenFps: number(body.screenFps, "the pictures a second", SCREEN_CHOICES.map((c) => c.key)), grid: number(body.grid, "the pictures on one page", GRID_CHOICES),
+  };
+  return context.db.transaction(async () => {
+    const current = await context.db.one<{ version: number }>("SELECT version FROM forge.settings WHERE branch_id=$1 AND key=$2 FOR UPDATE", [a.branchId, VIDEO_KEY]);
+    matchVersion(context, current?.version ?? 0);
+    const version = (current?.version ?? 0) + 1;
+    await context.db.rows(`
+      INSERT INTO forge.settings (branch_id,key,value,version,updated_by,updated_at) VALUES ($1,$2,$3::jsonb,$4,$5,now())
+      ON CONFLICT (branch_id,key) DO UPDATE SET value=excluded.value,version=excluded.version,updated_by=excluded.updated_by,updated_at=now()
+    `, [a.branchId, VIDEO_KEY, JSON.stringify(next), version, a.userId]);
+    await audit(context, "meeting.video_saved", "branch", a.branchId, { ...next });
+    etag(context, version);
+    return { ...next, version };
+  });
 }
 /** Stops a little early, because apps report what they received and not what Cloudflare counted. */
 function monthlyLimit(): number {
@@ -140,10 +165,11 @@ async function list(context: Context) {
     : await context.db.rows<Meeting>(`
       SELECT ${fields} FROM forge.meetings m WHERE ${mine} AND m.status IN ('scheduled','live') ORDER BY m.starts_at,m.id LIMIT ${MAX_UPCOMING}`, scope(context));
   const page = past ? finalizeKeysetPage(rows, PAGE, context, filter, (row) => ({ startsAt: row.startsAt.toISOString(), id: row.id })) : { items: rows, nextCursor: null };
+  const month = past ? null : await streaming(context);
   return {
     ...page,
     students: await studentNames(context, page.items.flatMap((row) => row.targets.filter((t) => t.startsWith("student:")).map((t) => t.slice(8)))),
-    ...(past ? {} : { ready: meetingsReady(), used: { bytes: await usedThisMonth(context), limit: monthlyLimit() } }),
+    ...(month ? { ready: meetingsReady(), used: { bytes: month.bytes, limit: monthlyLimit() }, video: month.video } : {}),
   };
 }
 
@@ -294,11 +320,12 @@ function roomsReady(): void {
 
 async function ticketFor(context: Context, meeting: Meeting, who: { member: string | null; name: string; full: string; host: boolean; record: boolean; direct: boolean }): Promise<MeetingTicket> {
   const a = identify(context);
-  const budget = monthlyLimit() - await usedThisMonth(context);
+  const { bytes, video } = await streaming(context);
+  const budget = monthlyLimit() - bytes;
   if (budget <= 0) conflict("This month's free video allowance is used up. Live classes work again on the 1st.", "live-limit-reached");
   const { title, format, quality } = meeting;
   return {
-    ticket: signMeetingTicket({ branch: a.branchId, meeting: meeting.id, user: a.userId, ...who, title, format, quality, budget }),
+    ticket: signMeetingTicket({ branch: a.branchId, meeting: meeting.id, user: a.userId, ...who, title, format, quality, budget, options: videoOptions(video) }),
     meeting: { id: meeting.id, title, format, quality, startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString() },
     host: who.host, record: who.record,
   };
@@ -417,6 +444,7 @@ export const meetingSyncSql = `coalesce((SELECT jsonb_agg(t ORDER BY t."startsAt
 export const meetingRoutes: Route[] = [
   { method: "GET", path: "/meetings", access: staff, handler: list },
   { method: "POST", path: "/meetings", access: desk, handler: create },
+  { method: "PUT", path: "/meetings/video", access: desk, handler: saveVideo },
   { method: "GET", path: "/meetings/people", access: desk, handler: people },
   { method: "GET", path: "/meetings/{id}", access: staff, handler: get },
   { method: "PATCH", path: "/meetings/{id}", access: desk, handler: update },

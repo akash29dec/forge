@@ -28,6 +28,14 @@ const START_RIGHTS = {
   broadcast: { mic: false, cam: false, screen: false, chat: true },
 };
 
+/** The same as VIDEO_DEFAULTS in client/src/lib/meetings/types.ts. */
+const VIDEO_DEFAULTS = { saver: true, codecs: true, dtx: true, direct: true, screenFps: 0, grid: 9 };
+const VIDEO_CHOICES = { screenFps: [0, 5, 15, 30], grid: [4, 9, 16, 25] };
+/** What every app of the last years can show. Newer ones say what else they can. */
+const OLD_APP = { decode: ["vp9"], direct: false };
+/** A direct call that breaks this often stays on Cloudflare. */
+const MAX_DIRECT_TRIES = 3;
+
 /** Close codes: 4000 over, 4001 ask for a new ticket, 4003 not allowed in, 4009 opened on another screen. */
 export const CLOSED = { over: 4000, again: 4001, refused: 4003, elsewhere: 4009 };
 
@@ -57,6 +65,8 @@ export class MeetingRoom {
       id TEXT PRIMARY KEY, login TEXT NOT NULL UNIQUE, device TEXT NOT NULL, user TEXT NOT NULL, member TEXT, name TEXT NOT NULL, full TEXT NOT NULL,
       host INTEGER NOT NULL, record INTEGER NOT NULL, state TEXT NOT NULL, hand INTEGER NOT NULL DEFAULT 0, mic INTEGER NOT NULL DEFAULT 0,
       tracks TEXT NOT NULL DEFAULT '{}', may TEXT NOT NULL DEFAULT '{}', up TEXT, down TEXT, joined INTEGER NOT NULL DEFAULT 0, gone INTEGER NOT NULL DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0)`);
+    // Rooms that were open when this was added.
+    if (!this.rows("PRAGMA table_info(people)").some((column) => column.name === "can")) this.sql.exec("ALTER TABLE people ADD COLUMN can TEXT NOT NULL DEFAULT '{}'");
     this.sql.exec("CREATE TABLE IF NOT EXISTS log (user TEXT PRIMARY KEY, member TEXT, name TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, seconds INTEGER NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS chat (seq INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, name TEXT NOT NULL, full TEXT NOT NULL, host INTEGER NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL)");
     // People a host turned away or took out. They have to be let in again.
@@ -132,6 +142,8 @@ export class MeetingRoom {
       for (const key of ["title", "format", "quality", "budget"]) this.put(key, claims[key]);
       if (changed) this.put("may", START_RIGHTS[claims.format]);
     }
+    // From then on a host changes them inside the room.
+    if (!this.get("options")) this.put("options", videoOptions(claims.options));
 
     for (const other of this.ctx.getWebSockets()) {
       if (other !== socket && before && other.deserializeAttachment()?.id === before.id) {
@@ -151,10 +163,15 @@ export class MeetingRoom {
       this.sql.exec("INSERT INTO people (id,login,device,user,member,name,full,host,record,state,counted) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         id, login, device, claims.user, claims.member ?? null, claims.name, claims.full, claims.host ? 1 : 0, claims.record ? 1 : 0, "new", now);
     }
+    this.sql.exec("UPDATE people SET can=? WHERE id=?", JSON.stringify(abilities(message.can)), id);
     socket.serializeAttachment({ claims: { until: claims.until }, id });
 
     if (before?.state === "in") {
-      if (!same) this.tell(this.person(id), id);
+      if (!same) {
+        this.tell(this.person(id), id);
+        this.pair(true);
+      }
+      this.agree(id);
       return this.welcome(socket, id, true);
     }
     if (claims.host) {
@@ -179,8 +196,48 @@ export class MeetingRoom {
     this.sql.exec("UPDATE people SET state='in',joined=?,counted=? WHERE id=?", now, now, id);
     const row = this.person(id);
     this.sql.exec("INSERT INTO log (user,member,name,first,last,seconds) VALUES (?,?,?,?,?,0) ON CONFLICT (user) DO UPDATE SET last=excluded.last", row.user, row.member, row.full, now, now);
+    this.agree(id);
     this.tell(row, id);
+    this.pair();
     if (socket) await this.welcome(socket, id, false);
+  }
+
+  /** Keeps the list of video formats that everyone in the room can show. */
+  agree(id) {
+    const { decode } = JSON.parse(this.person(id).can);
+    this.narrow(this.decode().filter((codec) => !decode.includes(codec)));
+  }
+  decode() { return this.get("decode", ["av1", "vp9"]); }
+  /** A format stays off for the rest of the class, so cameras do not start again each time someone comes or goes. */
+  narrow(without) {
+    const next = this.decode().filter((codec) => !without.includes(codec));
+    if (next.length === this.decode().length) return;
+    this.put("decode", next);
+    this.tellRoom();
+  }
+
+  /**
+   * Two people alone are connected to each other, past Cloudflare. One of them has to be a host,
+   * because each side of a direct connection can find out the other's internet address.
+   */
+  pair(again = false) {
+    const here = this.everyone();
+    const now = this.get("direct");
+    const ids = here.map((row) => row.id);
+    const same = now && now.ids.join() === ids.join();
+    if (same && !again && this.options().direct) return;
+    let next = null;
+    if (this.options().direct && ids.length === 2 && here.some((row) => row.host) && here.every((row) => JSON.parse(row.can).direct)) {
+      const held = this.get("tries");
+      const n = held?.ids === ids.join() ? held.n : 0;
+      if (n < MAX_DIRECT_TRIES) {
+        next = { id: crypto.randomUUID().slice(0, 8), ids, ready: [], live: false };
+        this.put("tries", { ids: ids.join(), n: n + 1 });
+      }
+    }
+    if (!now && !next) return;
+    this.put("direct", next);
+    this.tellRoom();
   }
 
   async welcome(socket, id, resumed) {
@@ -226,6 +283,7 @@ export class MeetingRoom {
     let changed = false;
     if (this.get("spotlight") === row.id) { this.put("spotlight", null); changed = true; }
     if (this.get("recording")?.id === row.id) { this.put("recording", null); changed = true; }
+    if (row.state === "in") this.pair();
     this.broadcast(() => ({ type: "left", id: row.id }), row.state === "in" ? undefined : (viewer) => viewer.host);
     if (changed) this.tellRoom();
   }
@@ -276,8 +334,32 @@ export class MeetingRoom {
       case "react": if (REACTIONS.includes(message.emoji)) this.broadcast(() => ({ type: "react", id: me.id, emoji: message.emoji })); return;
       case "chat": return this.say(socket, me, message);
       case "bytes": return this.count(me, Number(message.n));
+      case "signal": return this.signal(me, message);
+      case "direct": return this.reach(me, message);
+      case "codec": return this.narrow([message.bad]);
       case "host": if (me.host) return this.command(me, message);
     }
+  }
+
+  /** The direct call this person is part of. */
+  callOf(me, id) {
+    const call = this.get("direct");
+    return call && call.id === id && call.ids.includes(me.id) ? call : null;
+  }
+  /** Passes on how to reach the other person of a direct call. */
+  signal(me, message) {
+    const call = this.callOf(me, message.call);
+    if (call && typeof message.data === "object") this.send(call.ids.find((id) => id !== me.id), { type: "signal", call: call.id, data: message.data });
+  }
+  /** Both have to see the direct connection work before either of them leaves Cloudflare. */
+  reach(me, message) {
+    const call = this.callOf(me, message.call);
+    if (!call) return;
+    if (message.ok !== true) return this.pair(true);
+    if (call.ready.includes(me.id)) return;
+    const ready = [...call.ready, me.id];
+    this.put("direct", { ...call, ready, live: ready.length === 2 });
+    if (ready.length === 2) this.tellRoom();
   }
 
   say(socket, me, message) {
@@ -350,6 +432,10 @@ export class MeetingRoom {
       case "lock":
         this.put("locked", message.on === true);
         return this.tellRoom();
+      case "options":
+        this.put("options", videoOptions({ ...this.options(), ...(typeof message.set === "object" ? message.set : {}) }));
+        this.tellRoom();
+        return this.pair();
       case "record": {
         const now = this.get("recording");
         if (message.on === true ? !me.record || (now && now.id !== me.id) : now?.id !== me.id) return;
@@ -392,7 +478,7 @@ export class MeetingRoom {
         const wanted = (Array.isArray(message.tracks) ? message.tracks : []).filter((t) => KINDS.includes(t?.kind)).slice(0, 4);
         if (!wanted.length || wanted.some((t) => !this.allowed(me, t.kind === "sound" ? "screen" : t.kind))) throw new SfuError("The host has not allowed this.");
         const session = await this.session(me.id, "up");
-        const made = wanted.map((t) => ({ kind: t.kind, mid: String(t.mid), v: crypto.randomUUID().slice(0, 8), layers: (Array.isArray(t.layers) ? t.layers : []).filter((l) => /^[a-c]$/.test(l)) }));
+        const made = wanted.map((t) => ({ kind: t.kind, mid: String(t.mid), v: crypto.randomUUID().slice(0, 8), layers: (Array.isArray(t.layers) ? t.layers : []).filter((l) => /^[a-c]$/.test(l)), codec: ["vp8", "vp9", "av1"].includes(t.codec) ? t.codec : undefined }));
         const answer = await this.sfu(`sessions/${session}/tracks/new`, "POST", {
           sessionDescription: { type: "offer", sdp },
           tracks: made.map((t) => ({ location: "local", mid: t.mid, trackName: `${t.kind}-${t.v}` })),
@@ -402,21 +488,38 @@ export class MeetingRoom {
         // Kept back until the app says that data flows, so nobody asks for it too early.
         const row = this.person(me.id);
         if (!row) throw new SfuError("Join again.");
-        const tracks = { ...JSON.parse(row.tracks), ...Object.fromEntries(made.map(({ kind, ...t }) => [kind, { ...t, wait: true }])) };
+        const held = JSON.parse(row.tracks);
+        const tracks = { ...held, ...Object.fromEntries(made.map(({ kind, ...t }) => [kind, { ...t, wait: true, ...(held[kind]?.peer ? { peer: true } : {}) }])) };
         this.sql.exec("UPDATE people SET tracks=? WHERE id=?", JSON.stringify(tracks), me.id);
         return { sdp: answer.sessionDescription?.sdp };
       }
       case "live": {
         const tracks = JSON.parse(me.tracks);
-        for (const kind of message.kinds ?? []) if (tracks[kind]) delete tracks[kind].wait;
+        for (const kind of message.kinds ?? []) {
+          if (!tracks[kind]) continue;
+          delete tracks[kind].wait;
+          if (!this.get("direct")) delete tracks[kind].peer;
+        }
         this.change(me, { tracks: JSON.stringify(tracks) });
         return { ok: true };
       }
       case "unpublish": {
         const tracks = JSON.parse(me.tracks);
-        for (const kind of message.kinds ?? []) delete tracks[kind];
-        this.change(me, { tracks: JSON.stringify(tracks), ...((message.kinds ?? []).includes("mic") ? { mic: 0 } : {}) });
+        for (const kind of message.kinds ?? []) if (tracks[kind]?.peer) tracks[kind] = PEER; else delete tracks[kind];
+        this.change(me, { tracks: JSON.stringify(tracks), ...((message.kinds ?? []).includes("mic") && !tracks.mic ? { mic: 0 } : {}) });
         return this.closeTracks(me.up, message.mids, sdp);
+      }
+      case "peer": {
+        // What goes over the direct connection. Everyone else keeps seeing that it is on.
+        const tracks = JSON.parse(me.tracks);
+        for (const kind of KINDS) {
+          const on = Boolean(this.get("direct")) && message.kinds?.includes(kind) && this.allowed(me, kind === "sound" ? "screen" : kind);
+          if (on) tracks[kind] = tracks[kind] ? { ...tracks[kind], peer: true } : PEER;
+          else if (tracks[kind]?.v === PEER.v) delete tracks[kind];
+          else if (tracks[kind]) delete tracks[kind].peer;
+        }
+        this.change(me, { tracks: JSON.stringify(tracks) });
+        return { ok: true };
       }
       case "pull": {
         const room = this.info();
@@ -424,7 +527,7 @@ export class MeetingRoom {
         for (const wanted of (Array.isArray(message.tracks) ? message.tracks : []).slice(0, 48)) {
           const other = this.person(wanted?.id);
           const track = other?.state === "in" && other.up ? JSON.parse(other.tracks)[wanted.kind] : null;
-          if (track && !track.wait && track.v === wanted.v && mayWatch(room, me, other, wanted.kind)) found.push({ wanted, other, track });
+          if (track && !track.wait && track.mid && track.v === wanted.v && mayWatch(room, me, other, wanted.kind)) found.push({ wanted, other, track });
         }
         if (!found.length) return { tracks: [] };
         const session = await this.session(me.id, "down");
@@ -458,7 +561,7 @@ export class MeetingRoom {
       case "reset":
         // The app starts one of its two connections again.
         if (message.side === "down") this.sql.exec("UPDATE people SET down=NULL WHERE id=?", me.id);
-        else this.change(me, { up: null, tracks: "{}" });
+        else this.change(me, { up: null, tracks: JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(me.tracks)).filter(([, track]) => track.peer).map(([kind]) => [kind, PEER]))) });
         return { ok: true };
       default: throw new SfuError("Unknown request.");
     }
@@ -522,8 +625,11 @@ export class MeetingRoom {
 
   // ---------- Telling people ----------
 
+  options() { return this.get("options", VIDEO_DEFAULTS); }
   info() {
+    const direct = this.get("direct");
     return {
+      options: this.options(), decode: this.decode(), direct: direct ? { id: direct.id, ids: direct.ids, live: direct.live } : null,
       title: this.get("title", ""), format: this.get("format", "meeting"), quality: this.get("quality", "standard"), may: this.get("may", START_RIGHTS.meeting),
       locked: this.get("locked", false), spotlight: this.get("spotlight"), recording: this.get("recording")?.name ?? null, startedAt: this.get("startedAt") ?? 0,
     };
@@ -564,6 +670,22 @@ export class MeetingRoom {
   }
 }
 
+/** A track that only the other person of a direct call receives. */
+const PEER = { v: "peer", layers: [], peer: true };
+
+function videoOptions(raw) {
+  const next = { ...VIDEO_DEFAULTS };
+  for (const key of Object.keys(next)) {
+    const value = raw?.[key];
+    if (VIDEO_CHOICES[key] ? VIDEO_CHOICES[key].includes(value) : typeof value === "boolean") next[key] = value;
+  }
+  return next;
+}
+function abilities(raw) {
+  if (typeof raw !== "object" || !raw) return OLD_APP;
+  return { decode: (Array.isArray(raw.decode) ? raw.decode : []).filter((codec) => codec === "vp9" || codec === "av1"), direct: raw.direct === true };
+}
+
 /** The same rule as in client/src/lib/meetings/types.ts. */
 function mayWatch(room, viewer, person, kind) {
   return Boolean(viewer.host || person.host || room.spotlight === person.id || kind !== "cam" || room.format === "meeting");
@@ -573,7 +695,8 @@ function view(row, full) {
   const tracks = JSON.parse(row.tracks);
   return {
     id: row.id, name: full ? row.full : row.name, host: Boolean(row.host), waiting: row.state !== "in", hand: row.hand, mic: Boolean(row.mic), may: JSON.parse(row.may),
-    tracks: Object.fromEntries(Object.entries(tracks).filter(([, track]) => !track.wait).map(([kind, { v, layers }]) => [kind, { v, layers }])),
+    // A camera that moves from a direct call to Cloudflare stays "on" in between.
+    tracks: Object.fromEntries(Object.entries(tracks).filter(([, track]) => !track.wait || track.peer).map(([kind, { v, layers, codec, wait }]) => [kind, wait ? { v: PEER.v, layers: [] } : { v, layers, codec }])),
   };
 }
 const line = (row, full) => ({ seq: row.seq, from: row.sender, name: full ? row.full : row.name, host: Boolean(row.host), text: row.body, at: row.at });
