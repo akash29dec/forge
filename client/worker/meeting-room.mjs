@@ -12,6 +12,7 @@ export const MEETING_PROTOCOL = "forge.live";
 const TICKET_PURPOSE = "forge:meeting-ticket:v1.";
 
 const MAX_PEOPLE = 150;
+const MAX_GUESTS = 40;
 const MAX_CHAT = 300;
 /** How long a person who lost the connection keeps their place. */
 const GRACE_MS = 25_000;
@@ -134,6 +135,7 @@ export class MeetingRoom {
     const before = this.rows("SELECT * FROM people WHERE login=?", login)[0];
     if (!before && this.rows("SELECT count(*) AS n FROM people")[0].n >= MAX_PEOPLE) return close(socket, CLOSED.refused, "This class is full.");
     if (!claims.host && before?.state !== "in" && this.get("locked", false)) return close(socket, CLOSED.refused, "The host has locked this class.");
+    if (claims.guest && !before && this.rows("SELECT count(*) AS n FROM people WHERE user LIKE 'guest:%'")[0].n >= MAX_GUESTS) return close(socket, CLOSED.refused, "Too many guests are in this class.");
 
     // The newest ticket carries what staff last saved about the meeting.
     if (claims.issuedAt >= this.get("ticketAt", 0)) {
@@ -163,7 +165,9 @@ export class MeetingRoom {
       this.sql.exec("INSERT INTO people (id,login,device,user,member,name,full,host,record,state,counted) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         id, login, device, claims.user, claims.member ?? null, claims.name, claims.full, claims.host ? 1 : 0, claims.record ? 1 : 0, "new", now);
     }
-    this.sql.exec("UPDATE people SET can=? WHERE id=?", JSON.stringify(abilities(message.can)), id);
+    // A direct call shows each side the other's internet address, so guests stay on Cloudflare.
+    const can = abilities(message.can);
+    this.sql.exec("UPDATE people SET can=? WHERE id=?", JSON.stringify(claims.guest ? { ...can, direct: false } : can), id);
     socket.serializeAttachment({ claims: { until: claims.until }, id });
 
     if (before?.state === "in") {
@@ -181,7 +185,7 @@ export class MeetingRoom {
       for (const early of this.everyone("early")) await this.enter(early.id);
       return;
     }
-    if (!claims.direct || barred) return this.wait(id, "lobby");
+    if (barred || (!claims.direct && !this.get("open", false))) return this.wait(id, "lobby");
     return this.get("startedAt") ? this.enter(id, socket) : this.wait(id, "early");
   }
 
@@ -432,6 +436,12 @@ export class MeetingRoom {
       case "lock":
         this.put("locked", message.on === true);
         return this.tellRoom();
+      case "open":
+        this.put("open", message.on === true);
+        this.tellRoom();
+        if (message.on !== true) return;
+        // Those already waiting come in too, but not anyone a host turned away.
+        return Promise.all(this.everyone("lobby").filter((row) => !this.rows("SELECT 1 FROM barred WHERE user=?", row.user).length).map((row) => this.enter(row.id)));
       case "options":
         this.put("options", videoOptions({ ...this.options(), ...(typeof message.set === "object" ? message.set : {}) }));
         this.tellRoom();
@@ -631,7 +641,7 @@ export class MeetingRoom {
     return {
       options: this.options(), decode: this.decode(), direct: direct ? { id: direct.id, ids: direct.ids, live: direct.live } : null,
       title: this.get("title", ""), format: this.get("format", "meeting"), quality: this.get("quality", "standard"), may: this.get("may", START_RIGHTS.meeting),
-      locked: this.get("locked", false), spotlight: this.get("spotlight"), recording: this.get("recording")?.name ?? null, startedAt: this.get("startedAt") ?? 0,
+      locked: this.get("locked", false), open: this.get("open", false), spotlight: this.get("spotlight"), recording: this.get("recording")?.name ?? null, startedAt: this.get("startedAt") ?? 0,
     };
   }
 

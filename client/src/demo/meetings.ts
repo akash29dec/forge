@@ -12,7 +12,7 @@ function seed(): AdminMeeting[] {
   const at = (hours: number) => new Date(Math.ceil((Date.now() + hours * HOUR) / (30 * 60_000)) * 30 * 60_000).toISOString();
   const make = (id: string, title: string, hours: number, long: number, extra: Partial<AdminMeeting>): AdminMeeting => ({
     id, title, details: null, format: "class", access: "invited", targets: ["student:m_02", "student:m_09"], hostId: "u_meera", hostName: "Meera Nair", staffIds: [], quality: "standard",
-    startsAt: at(hours), endsAt: at(hours + long), remindMinutes: 15, seriesId: null, status: "scheduled", startedAt: null, endedAt: null, bytesUsed: 0, version: 1, ...extra,
+    startsAt: at(hours), endsAt: at(hours + long), remindMinutes: 15, seriesId: null, status: "scheduled", startedAt: null, endedAt: null, bytesUsed: 0, version: 1, joinCode: "demo", ...extra,
   });
   return [
     make("mtg_demo1", "Kathak footwork, online", 3, 1, { details: "Keep a clear space of two metres and wear your ghungroo." }),
@@ -74,7 +74,7 @@ export const demoMeetings = {
       const seriesId = input.repeatWeeks > 1 ? `mtg_${Math.random().toString(36).slice(2, 10)}` : null;
       const later = (iso: string, week: number) => new Date(Date.parse(iso) + week * 7 * 24 * HOUR).toISOString();
       const added = Array.from({ length: input.repeatWeeks }, (_, week): AdminMeeting => ({
-        ...clean(input), startsAt: later(input.startsAt, week), endsAt: later(input.endsAt, week), id: `mtg_${Math.random().toString(36).slice(2, 10)}`, seriesId, status: "scheduled", startedAt: null, endedAt: null, bytesUsed: 0, version: 1,
+        ...clean(input), startsAt: later(input.startsAt, week), endsAt: later(input.endsAt, week), id: `mtg_${Math.random().toString(36).slice(2, 10)}`, seriesId, status: "scheduled", startedAt: null, endedAt: null, bytesUsed: 0, version: 1, joinCode: "demo",
       }));
       list.push(...added);
       return added[0]!;

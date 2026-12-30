@@ -18,6 +18,7 @@ import { Plans, Videos } from "./plans";
 import { Attendance, Batch, Classes, EventDetail, Events, Fees, Home, Notices, Profile, type ScreenProps } from "./screens";
 import { ShoutOuts } from "./shoutouts";
 import { Leave, SlotDetail, Slots } from "./slots";
+import { GuestJoin } from "./join";
 import { Logo, SignIn } from "./sign-in";
 
 function useClock(): number {
@@ -122,6 +123,8 @@ export function App() {
   useEffect(() => { page.current?.scrollTo(0, 0); }, [route.screen, route.id]);
 
   if (data.phase === "starting") return null;
+  // A shared class link opens for anyone, signed in or not.
+  if (hash.startsWith("#/join/")) return <GuestJoin key={hash} brand={data.brand} link={decodeURIComponent(hash.slice(7))} signedIn={data.phase === "ready" && Boolean(data.me)} />;
   if (data.phase !== "ready" || !data.me || !data.content || signingIn) {
     return (
       <SignIn

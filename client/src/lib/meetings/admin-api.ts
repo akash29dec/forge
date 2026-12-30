@@ -14,7 +14,7 @@ export interface MeetingInput {
 }
 export interface AdminMeeting extends MeetingInput {
   id: string; hostId: string; hostName: string; seriesId: string | null; status: "scheduled" | "live" | "ended" | "cancelled";
-  startedAt: string | null; endedAt: string | null; bytesUsed: number; version: number; attended?: number;
+  startedAt: string | null; endedAt: string | null; bytesUsed: number; version: number; attended?: number; joinCode?: string;
 }
 export interface MeetingReport extends AdminMeeting {
   attendance: { name: string; memberId: string | null; joinedAt: string; leftAt: string; seconds: number }[];

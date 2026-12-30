@@ -87,6 +87,8 @@ export interface RoomInfo {
   quality: MeetingQuality;
   may: Rights;
   locked: boolean;
+  /** Anyone with the link comes straight in, without a host letting them in. */
+  open: boolean;
   /** Shown large to everyone. */
   spotlight: string | null;
   options: VideoOptions;
@@ -106,7 +108,12 @@ export interface MeetingTicket {
   meeting: { id: string; title: string; format: MeetingFormat; quality: MeetingQuality; startsAt: string; endsAt: string };
   host: boolean;
   record: boolean;
+  /** Hosts only: the secret part of the link to share. */
+  joinCode?: string;
 }
+
+/** The link a host shares. It opens the student app's page for guests, or the class itself for a signed-in student. */
+export const guestLink = (origin: string, meetingId: string, code: string) => `${origin}/app/#/join/${encodeURIComponent(`${meetingId}.${code}`)}`;
 
 /** Whether `viewer` may be shown this. The server uses the same rule (`mayWatch`). */
 export function mayWatch(room: RoomInfo, viewer: { host: boolean }, person: { id: string; host: boolean }, kind: Kind): boolean {

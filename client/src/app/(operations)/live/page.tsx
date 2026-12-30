@@ -17,7 +17,7 @@ import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
 import { useDanceApi } from "@/lib/dance/dance-api";
 import { useMeetingsApi, type AdminMeeting, type MeetingList, type MeetingReport, type StaffChoice } from "@/lib/meetings/admin-api";
-import { EARLY_MINUTES, MEETING_FORMATS, MEETING_QUALITY } from "@/lib/meetings/types";
+import { EARLY_MINUTES, MEETING_FORMATS, MEETING_QUALITY, guestLink } from "@/lib/meetings/types";
 import type { StudentNames } from "@/lib/student-app/admin-api";
 
 type Part = "upcoming" | "past" | "recordings";
@@ -112,12 +112,12 @@ export default function LivePage() {
         throw problem;
       }
       await load();
-      return tab ? "Your class is open in a new tab. Invite students from the People list there." : "The class was started. Open it with Join.";
+      return tab ? "Your class is open in a new tab. Use Share link there to send it to anyone." : "The class was started. Open it with Join.";
     });
   };
   const copy = (meeting: AdminMeeting) => run(async () => {
-    await navigator.clipboard.writeText(`${location.origin}/app/#/live/${meeting.id}`);
-    return meeting.access === "everyone" ? "Link copied. Students of this branch who open it walk straight in." : "Link copied. Invited students walk in. Anyone else waits until you admit them.";
+    await navigator.clipboard.writeText(guestLink(location.origin, meeting.id, meeting.joinCode ?? ""));
+    return meeting.access === "everyone" ? "Link copied. Students of this branch who open it walk straight in. Others type their name and wait until you admit them." : "Link copied. Invited students walk in. Anyone else types their name and waits until you admit them.";
   });
 
   if (!allowed) {
@@ -144,7 +144,7 @@ export default function LivePage() {
           </div>
           <Button asChild variant={running || soon ? "primary" : "secondary"}><a href={`/live/${meeting.id}`} target="_blank" rel="noreferrer"><Video className="size-4" aria-hidden="true" />{running ? "Join" : "Start"}</a></Button>
           <div className="flex flex-wrap items-center">
-            <Button type="button" size="sm" variant="ghost" title="Copy the link for students" aria-label={`Copy the link of ${meeting.title}`} onClick={() => void copy(meeting)}><Link2 className="size-4" aria-hidden="true" /></Button>
+            <Button type="button" size="sm" variant="ghost" title="Copy the link to share" aria-label={`Copy the link of ${meeting.title}`} onClick={() => void copy(meeting)}><Link2 className="size-4" aria-hidden="true" /></Button>
             {manages ? (
               <>
                 {meeting.access === "invited" ? <Button type="button" size="sm" variant="ghost" title="Invite more" aria-label={`Invite more to ${meeting.title}`} aria-expanded={inviting?.id === meeting.id} disabled={busy} onClick={() => void run(async () => { await choices(); setInviting(inviting?.id === meeting.id ? null : { id: meeting.id, targets: meeting.targets }); return null; })}><UserPlus className="size-4" aria-hidden="true" /></Button> : null}
