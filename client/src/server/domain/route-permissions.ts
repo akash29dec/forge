@@ -81,6 +81,13 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
     "DELETE /app/items/{id}", "GET /app/slots", "POST /app/slots", "PATCH /app/slots/{id}", "DELETE /app/slots/{id}", "GET /app/bookings",
     "POST /app/bookings/{id}/cancel", "GET /app/leave", "PATCH /app/leave/{id}",
   ],
+  "courses.manage": [
+    "GET /courses", "POST /courses", "PUT /courses/order", "GET /courses/{id}", "PATCH /courses/{id}", "DELETE /courses/{id}", "POST /courses/{id}/lessons",
+    "PUT /courses/{id}/order", "PATCH /courses/lessons/{id}", "DELETE /courses/lessons/{id}", "POST /courses/media", "POST /courses/videos", "GET /courses/videos/{id}",
+    "DELETE /courses/videos/{id}", "POST /courses/videos/{id}/links", "POST /courses/videos/{id}/finish", "GET /courses/coupons", "POST /courses/coupons",
+    "PATCH /courses/coupons/{id}", "DELETE /courses/coupons/{id}", "GET /courses/{id}/students", "POST /courses/{id}/students",
+    "POST /courses/{id}/students/{memberId}/remove",
+  ],
   "app.replies": ["GET /app/events/{id}/replies"],
   "messages.manage": ["PUT /members/{id}/messaging-consent", "GET /integrations/reminders", "POST /integrations/reminders"],
   "messages.send": ["POST /integrations/reminders/dispatch"],
@@ -120,7 +127,9 @@ export const RESERVED_ROUTES: readonly string[] = [
   "POST /users/{id}/mfa-reset", "PUT /users/{id}/sections", "GET /users/{id}/sessions", "POST /users/{id}/sessions/{sessionId}/revoke",
   "GET /roles", "POST /roles", "PUT /roles/{id}", "DELETE /roles/{id}", "PUT /users/{id}/roles",
   "PUT /app/events/{id}/reply", "POST /app/leave", "POST /app/leave/{id}/cancel", "POST /app/slots/{id}/bookings", "GET /app/slots/{id}/taken",
-  "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel", "GET /portal/member/export", "POST /portal/member/deletion-request",
+  "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel",
+  "GET /app/lessons/{id}/video", "PUT /app/lessons/done", "POST /app/courses/{id}/price", "POST /app/courses/{id}/buy", "POST /app/courses/{id}/check",
+  "GET /portal/member/export", "POST /portal/member/deletion-request",
 ];
 
 const permissionByRoute = new Map<string, Permission>(

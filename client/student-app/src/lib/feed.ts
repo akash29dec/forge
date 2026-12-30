@@ -33,6 +33,7 @@ export function buildFeed(content: AppContent, me: AppPersonal, now: number): Fe
         case "diet": return inside({ ...base, at: Math.max(at, Date.parse(item.updatedAt)), icon: "food", title: `Diet plan: ${item.title}`, href: hrefFor("diet") });
       }
     }),
+    ...content.courses.filter((c) => c.onSale).map((c) => inside({ key: `c-${c.id}`, at: Date.parse(c.createdAt), icon: "book", title: `New course: ${c.title}`, body: null, href: hrefFor("courses", c.id) })),
     ...me.bookings.filter((b) => b.status === "cancelled").map((b) => inside({
       key: `b-${b.id}`, at: Date.parse(b.updatedAt), icon: "clock", title: `${b.name} is cancelled`, href: hrefFor("slots"),
       body: `The academy cancelled your booking for ${dayName(b.startsAt, zone, now)}, ${time(b.startsAt, zone)}.`,

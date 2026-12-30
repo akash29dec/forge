@@ -11,13 +11,15 @@ vi.mock("../../../student-app/src/lib/db", () => ({
   },
 }));
 vi.mock("../../../student-app/src/lib/files", () => ({ syncFiles: async () => undefined, clearFiles: async () => undefined }));
+const forgetDownloads = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../../../student-app/src/lib/downloads", () => ({ forgetDownloads, tidyDownloads: async () => undefined }));
 
 const student = { id: "m1", code: "M-1", firstName: "Anaya", lastName: "Rao", phone: null, email: null, accessStatus: "active" };
 const firstSync = {
   serverTime: "2026-12-21T10:00:00Z",
   brand: { hash: "1", data: { name: "Natya", shortName: "Natya", tagline: "", logoDataUrl: null, palette: [] } },
-  content: { hash: "aa", data: { settings: defaultSettings(), banners: [], events: [], announcements: [], items: [], slots: [] } },
-  me: { hash: "bb", data: { student, branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], invoices: [], batches: [], chats: [], classes: [], attendance: [], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null } },
+  content: { hash: "aa", data: { settings: defaultSettings(), banners: [], events: [], announcements: [], items: [], slots: [], courses: [] } },
+  me: { hash: "bb", data: { student, branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" }, enrolments: [], invoices: [], batches: [], chats: [], classes: [], attendance: [], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] } } },
 } as SyncResponse;
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -106,10 +108,12 @@ describe("Student app offline", () => {
     const app = await openApp();
     await app.signIn("a@example.com", "pw");
     saved.set("chat:b1", { messages: [] });
+    forgetDownloads.mockClear();
     // Offline it cannot know, so everything stays readable.
     answer = offline;
     await app.sync();
     expect(app.getState().phase).toBe("ready");
+    expect(forgetDownloads).not.toHaveBeenCalled();
 
     answer = () => reply(401, { type: "https://forge/problems/signed-in-elsewhere", detail: "Signed in on another device." });
     calls = [];
@@ -117,6 +121,8 @@ describe("Student app offline", () => {
     expect(app.getState()).toMatchObject({ phase: "signed-out", me: null, content: null, needsSignIn: false, notice: "Signed in on another device." });
     expect(saved.get("data")).toMatchObject({ me: null, content: null });
     expect(saved.has("chat:b1")).toBe(false);
+    // Saved course lessons and their keys go too.
+    expect(forgetDownloads).toHaveBeenCalledTimes(1);
     // It stops asking.
     app.syncIfStale();
     app.syncOnUse();

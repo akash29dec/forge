@@ -39,6 +39,7 @@ import {
   Search,
   Settings,
   Shield,
+  GraduationCap,
   Smartphone,
   Sun,
   TrendingUp,
@@ -121,6 +122,7 @@ const STAFF_NAV_GROUPS: NavGroup[] = [
       { label: "Costumes & Merch", href: "/inventory", icon: Package, roles: ["owner", "manager", "reception"] },
       { label: "Studio Equipment", href: "/assets", icon: Package, roles: ["owner", "manager", "trainer"] },
       { label: "Announcements", href: "/announcements", icon: Megaphone },
+      { label: "Courses", href: "/courses", icon: GraduationCap, roles: ["owner", "manager"] },
       { label: "Student App", href: "/student-app", icon: Smartphone, roles: ["owner", "manager"] },
     ],
   },
@@ -159,6 +161,7 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
   { label: "Studio Equipment", category: "Operations", href: "/assets", roles: ["owner", "manager", "trainer"] },
   { label: "Announcements", category: "Operations", href: "/announcements" },
   { label: "Student App (banners, shout outs, plans, slots, leave)", category: "Studio", href: "/student-app", roles: ["owner", "manager"] },
+  { label: "Courses, Lessons & Coupons", category: "Studio", href: "/courses", roles: ["owner", "manager"] },
   { label: "Instructors Roster", category: "Instructors", href: "/trainers", roles: ["owner", "manager", "reception", "trainer"] },
   { label: "Practice Plans", category: "Studio", href: "/workouts", roles: ["trainer", "member"] },
   { label: "Skill Reviews", category: "Studio", href: "/assessments", roles: ["trainer", "member"] },
@@ -186,7 +189,7 @@ const COMMAND_DESTINATIONS: { label: string; category: string; href: string; rol
 const MOBILE_ICONS: Record<string, NavItem["icon"]> = {
   "/overview": Home, "/portal": Home, "/members": Users, "/attendance": UserCheck, "/batches": CalendarDays, "/chat": MessagesSquare, "/classes": Calendar,
   "/billing": CreditCard, "/plans": FileText, "/expenses": TrendingUp, "/inventory": Package, "/assets": Package, "/leads": Activity,
-  "/insights": BarChart3, "/student-app": Smartphone, "/workouts": Music, "/assessments": Activity,
+  "/insights": BarChart3, "/student-app": Smartphone, "/courses": GraduationCap, "/workouts": Music, "/assessments": Activity,
 };
 
 const PUBLIC_PATHS = new Set(["/", "/login", "/setup", "/offline", "/403", "/404"]);

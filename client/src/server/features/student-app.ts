@@ -14,6 +14,7 @@ import { refreshRooms } from "../platform/chat-rooms";
 import { itemSyncSql } from "./student-app-items";
 import { studentAppMediaRoutes } from "./student-app-media";
 import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
+import { courseSyncSql, myCourseSyncSql } from "./course-sales";
 import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
   ACADEMY_GROUP, APP_SCREENS, BACKGROUND_KEYS, GROUP_ID, MAX_GROUP_RULES, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
@@ -358,7 +359,8 @@ const syncSql = `
         WHERE branch_id=$1 AND audience='members' AND publish_at<=now() AND (expires_at IS NULL OR expires_at>now())
         ORDER BY publish_at DESC LIMIT 20) t),'[]'),
       'items',${itemSyncSql},
-      'slots',${slotSyncSql}
+      'slots',${slotSyncSql},
+      'courses',${courseSyncSql}
     ) AS body
   ), me AS MATERIALIZED (
     SELECT jsonb_build_object(
@@ -375,7 +377,8 @@ const syncSql = `
         WHERE s.branch_id=$1 AND s.member_id=$2 ORDER BY s.start_date DESC LIMIT 6) t),'[]'),
       'invoices',coalesce((SELECT jsonb_agg(t ORDER BY t."issueDate" DESC,t.id) FROM (
         SELECT i.id,i.number,i.status,i.issue_date AS "issueDate",i.due_date AS "dueDate",i.total_minor AS "totalMinor",i.currency,
-          i.total_minor-coalesce((SELECT sum(amount_minor) FROM forge.payment_allocations WHERE invoice_id=i.id),0) AS "dueMinor"
+          i.total_minor-coalesce((SELECT sum(amount_minor) FROM forge.payment_allocations WHERE invoice_id=i.id),0) AS "dueMinor",
+          EXISTS (SELECT 1 FROM forge.course_orders o WHERE o.invoice_id=i.id) AS course
         FROM forge.invoices i WHERE i.branch_id=$1 AND i.member_id=$2 AND i.status<>'void' ORDER BY i.issue_date DESC,i.id LIMIT 24) t),'[]'),
       'batches',coalesce((SELECT jsonb_agg(t ORDER BY t.name) FROM (
         SELECT b.id,b.name,s.name AS style,s.color,l.name AS level,b.weekdays,to_char(b.start_time,'HH24:MI') AS "startTime",
@@ -409,7 +412,8 @@ const syncSql = `
           'currency',a.currency,'nextChargeAt',a.next_charge_at,'updatedAt',a.updated_at) FROM forge.autopay_mandates a
         WHERE a.branch_id=$1 AND a.member_id=$2 AND a.status IN ('created','active','pending','halted','paused')),
       'bookings',${bookingSyncSql},
-      'leave',${leaveSyncSql}
+      'leave',${leaveSyncSql},
+      'courses',${myCourseSyncSql}
     ) AS body
   ), hashes AS (SELECT md5((SELECT body FROM content)::text) AS content,md5((SELECT body FROM me)::text) AS me)
   SELECT h.content AS "contentHash",CASE WHEN h.content IS DISTINCT FROM $5 THEN (SELECT body FROM content) END AS content,

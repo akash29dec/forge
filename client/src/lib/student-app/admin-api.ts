@@ -90,7 +90,7 @@ export interface Uploaded { ref: string; storage?: { usedBytes: number; limitByt
 export interface UploadOptions { onProgress?: (done: number) => void; signal?: AbortSignal }
 
 /** XMLHttpRequest because fetch cannot say how much of a large video has gone. */
-function put(url: string, contentType: string, file: Blob, { onProgress, signal }: UploadOptions): Promise<void> {
+export function put(url: string, contentType: string, file: Blob, { onProgress, signal }: UploadOptions): Promise<void> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
     const request = new XMLHttpRequest();

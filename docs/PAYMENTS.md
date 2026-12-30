@@ -21,6 +21,7 @@ Phase 2, built in December 2026. Code: `client/src/server/features/online-paymen
 | At the desk | Staff, on an invoice or student | Amount, **method and who took it (both required)**, optional reference and note |
 | Payment link | Staff ("Make link") or the student ("Pay now") | Amount, how it was paid, Razorpay's fee. One open link per invoice |
 | Autopay | Staff or the student sets it up, the student approves it in their UPI app or bank | Each charge is a payment. It pays the open fee, or renews the enrolment when that is due |
+| Course | The student buys a course on the website or iPhone app | Its own Razorpay page. The invoice is made when the money arrives, so an unfinished purchase leaves no debt. See [courses](STUDENT_APP.md#courses) |
 
 Every payment, by any way, goes through one function (`recordPayment`) in one transaction. It settles the invoice, **lifts an unpaid-fee door block** by working the student's access out again, and writes the notifications. A block that staff set by hand stays until staff remove it.
 
@@ -49,4 +50,4 @@ Super admins make roles under **Staff Roles** from a list of permissions (`clien
 
 ## Tests
 
-`client/src/__tests__/server/payments.db.test.ts` runs the whole money path against a real, freshly migrated Postgres. It is skipped unless `FORGE_TEST_DATABASE_URL` is set.
+`client/src/__tests__/server/payments.db.test.ts` runs the whole money path (`courses.db.test.ts` does the same for courses and coupons) against a real, freshly migrated Postgres. It is skipped unless `FORGE_TEST_DATABASE_URL` is set.

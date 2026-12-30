@@ -10,6 +10,7 @@ on:
       - "client/student-app/**"
       - "client/android/**"
       - "client/src/lib/student-app/**"
+      - "client/src/lib/courses/**"
       - "client/capacitor.config.ts"
       - "client/package-lock.json"
       - ".github/workflows/android-app.yml"

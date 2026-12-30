@@ -6,6 +6,7 @@ import { created, identify, type Context, type Route } from "../api/context";
 import { id } from "../platform/crypto";
 import { deleteObject, listObjects, mediaStore, presign, type MediaStore } from "../platform/r2";
 import { audit } from "../services/audit";
+import { tidyCourseVideos } from "./course-videos";
 import { isUploadedVideo, MEDIA_KEY } from "../../lib/student-app/config";
 import { fileSize, MAX_PICTURE_BYTES, MAX_VIDEO_BYTES } from "../../lib/media/plan";
 
@@ -43,6 +44,7 @@ const USED_FILES_SQL = `
   UNION SELECT animation_ref FROM forge.app_events WHERE animation_ref LIKE 'media/%'
   UNION SELECT image_ref FROM forge.app_items WHERE image_ref LIKE 'media/%'
   UNION SELECT link FROM forge.app_items WHERE link LIKE 'media/%'
+  UNION SELECT image_ref FROM forge.courses WHERE image_ref LIKE 'media/%'
   UNION SELECT motion->>'opening' FROM forge.app_settings WHERE motion->>'opening' LIKE 'media/%'
   UNION SELECT motion->>'celebrate' FROM forge.app_settings WHERE motion->>'celebrate' LIKE 'media/%'`;
 
@@ -55,10 +57,13 @@ async function tidyStorage(context: Context, store: MediaStore): Promise<number>
   return stored.reduce((sum, file) => sum + file.bytes, 0) - unused.reduce((sum, file, i) => sum + (removed[i] ? file.bytes : 0), 0);
 }
 
-/** Refuses a new file when the bucket is too full for it. Chat files have their own folder and are not tidied away. */
+/**
+ * Refuses a new file when the bucket is too full for it. Chat files have their own folder and are not tidied away.
+ * Course videos are thousands of small pieces, so their size comes from the database instead of a long listing.
+ */
 export async function roomFor(context: Context, store: MediaStore, size: number): Promise<number> {
-  const usedBytes = await Promise.all([tidyStorage(context, store), listObjects(store, "chat/")])
-    .then(([media, chat]) => chat.reduce((sum, file) => sum + file.bytes, media))
+  const usedBytes = await Promise.all([tidyStorage(context, store), listObjects(store, "chat/"), tidyCourseVideos(context, store)])
+    .then(([media, chat, courses]) => chat.reduce((sum, file) => sum + file.bytes, media + courses))
     .catch((error: unknown) => {
       console.error("Checking file storage failed", { message: error instanceof Error ? error.message : "unknown" });
       conflict("File storage could not be checked. Try again in a minute.", "storage-unavailable");
@@ -69,7 +74,7 @@ export async function roomFor(context: Context, store: MediaStore, size: number)
   return usedBytes + size;
 }
 
-async function createUpload(context: Context) {
+export async function createUpload(context: Context) {
   const a = identify(context);
   const body = await json(context, 2_048);
   const store = mediaStore();

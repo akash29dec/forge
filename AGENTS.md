@@ -45,6 +45,7 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 | `client/student-app` | Student app (Vite): `/app/` PWA and Android web files. Shared types and validation in `client/src/lib/student-app`. See `docs/STUDENT_APP.md` |
 | `client/android` | Capacitor Android project |
 | `client/src/lib/media` | On-device photo and video compression (HD switch). Use it for every photo or video upload |
+| `client/src/lib/courses` | Course lessons: convert and encrypt before upload, decrypt and play, prices. Never store or log a readable piece or a key. See `docs/STUDENT_APP.md#courses` |
 | `docs/PAYMENTS.md` | Razorpay, notifications, staff roles and analytics: how they work and how to go live. All money goes through `recordPayment` in `billing.ts` |
 | `supabase/migrations` | SQL migrations, named `YYYYMMDDHHMMSS_description.sql` |
 | `docs/` | Architecture, deployment, runbook, roadmap. `STATUS.md` and `ACCEPTANCE.md` partly describe an older .NET backend; trust the code and `ARCHITECTURE.md` first |

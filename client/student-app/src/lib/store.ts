@@ -3,6 +3,7 @@ import { readContent, readPersonal, type AppBrand, type AppContent, type AppPers
 import { pushState, turnPushOff, turnPushOn } from "@/lib/push-client";
 import { api, ApiError, isElsewhere, isOffline, onElsewhere } from "./api";
 import { db } from "./db";
+import { forgetDownloads, tidyDownloads } from "./downloads";
 import { clearFiles, syncFiles } from "./files";
 import { isPreview } from "./mode";
 import { saveSeenNotice, seenNotice } from "./notices";
@@ -26,13 +27,15 @@ export interface AppData {
   needsSignIn: boolean;
   /** "I'm coming" answers given offline, sent on the next connection. */
   pendingReplies: Record<string, boolean>;
+  /** Lessons watched to the end, waiting to be sent. */
+  pendingLessons: string[];
   notice: string | null;
   /** The student's own colour mode; null follows the academy's default. */
   theme: ThemeChoice | null;
   /** When the newest notification the student has opened arrived. */
   seenNotice: number;
 }
-type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies">;
+type Saved = Pick<AppData, "brand" | "content" | "me" | "hashes" | "syncedAt" | "needsSignIn" | "pendingReplies" | "pendingLessons">;
 
 /**
  * How new changes from the academy arrive without a refresh: the app asks when the
@@ -44,7 +47,7 @@ const TOUCH_MS = 60_000;
 
 let state: AppData = {
   phase: "starting", brand: null, content: null, me: null, hashes: {}, syncedAt: null, syncing: false,
-  online: typeof navigator === "undefined" ? true : navigator.onLine, needsSignIn: false, pendingReplies: {}, notice: null, theme: savedTheme(), seenNotice: seenNotice(),
+  online: typeof navigator === "undefined" ? true : navigator.onLine, needsSignIn: false, pendingReplies: {}, pendingLessons: [], notice: null, theme: savedTheme(), seenNotice: seenNotice(),
 };
 const listeners = new Set<() => void>();
 
@@ -72,15 +75,15 @@ export function markNoticesSeen(at: number) {
 }
 
 function save(): Promise<unknown> {
-  const { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies } = state;
-  return db.set("state", "data", { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies } satisfies Saved)
+  const { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies, pendingLessons } = state;
+  return db.set("state", "data", { brand, content, me, hashes, syncedAt, needsSignIn, pendingReplies, pendingLessons } satisfies Saved)
     .catch(() => undefined); // A full phone or private window: the app still works, just not offline.
 }
 
 export async function start(): Promise<void> {
   const saved = await db.get<Saved>("state", "data").catch(() => undefined);
   if (saved?.me && saved.content) {
-    setState({ ...saved, content: readContent(saved.content), me: readPersonal(saved.me), phase: "ready" });
+    setState({ ...saved, pendingLessons: saved.pendingLessons ?? [], content: readContent(saved.content), me: readPersonal(saved.me), phase: "ready" });
     void sync();
   } else {
     setState({ phase: "signed-out", brand: saved?.brand ?? null });
@@ -108,7 +111,7 @@ export function syncIfStale() {
     void sync().then(() => { if (state.hashes.me === before) setTimeout(() => void sync(), 8_000); });
     return;
   }
-  const waiting = Object.keys(state.pendingReplies).length > 0;
+  const waiting = Object.keys(state.pendingReplies).length > 0 || state.pendingLessons.length > 0;
   if (waiting || !state.syncedAt || Date.now() - state.syncedAt > RETURN_MS) void sync();
 }
 
@@ -125,11 +128,13 @@ async function run(manual: boolean): Promise<void> {
   setState({ syncing: true, ...(manual ? { notice: null } : {}) });
   try {
     await sendReplies();
+    await sendLessons();
     const { brand, content, me } = state.hashes;
     const have = [brand && `brand.${brand}`, content && `content.${content}`, me && `me.${me}`].filter(Boolean).join(",");
     const update = await api<SyncResponse>("GET", `/app/sync${have ? `?have=${have}` : ""}`);
     apply(update);
     await save();
+    if (state.content && state.me) void tidyDownloads(state.content, state.me).catch(() => undefined);
     if (update.content && state.content) void syncFiles(state.content).catch(() => undefined);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
@@ -195,6 +200,32 @@ async function sendReplies(): Promise<void> {
   await save();
 }
 
+// ---------- Lessons watched ----------
+
+export const lessonDone = (id: string, data = state) => data.pendingLessons.includes(id) || Boolean(data.me?.courses.done.includes(id));
+
+/** Marks a lesson as watched on the phone at once; the academy hears about it at the next connection. */
+export async function finishLesson(id: string): Promise<void> {
+  if (isPreview() || lessonDone(id)) return;
+  setState({ pendingLessons: [...state.pendingLessons, id] });
+  await save();
+  if (state.online) await sync().catch(() => undefined);
+}
+
+async function sendLessons(): Promise<void> {
+  const lessonIds = state.pendingLessons.slice(0, 100);
+  if (!lessonIds.length) return;
+  try {
+    await api("PUT", "/app/lessons/done", { lessonIds });
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 422) throw error;
+  }
+  setState({
+    pendingLessons: state.pendingLessons.filter((id) => !lessonIds.includes(id)),
+    ...(state.me ? { me: { ...state.me, courses: { ...state.me.courses, done: [...new Set([...state.me.courses.done, ...lessonIds])] } } } : {}),
+  });
+}
+
 // ---------- Signing in and out ----------
 
 /** Chat history is one student's own, so it goes when they sign out or someone else signs in. */
@@ -206,7 +237,7 @@ export async function signIn(email: string, password: string): Promise<void> {
   const result = await api<{ mustChangePassword: boolean }>("POST", "/auth/login", { email, password, client: "app" });
   // Never mix two students on one phone.
   await forgetChats().catch(() => undefined);
-  setState({ me: null, content: null, hashes: {}, pendingReplies: {}, needsSignIn: false, syncedAt: null, notice: null });
+  setState({ me: null, content: null, hashes: {}, pendingReplies: {}, pendingLessons: [], needsSignIn: false, syncedAt: null, notice: null });
   if (result.mustChangePassword) {
     setState({ phase: "new-password" });
     return;
@@ -258,11 +289,12 @@ onElsewhere(async (error) => {
 /** Everything of the student's that is saved on this phone. Anything new the app keeps must be removed here. */
 async function forgetEverything(notice: string | null = null): Promise<void> {
   setState({
-    phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice,
+    phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, pendingLessons: [], notice,
   });
   await save();
   await forgetChats().catch(() => undefined);
   await clearFiles().catch(() => undefined);
+  await forgetDownloads().catch(() => undefined);
 }
 
 export async function askForDeletion(reason: string): Promise<void> {

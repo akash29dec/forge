@@ -51,7 +51,7 @@ The logo in the side menu and the academy's colour come from **Appearance & menu
 - "I'm coming" works offline and is sent later.
 - A new version of the PWA is fetched in the background. It is offered with an Update button, and otherwise used the next time the app opens. The preview on the staff page always loads the newest version.
 - The app keeps a student signed in for 60 days without use, 180 days at most (`FORGE_APP_SESSION_IDLE_DAYS`, `FORGE_APP_SESSION_ABSOLUTE_DAYS`). Signing out deletes everything saved on the phone.
-- **One device per student.** Signing in on a second phone (or in the student portal on a computer) ends the first sign-in and its alerts. The first phone hears of it on its next request: at once if it is in use, otherwise when it is next opened with a connection. It then deletes everything it had saved and shows the sign-in page with the reason. While it stays offline it cannot know, so it keeps showing its saved copy. Staff can stay signed in on several devices.
+- **One device per student.** Signing in on a second phone (or in the student portal on a computer) ends the first sign-in and its alerts. The first phone hears of it on its next request: at once if it is in use, otherwise when it is next opened with a connection. It then deletes everything it had saved, course lessons included, and shows the sign-in page with the reason. While it stays offline it cannot know, so it keeps showing its saved copy (saved lessons stop after 30 days). Staff can stay signed in on several devices.
 - The service worker covers `/app/` only. The staff portal keeps its no-cache policy.
 
 ## Photos and videos
@@ -73,7 +73,7 @@ Until this is set up, staff paste `https://` links and the upload buttons are hi
 
 - Uploads stop at **9 GB** used. That is about 12 hours of video without HD.
 - A file that nothing shows any more (a deleted video, a replaced picture) is removed the next time someone uploads, once it is two days old. So the bucket must belong to **this database only**: a second copy of Forge pointed at it would delete these files.
-- Videos need the internet to play. They are not kept on the phone.
+- Videos under Videos and in chat need the internet to play. Only [course lessons](#courses) can be saved on the phone.
 
 1. Create a private R2 bucket, for example `forge-media`.
 2. Create an R2 API token with Object Read & Write on that bucket only.
@@ -83,7 +83,7 @@ Until this is set up, staff paste `https://` links and the upload buttons are hi
    [{ "AllowedOrigins": ["https://<your address>", "https://localhost"], "AllowedMethods": ["GET", "PUT"], "AllowedHeaders": ["content-type"], "MaxAgeSeconds": 3600 }]
    ```
 
-   `https://localhost` is the Android app, which needs it to send photos and videos in group chat.
+   `https://localhost` is the Android app, which needs it to send photos and videos in group chat and to play course lessons.
 4. Add four Worker secrets with `npx wrangler secret put <name>`: `FORGE_R2_ACCOUNT_ID`, `FORGE_MEDIA_BUCKET`, `FORGE_R2_ACCESS_KEY_ID`, `FORGE_R2_SECRET_ACCESS_KEY`.
 
 ## Android
@@ -129,12 +129,52 @@ Adding a student (on its own, with an enrolment or from an enquiry) creates thei
 
 A mobile number is easy to guess for anyone who knows the student. Sign-in attempts are limited, but ask students to change it.
 
-## Later: courses and offline video
+## Courses
 
-Not built yet. The plan this app leaves room for:
+Staff make courses on the **Courses** page (Studio in the sidebar; permission `courses.manage`). A course has a price (0 is free), an optional number of days to watch, and lessons grouped in chapters. A lesson can be a free preview. Students see published courses on their home screen and under Courses in the menu.
 
-- **Video files**: encrypted in pieces before upload to R2. The app downloads the pieces and keeps them encrypted in its private storage; the server gives a signed-in buyer the key, which Android keeps in its Keystore. Copied files are useless outside the app.
-- **Limits**: Android can also block screenshots and screen recording. An iPhone PWA cannot, and Safari may clear saved data, so protected offline video is an Android feature. Nothing stops a second phone filming the screen.
-- **Selling**: Google Play requires its own billing for digital courses sold inside the app. In India another payment method may be offered [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en). The alternative is to sell on the website and let the app only play what was bought, with [no payment link in the app](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en).
+**Turning it on:** apply `supabase/migrations/20261230000300_courses.sql` before deploying, set up [uploads](#uploads-optional), and install a new APK (it holds the part that locks lessons on the phone). Selling online also needs [Razorpay](PAYMENTS.md) with "students can pay" on.
 
-Also not built: push notifications (they need a Firebase project). New banners and events appear when the student next opens or touches the app.
+### Uploading a lesson
+
+- **HD is on by default** for lessons: 1080p at about 5 Mbps, about 38 MB a minute. With HD off it is 720p, about 13 MB a minute. This differs from chat, where HD is off and sends the original.
+- The video is converted and encrypted on the uploader's own computer. Keep the page open until it is done. Chrome or Edge on a computer works best; a browser that cannot convert a video says so.
+- One lesson may be up to 2 GB, about 50 minutes in HD or 2.5 hours without. The free 9 GB hold about 4 hours in HD or 12 hours without, shared with chat and other uploads.
+- Replacing a video makes new pieces with a new key; the old ones are removed from storage.
+
+### How lessons are protected
+
+- A lesson is cut into pieces of about 8 seconds. Each is encrypted (AES-256-GCM) with that lesson's own key **before** it leaves the admin's computer. R2 and the phone only ever hold encrypted pieces.
+- The key is stored encrypted with `FORGE_APP_SECRET`. The server gives it only to a signed-in student who has the course, with links that expire. **If that secret is ever changed, every uploaded lesson has to be uploaded again.**
+- Saving for offline works only in the installed app (Android, or iPhone added to the Home Screen). Saved lessons do not appear in Files or Gallery.
+- A saved lesson stops playing when the course is no longer the student's, and after **30 days** without internet. Turning the phone's clock back does not help. Signing out deletes all saved lessons.
+
+| | Android app | iPhone (Home Screen app) |
+| --- | --- | --- |
+| Saved files | Encrypted, in the app's private storage | Encrypted, in Safari's private storage for the app |
+| The key | Locked by a key inside the phone's Keystore, which cannot be copied off the phone | Held by Safari in a form scripts can use but not read |
+| Screenshots and screen recording | Blocked while a lesson plays | **Cannot be blocked** |
+| Saved lessons stay | Until removed or signed out | Safari may clear them when the phone is short of space |
+| Needs | Android 8 or newer | iOS 17.1 or newer |
+
+No app can do more than make copying hard: someone can film the screen with a second phone, and a skilled person with a rooted phone or a modified app who has bought the course can get at the video while it plays.
+
+### Selling and Google Play
+
+Google Play requires its own billing for digital courses sold inside the app. In India another payment method may be offered [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en). Forge does what is allowed without it: it sells on the website and lets the app play what was bought, with [no payment link in the app](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en). So:
+
+- **Android app**: no price, no Buy button, no coupon and no payment link for courses. A course that is not the student's says so. Do not add prices or "buy on our website" to the texts of courses, banners or shout outs.
+- **Website and iPhone app** (`https://<your address>/app/`): price, coupon and Buy. The student pays on Razorpay's page and the course appears by itself; it is then also in the Android app after its next update.
+- **At the desk**: open the course, then Students, and give it for free or with an invoice.
+
+**Coupons** take a percentage or an amount off, for one course or all, with start and end dates and an optional number of uses. Each student can use a coupon once. A coupon that makes the course free skips the payment.
+
+### What it costs
+
+No new service. A saved lesson is downloaded from R2 once (R2 does not charge for downloads) and played from the phone after that. The course list travels in the app's normal update. Opening a lesson online costs one API request, and one more for each 100 pieces (about 13 minutes) after that.
+
+**Not built:** certificates, quizzes, PDF lessons, reviews, referral codes, a watermark with the student's name, and Google Play billing.
+
+## Not built
+
+Push notifications (they need a Firebase project). New banners and events appear when the student next opens or touches the app.

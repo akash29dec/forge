@@ -5,7 +5,7 @@ import { buildFeed, unreadCount } from "../../../student-app/src/lib/feed";
 const now = Date.parse("2026-12-23T06:00:00Z");
 const item = { body: null, imageRef: null, background: "brand", link: null, endsAt: null, updatedAt: "2026-12-10T06:00:00Z" };
 const content: AppContent = {
-  settings: defaultSettings(), banners: [], events: [], slots: [],
+  settings: defaultSettings(), banners: [], events: [], slots: [], courses: [],
   announcements: [{ id: "a1", title: "Studio closed", body: "On Sunday", publishAt: "2026-12-20T06:00:00Z", expiresAt: null }],
   items: [
     { ...item, id: "n1", kind: "notification", title: "Try the new plan", link: "screen:practice", startsAt: "2026-12-22T06:00:00Z" },
@@ -21,7 +21,7 @@ const me: AppPersonal = {
     { id: "i1", number: "INV-1", status: "issued", issueDate: "2026-12-01", dueDate: "2026-12-25", totalMinor: 150000, dueMinor: 100000, currency: "INR" },
     { id: "i2", number: "INV-2", status: "issued", issueDate: "2026-12-01", dueDate: "2027-01-25", totalMinor: 150000, dueMinor: 150000, currency: "INR" },
   ],
-  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }], payments: [], online: null, autopay: null,
+  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] },
 };
 
 describe("Notifications under the bell", () => {
