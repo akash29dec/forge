@@ -271,6 +271,30 @@ describe("live class server", () => {
     await asha.told("room", (x) => room(x).decode.length === 0);
   });
 
+  it("keeps someone with the link waiting until a host admits them or opens the room", async () => {
+    const guest = (name: string) => claims("m9", name, { user: `guest:${name}`, member: null, name: `${name} (guest)`, full: `${name} (guest)`, direct: false, guest: true });
+    const knock = (name: string, can?: object) => join(guest(name), { device: `device-${name}`, can });
+    const asha = join(hostClaims("m9"), { can: { decode: [], direct: true } });
+    await asha.told("welcome");
+    const priya = knock("Priya", { decode: [], direct: true });
+    const dev = knock("Dev");
+    expect(await priya.told("wait")).toMatchObject({ why: "admit" });
+    await asha.told("person", (m) => (m.person as { name: string }).name === "Dev (guest)");
+    // Turned away: opening the room later does not let them back.
+    const turned = (asha.heard.findLast((m) => m.type === "person" && (m.person as { name: string }).name === "Dev (guest)")!.person as { id: string }).id;
+    asha.send({ type: "host", do: "deny", id: turned });
+    await dev.out();
+    priya.send({ type: "host", do: "open", on: true });
+    asha.send({ type: "host", do: "open", on: true });
+    expect((await priya.told("welcome")).room).toMatchObject({ open: true, direct: null });
+    expect(await knock("Dev").told("wait")).toMatchObject({ why: "admit" });
+    // New people with the link now walk in, and closing it again makes them wait.
+    await knock("Isha").told("welcome");
+    asha.send({ type: "host", do: "open", on: false });
+    await asha.told("room", (m) => (m.room as RoomInfo).open === false);
+    expect(await knock("Kabir").told("wait")).toMatchObject({ why: "admit" });
+  });
+
   it("refuses tickets that are forged, expired or meant for the group chat", async () => {
     const good = signMeetingTicket(claims("m6", "Meera"));
     const forged = `${Buffer.from(JSON.stringify({ ...claims("m6", "Meera", { host: true }), issuedAt: Date.now(), connectBy: Date.now() + 6e4, until: Date.now() + 6e6 })).toString("base64url")}.${good.split(".")[1]}`;

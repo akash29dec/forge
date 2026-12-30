@@ -4,7 +4,7 @@ import { boolean as bool, choice, instant, integer, json, optional, queryKeys, s
 import { conflict, forbidden, invalid, missing, Problem } from "../api/problem";
 import { etag, identify, matchVersion, type Context, type Route } from "../api/context";
 import { decodeKeysetCursor, finalizeKeysetPage } from "../api/pagination";
-import { id } from "../platform/crypto";
+import { hash, id, safeEqual, signature } from "../platform/crypto";
 import { admitToRoom, endRoom, forgetRoom, meetingsReady, roomStatus, signMeetingTicket, type RoomReport } from "../platform/meeting-rooms";
 import { audit } from "../services/audit";
 import { idempotent } from "../services/idempotency";
@@ -59,10 +59,10 @@ function stillOpen(meeting: Meeting): void {
 const VIDEO_KEY = "live_video";
 
 /** Cloudflare counts per calendar month (UTC) for the whole account, so this counts every branch. */
-async function streaming(context: Context): Promise<{ bytes: number; video: VideoOptions & { version: number } }> {
+async function streaming(context: Context, branchId = identify(context).branchId): Promise<{ bytes: number; video: VideoOptions & { version: number } }> {
   const row = await context.db.one<{ bytes: number; video: unknown; version: number | null }>(`
     SELECT (SELECT coalesce(sum(bytes_used),0)::float8 FROM forge.meetings WHERE bytes_used>0 AND started_at>=date_trunc('month',now(),'UTC')) AS bytes,s.value AS video,s.version
-    FROM (SELECT 1) x LEFT JOIN forge.settings s ON s.branch_id=$1 AND s.key='${VIDEO_KEY}'`, [identify(context).branchId]);
+    FROM (SELECT 1) x LEFT JOIN forge.settings s ON s.branch_id=$1 AND s.key='${VIDEO_KEY}'`, [branchId]);
   return { bytes: row?.bytes ?? 0, video: { ...videoOptions(row?.video), version: row?.version ?? 0 } };
 }
 /** How the branch's classes start. Classes that are running keep what they have. */
@@ -168,6 +168,7 @@ async function list(context: Context) {
   const month = past ? null : await streaming(context);
   return {
     ...page,
+    items: page.items.map((row) => ({ ...row, joinCode: joinCode(row.id) })),
     students: await studentNames(context, page.items.flatMap((row) => row.targets.filter((t) => t.startsWith("student:")).map((t) => t.slice(8)))),
     ...(month ? { ready: meetingsReady(), used: { bytes: month.bytes, limit: monthlyLimit() }, video: month.video } : {}),
   };
@@ -318,16 +319,19 @@ function roomsReady(): void {
   if (ready === "keys") conflict("Live video is not set up yet. Add the Cloudflare Realtime keys first.", "live-not-configured");
 }
 
-async function ticketFor(context: Context, meeting: Meeting, who: { member: string | null; name: string; full: string; host: boolean; record: boolean; direct: boolean }): Promise<MeetingTicket> {
-  const a = identify(context);
-  const { bytes, video } = await streaming(context);
+/** The secret part of a class's share link. Anyone who has it may ask to come in. */
+const joinCode = (meetingId: string) => signature(`forge:meeting-link:v1.${meetingId}`).slice(0, 24);
+
+type Seat = { member: string | null; name: string; full: string; host: boolean; record: boolean; direct: boolean; guest?: boolean };
+async function ticketFor(context: Context, meeting: Meeting, at: { branch: string; user: string }, who: Seat): Promise<MeetingTicket> {
+  const { bytes, video } = await streaming(context, at.branch);
   const budget = monthlyLimit() - bytes;
   if (budget <= 0) conflict("This month's free video allowance is used up. Live classes work again on the 1st.", "live-limit-reached");
   const { title, format, quality } = meeting;
   return {
-    ticket: signMeetingTicket({ branch: a.branchId, meeting: meeting.id, user: a.userId, ...who, title, format, quality, budget, options: videoOptions(video) }),
+    ticket: signMeetingTicket({ ...at, meeting: meeting.id, ...who, title, format, quality, budget, options: videoOptions(video) }),
     meeting: { id: meeting.id, title, format, quality, startsAt: meeting.startsAt.toISOString(), endsAt: meeting.endsAt.toISOString() },
-    host: who.host, record: who.record,
+    host: who.host, record: who.record, ...(who.host ? { joinCode: joinCode(meeting.id) } : {}),
   };
 }
 
@@ -338,7 +342,7 @@ async function hostTicket(context: Context) {
   const meeting = await find(context);
   stillOpen(meeting);
   roomsReady();
-  const ticket = await ticketFor(context, meeting, { member: null, name: a.displayName, full: a.displayName, host: true, record: can(a, "live.record"), direct: true });
+  const ticket = await ticketFor(context, meeting, { branch: a.branchId, user: a.userId }, { member: null, name: a.displayName, full: a.displayName, host: true, record: can(a, "live.record"), direct: true });
   if (meeting.status === "scheduled") {
     const started = await context.db.transaction(async () => {
       const row = await context.db.one("UPDATE forge.meetings SET status='live',started_at=now() WHERE id=$1 AND branch_id=$2 AND status='scheduled' RETURNING id", [meeting.id, a.branchId]);
@@ -420,17 +424,57 @@ async function studentTicket(context: Context) {
   const { meeting, branchId, memberId } = await findForStudent(context);
   stillOpen(meeting);
   roomsReady();
-  if (meeting.status === "scheduled" && +meeting.startsAt > Date.now() + EARLY_MINUTES * 60_000) {
-    throw new Problem(409, "meeting-early", `This class opens ${EARLY_MINUTES} minutes before it starts.`);
-  }
+  notEarly(meeting);
   const row = await context.db.one<{ first: string; last: string }>(
     "SELECT first_name AS first,last_name AS last FROM forge.members WHERE id=$1 AND branch_id=$2 AND status<>'anonymized'", [memberId, branchId]);
   if (!row) forbidden("Student not found.");
-  return ticketFor(context, meeting, {
+  return ticketFor(context, meeting, { branch: branchId, user: identify(context).userId }, {
     // Students see each other by first name and initial; staff see the full name.
     member: memberId, full: `${row.first} ${row.last}`.trim(), name: row.last ? `${row.first} ${row.last[0]}.` : row.first,
     host: false, record: false, direct: meeting.invited,
   });
+}
+
+function notEarly(meeting: Meeting): void {
+  if (meeting.status === "scheduled" && +meeting.startsAt > Date.now() + EARLY_MINUTES * 60_000) {
+    throw new Problem(409, "meeting-early", `This class opens ${EARLY_MINUTES} minutes before it starts.`);
+  }
+}
+
+// ---------- Someone with the share link, signed in or not ----------
+
+async function findByLink(context: Context, body: Data): Promise<Meeting & { hostName: string; timeZone: string }> {
+  const gone = "This link does not work. Ask the academy for a new one.";
+  if (!safeEqual(string(body.code, "Link", 64), joinCode(context.params.id!))) missing(gone);
+  const meeting = await context.db.one<Meeting & { hostName: string; timeZone: string }>(
+    `SELECT ${fields},m.branch_id AS "branchId",b.time_zone AS "timeZone" FROM forge.meetings m JOIN forge.branches b ON b.id=m.branch_id WHERE m.id=$1`, [context.params.id]);
+  if (!meeting) missing(gone);
+  return meeting;
+}
+
+/** What the link's page shows before asking for a name. */
+async function guestLook(context: Context) {
+  queryKeys(context, []);
+  const m = await findByLink(context, await json(context, 1_024));
+  return { id: m.id, title: m.title, startsAt: m.startsAt, endsAt: m.endsAt, status: m.status, host: m.hostName, timeZone: m.timeZone };
+}
+
+/** A guest always waits for a host, unless a host has opened the room to anyone with the link. */
+async function guestTicket(context: Context) {
+  queryKeys(context, []);
+  const body = await json(context, 1_024);
+  const meeting = await findByLink(context, body);
+  stillOpen(meeting);
+  roomsReady();
+  notEarly(meeting);
+  const name = string(body.name, "Your name", 40).replace(/[\p{C}\s]+/gu, " ").trim();
+  if (!name) invalid("Type your name.");
+  // The same browser stays the same person, so someone a host removed cannot walk back in.
+  const key = string(body.key, "key", 64);
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) invalid("Reload the page and try again.");
+  const shown = `${name} (guest)`;
+  return ticketFor(context, meeting, { branch: meeting.branchId, user: `guest:${hash(`${meeting.id}:${key}`).slice(0, 32)}` },
+    { member: null, name: shown, full: shown, host: false, record: false, direct: false, guest: true });
 }
 
 /** The student's live classes for GET /app/sync. $1 branch, $2 student; needs `aim`. */
@@ -453,6 +497,8 @@ export const meetingRoutes: Route[] = [
   { method: "POST", path: "/meetings/{id}/invites", access: desk, handler: invite },
   { method: "POST", path: "/meetings/{id}/ticket", access: staff, handler: hostTicket },
   { method: "POST", path: "/meetings/{id}/end", access: staff, handler: end },
+  { method: "POST", path: "/guest/live/{id}", access: "public", handler: guestLook },
+  { method: "POST", path: "/guest/live/{id}/ticket", access: "public", handler: guestTicket },
   { method: "GET", path: "/app/live/{id}", access: ["member"], handler: look },
   { method: "POST", path: "/app/live/{id}/ticket", access: ["member"], handler: studentTicket },
 ];

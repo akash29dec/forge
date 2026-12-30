@@ -2,13 +2,14 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Camera, CameraOff, Circle, Hand, LayoutGrid, Lock, Maximize, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, RefreshCw, Settings2, Smile, Users, UserRound, Volume2, X,
+  Camera, CameraOff, Circle, Hand, LayoutGrid, Lock, Maximize, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, RefreshCw, Settings2, Smile, Users, UserRound, Volume2, X, Share2
 } from "lucide-react";
 import { type MeetingEngine, type MeetingState } from "@/lib/meetings/engine";
 import { arrange, fitGrid, pageOf, pageSize, type Tile as Shown } from "@/lib/meetings/layout";
 import { sharpness } from "@/lib/meetings/quality";
 import { mayUse, REACTIONS, type MeetingTicket } from "@/lib/meetings/types";
 import { ChatPanel, Devices, Panel, PeoplePanel, Waiting } from "./panels";
+import { ShareLink } from "./share";
 import { RoomVideoOptions } from "./video-options";
 import { MicLevel, Sound, Tile, Video } from "./tile";
 import { useAwake, useMeeting, useNow, useSize, type Reaction } from "./use-meeting";
@@ -125,7 +126,7 @@ const PATHS: Record<MeetingState["path"], string> = {
   direct: "You two are connected directly now, which uses none of the free data.",
   relay: "You two are connected through Cloudflare's relay now, because one of your networks blocks direct calls.",
 };
-type Open = "chat" | "people" | "settings" | null;
+type Open = "chat" | "people" | "settings" | "share" | null;
 const GAP = 8;
 /** Room for the Back and More buttons under a full page. */
 const PAGER = 68;
@@ -157,6 +158,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
   if (open === "chat" && read !== newest) setRead(newest);
   const unread = state.chat.filter((line) => line.seq > read && line.from !== state.you).length;
   const waiting = host ? state.people.filter((p) => p.waiting) : [];
+  const share = host && state.ticket?.joinCode ? <ShareLink engine={engine} meetingId={state.ticket.meeting.id} code={state.ticket.joinCode} title={room.title} open={room.open} /> : null;
 
   // ---------- Which pictures, and how big ----------
   const { main, side } = arrange({ room, people: state.people, you: state.you, host, pinned, speaker, talking });
@@ -206,6 +208,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
         {room.locked ? <span className="live-badge"><Lock aria-hidden="true" />Locked</span> : null}
         <Elapsed since={room.startedAt} />
         <span className="grow" />
+        {share ? <button type="button" className="live-button live-share-open" aria-expanded={open === "share"} onClick={() => show("share")}><Share2 aria-hidden="true" />Share link</button> : null}
         {main.length + side.length > 1 ? <button type="button" className="live-icon" aria-pressed={speaker} aria-label={speaker ? "Show everyone the same size" : "Show who is talking large"} onClick={() => { setPinned(null); setSpeaker(!speaker); }}>{speaker ? <LayoutGrid aria-hidden="true" /> : <UserRound aria-hidden="true" />}</button> : null}
         {typeof document !== "undefined" && document.fullscreenEnabled ? <button type="button" className="live-icon" aria-label="Full screen" onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : root.current?.requestFullscreen())}><Maximize aria-hidden="true" /></button> : null}
       </header>
@@ -215,7 +218,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
           {alone ? (
             <div className="live-main" style={{ width: size.width, height: size.height }}>
               {me ? <Tile person={me} name="You" track={state.cam} mirror={engine.facing === "user"} speaking={false} style={{ width: size.width, height: size.height }} /> : null}
-              <p className="live-alone">{room.format === "meeting" || host ? "Nobody else is here yet." : "The host is not here right now."}</p>
+              <p className="live-alone">{room.format === "meeting" || host ? "Nobody else is here yet." : "The host is not here right now."}{share && open !== "share" ? <button type="button" className="live-button accent" onClick={() => show("share")}>Share link</button> : null}</p>
             </div>
           ) : (
             <div className="live-main" style={{ width: box.width, height: box.height }}>{shown.map((t) => draw(t, { width: grid.width, height: grid.height }))}</div>
@@ -250,6 +253,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
 
         {open === "chat" ? <ChatPanel engine={engine} state={state} onClose={() => setOpen(null)} />
           : open === "people" ? <PeoplePanel engine={engine} state={state} pinned={pinned} onPin={setPinned} onClose={() => setOpen(null)} invite={invite} />
+            : open === "share" ? <Panel title="Share" onClose={() => setOpen(null)}><div className="live-scroll">{share}</div></Panel>
             : open === "settings" ? <Panel title="Settings" onClose={() => setOpen(null)}><div className="live-scroll"><Devices engine={engine} music={host} />{host ? <RoomVideoOptions engine={engine} options={room.options} /> : null}<p className="live-hint">Quality: {room.quality === "high" ? "Full HD" : room.quality === "saver" ? "small picture" : "HD"}. Each person receives a smaller picture when their screen or connection is small.</p>{host ? <p className="live-hint" role="status">{PATHS[state.path]}</p> : null}</div></Panel> : null}
       </div>
 
