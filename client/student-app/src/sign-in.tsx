@@ -11,7 +11,7 @@ export function Logo({ brand }: { brand: AppBrand | null }) {
 }
 
 /** Sign in, and the first-time "choose your own password" step that follows it. */
-export function SignIn({ brand, newPassword, onCancel }: { brand: AppBrand | null; newPassword: boolean; onCancel?: () => void }) {
+export function SignIn({ brand, notice, newPassword, onCancel }: { brand: AppBrand | null; notice?: string | null; newPassword: boolean; onCancel?: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [next, setNext] = useState("");
@@ -39,6 +39,7 @@ export function SignIn({ brand, newPassword, onCancel }: { brand: AppBrand | nul
       <div className="sign-in-stage"><Animation name="spotlight" className="banner-animation" /><Logo brand={brand} /></div>
       <h1>{newPassword ? "Choose your password" : brand?.name ?? "Your dance academy"}</h1>
       <p>{newPassword ? "Replace the password the academy gave you. Use at least 12 characters." : "Sign in with your email. Your first password is your mobile number, unless the front desk gave you another."}</p>
+      {notice && !error ? <p className="alert" role="status">{notice}</p> : null}
       <form onSubmit={submit}>
         {askCurrent ? <>
           <label className="field">Email

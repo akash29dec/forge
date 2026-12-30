@@ -119,6 +119,7 @@ export function App() {
     return (
       <SignIn
         brand={data.brand}
+        notice={data.phase === "signed-out" ? data.notice : null}
         newPassword={data.phase === "new-password"}
         onCancel={signingIn && data.phase === "ready" && data.needsSignIn ? () => setSigningIn(false) : undefined}
       />

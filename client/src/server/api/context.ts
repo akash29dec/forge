@@ -13,6 +13,8 @@ export interface Context {
   params: Record<string, string>;
   query: URLSearchParams;
   session: Session | null;
+  /** The caller is a student whose sign-in ended because they signed in on another device. */
+  signedInElsewhere?: boolean;
   /** The active branch row, read with the session so handlers skip a second round trip. */
   branchCache?: Branch;
   csrfToken: string;
@@ -31,6 +33,10 @@ export interface Route {
 }
 
 export function identify(context: Context): Session {
+  if (context.signedInElsewhere) {
+    // The student app looks for this code to clear what it saved on the phone.
+    throw new Problem(401, "signed-in-elsewhere", "You were signed out here because your account was used to sign in on another device.");
+  }
   if (!context.session) throw new Problem(401, "unauthenticated", "Sign in to continue.");
   return context.session;
 }

@@ -23,8 +23,8 @@ describe("Course videos are locked", () => {
     const other = await importKey(crypto.getRandomValues(new Uint8Array(32)), "decrypt");
     const changed = new Uint8Array(sealed.slice(0));
     changed[2]! ^= 1;
-    for (const attempt of [openPiece(other, "v1", 3, sealed), openPiece(key, "v2", 3, sealed), openPiece(key, "v1", 4, sealed), openPiece(key, "v1", 3, changed)]) {
-      await expect(attempt).rejects.toThrow(/damaged/);
+    for (const attempt of [() => openPiece(other, "v1", 3, sealed), () => openPiece(key, "v2", 3, sealed), () => openPiece(key, "v1", 4, sealed), () => openPiece(key, "v1", 3, changed)]) {
+      await expect(attempt()).rejects.toThrow(/damaged/);
     }
   });
 
