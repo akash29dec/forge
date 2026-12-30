@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { readContent, readPersonal, type AppBrand, type AppContent, type AppPersonal, type SyncResponse, type ThemeChoice } from "@/lib/student-app/config";
-import { turnPushOff } from "@/lib/push-client";
-import { api, ApiError, isOffline } from "./api";
+import { pushState, turnPushOff, turnPushOn } from "@/lib/push-client";
+import { api, ApiError, isElsewhere, isOffline, onElsewhere } from "./api";
 import { db } from "./db";
 import { clearFiles, syncFiles } from "./files";
 import { isPreview } from "./mode";
@@ -133,6 +133,7 @@ async function run(manual: boolean): Promise<void> {
     if (update.content && state.content) void syncFiles(state.content).catch(() => undefined);
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
+    if (isElsewhere(error)) return; // Already signed out, below.
     if (isOffline(error)) {
       if (manual) setState({ notice: "You're offline. This is your last saved information." });
     } else if (error.status === 401) {
@@ -211,6 +212,8 @@ export async function signIn(email: string, password: string): Promise<void> {
     return;
   }
   await finishSignIn();
+  // Signing in stops alerts on the student's other devices, so say again that this one wants them.
+  void pushState(APP_SCOPE).then((alerts) => (alerts === "on" ? turnPushOn(APP_SCOPE, push) : alerts)).catch(() => undefined);
 }
 
 async function finishSignIn() {
@@ -241,8 +244,21 @@ export async function changePassword(email: string, currentPassword: string, new
 export async function signOut(): Promise<void> {
   await turnPushOff(APP_SCOPE, push).catch(() => undefined);
   await api("POST", "/auth/logout").catch(() => undefined);
+  await forgetEverything();
+}
+
+/** The student signed in on another device. This one hears of it on its next request, however long it was offline. */
+onElsewhere(async (error) => {
+  if (state.phase === "signed-out") return;
+  await forgetEverything(error.message);
+  // The server has already dropped this phone's alerts, and would refuse to be told.
+  await turnPushOff(APP_SCOPE, { ...push, remove: async () => undefined }).catch(() => undefined);
+});
+
+/** Everything of the student's that is saved on this phone. Anything new the app keeps must be removed here. */
+async function forgetEverything(notice: string | null = null): Promise<void> {
   setState({
-    phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice: null,
+    phase: "signed-out", me: null, content: null, hashes: {}, syncedAt: null, needsSignIn: false, pendingReplies: {}, notice,
   });
   await save();
   await forgetChats().catch(() => undefined);

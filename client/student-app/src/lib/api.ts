@@ -18,6 +18,14 @@ export const isOffline = (error: unknown) => error instanceof ApiError && error.
 const native = Capacitor.isNativePlatform();
 const TIMEOUT_MS = 20_000;
 let csrfToken: string | null = null;
+/** Counts sign-ins on this phone, to tell answers to an older sign-in from current ones. */
+let signIns = 0;
+
+/** The academy allows one device per student, and this one is no longer it. */
+export const isElsewhere = (error: unknown) => error instanceof ApiError && error.code === "signed-in-elsewhere";
+let whenElsewhere: (error: ApiError) => Promise<void> = async () => undefined;
+/** What to do when any request finds that the student signed in on another device. */
+export const onElsewhere = (handler: typeof whenElsewhere) => { whenElsewhere = handler; };
 
 interface Raw { status: number; data: unknown }
 
@@ -59,9 +67,11 @@ function remember(data: unknown) {
 export async function api<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, retried = false): Promise<T> {
   // The security token lasts as long as the app stays open, so writes fetch it when it is missing.
   if (method !== "GET" && !csrfToken) remember((await send("GET", "/session")).data);
+  const asked = signIns;
   const { status, data } = await send(method, path, body);
   if (status >= 200 && status < 300) {
     remember(data);
+    if (path === "/auth/login") signIns += 1;
     return data as T;
   }
   const problem = (data ?? {}) as { type?: string; detail?: string };
@@ -70,7 +80,13 @@ export async function api<T>(method: "GET" | "POST" | "PUT", path: string, body?
     csrfToken = null;
     return api<T>(method, path, body, true);
   }
-  throw new ApiError(status, code, problem.detail ?? "The academy server had a problem. Try again in a minute.");
+  const error = new ApiError(status, code, problem.detail ?? "The academy server had a problem. Try again in a minute.");
+  if (isElsewhere(error)) {
+    // Asked just before the student signed in here again, so this is about the old sign-in.
+    if (asked !== signIns && !retried) return api<T>(method, path, body, true);
+    await whenElsewhere(error);
+  }
+  throw error;
 }
 
 /** Downloads a picture or animation. Uploaded files come through the server's short-lived link. */

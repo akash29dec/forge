@@ -6,6 +6,8 @@ vi.mock("../../../student-app/src/lib/db", () => ({
   db: {
     get: async (_store: string, key: string) => structuredClone(saved.get(key)),
     set: async (_store: string, key: string, value: unknown) => { saved.set(key, structuredClone(value)); },
+    keys: async () => [...saved.keys()],
+    delete: async (_store: string, key: string) => { saved.delete(key); },
   },
 }));
 vi.mock("../../../student-app/src/lib/files", () => ({ syncFiles: async () => undefined, clearFiles: async () => undefined }));
@@ -97,6 +99,42 @@ describe("Student app offline", () => {
     await app.signOut();
     expect(app.getState()).toMatchObject({ phase: "signed-out", me: null, content: null });
     expect(saved.get("data")).toMatchObject({ me: null, content: null });
+  });
+
+  it("signs out and clears the phone when the student has signed in on another device", async () => {
+    answer = online;
+    const app = await openApp();
+    await app.signIn("a@example.com", "pw");
+    saved.set("chat:b1", { messages: [] });
+    // Offline it cannot know, so everything stays readable.
+    answer = offline;
+    await app.sync();
+    expect(app.getState().phase).toBe("ready");
+
+    answer = () => reply(401, { type: "https://forge/problems/signed-in-elsewhere", detail: "Signed in on another device." });
+    calls = [];
+    await app.sync();
+    expect(app.getState()).toMatchObject({ phase: "signed-out", me: null, content: null, needsSignIn: false, notice: "Signed in on another device." });
+    expect(saved.get("data")).toMatchObject({ me: null, content: null });
+    expect(saved.has("chat:b1")).toBe(false);
+    // It stops asking.
+    app.syncIfStale();
+    app.syncOnUse();
+    expect(calls).toHaveLength(1);
+
+    answer = online;
+    await app.signIn("a@example.com", "pw");
+    expect(app.getState()).toMatchObject({ phase: "ready", notice: null });
+  });
+
+  it("signs out the same way when another request is the one that finds out", async () => {
+    answer = online;
+    const app = await openApp();
+    const { api } = await import("../../../student-app/src/lib/api");
+    await app.signIn("a@example.com", "pw");
+    answer = () => reply(401, { type: "https://forge/problems/signed-in-elsewhere", detail: "Signed in on another device." });
+    await expect(api("POST", "/app/leave", {})).rejects.toThrow("another device");
+    expect(app.getState()).toMatchObject({ phase: "signed-out", me: null });
   });
 
   it("picks up changes when the student returns or touches the app, and asks nothing while it lies unused", async () => {

@@ -51,6 +51,7 @@ The logo in the side menu and the academy's colour come from **Appearance & menu
 - "I'm coming" works offline and is sent later.
 - A new version of the PWA is fetched in the background. It is offered with an Update button, and otherwise used the next time the app opens. The preview on the staff page always loads the newest version.
 - The app keeps a student signed in for 60 days without use, 180 days at most (`FORGE_APP_SESSION_IDLE_DAYS`, `FORGE_APP_SESSION_ABSOLUTE_DAYS`). Signing out deletes everything saved on the phone.
+- **One device per student.** Signing in on a second phone (or in the student portal on a computer) ends the first sign-in and its alerts. The first phone hears of it on its next request: at once if it is in use, otherwise when it is next opened with a connection. It then deletes everything it had saved and shows the sign-in page with the reason. While it stays offline it cannot know, so it keeps showing its saved copy. Staff can stay signed in on several devices.
 - The service worker covers `/app/` only. The staff portal keeps its no-cache policy.
 
 ## Photos and videos

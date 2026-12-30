@@ -151,7 +151,27 @@ export async function authenticate(context: Context): Promise<void> {
     };
     return;
   }
+  if (await signedInElsewhere(context, hash(raw), claims.authUserId)) {
+    // The cookie stays until the next sign-in, so every request gives this reason, not only the first.
+    context.signedInElsewhere = true;
+    return;
+  }
   context.cookie(sessionCookie, "", 0);
+}
+
+/**
+ * Whether a student's sign-in ended because they signed in on another device. Runs only
+ * after a sign-in was refused, so it costs working sessions nothing. Ended sessions are
+ * deleted after a week; a phone that was offline for longer is recognised by the
+ * student's other, live session.
+ */
+async function signedInElsewhere(context: Context, sessionId: string, authUserId: string): Promise<boolean> {
+  return Boolean(await context.db.one(`
+    SELECT 1 FROM forge.users u WHERE u.auth_user_id=$2 AND u.role='member' AND EXISTS (
+      SELECT 1 FROM forge.sessions s WHERE s.user_id=u.id AND (
+        (s.id=$1 AND s.revoke_reason='signed_in_elsewhere')
+        OR (s.id<>$1 AND s.revoked_at IS NULL AND s.idle_expires_at>now() AND s.absolute_expires_at>now())))
+  `, [sessionId, authUserId]));
 }
 
 export function sessionUser(
@@ -182,6 +202,15 @@ export type User = {
   locked_until: Date | null;
 };
 
+/** Students use one device at a time: a new sign-in ends the others. Staff may use several. */
+async function endOtherDevices(context: Context, userId: string): Promise<void> {
+  const ended = await context.db.rows(
+    "UPDATE forge.sessions SET revoked_at=now(),revoke_reason='signed_in_elsewhere' WHERE user_id=$1 AND revoked_at IS NULL AND least(idle_expires_at,absolute_expires_at)>now() RETURNING id", [userId]);
+  // Alerts can show fees, so they stop on the old device too. The app turns its own back on after signing in.
+  if (ended.length) await context.db.rows("DELETE FROM forge.push_subscriptions WHERE user_id=$1", [userId]);
+}
+
+/** Starts a session. Call it inside a transaction that has locked the user's row. */
 export async function issue(context: Context, user: User, authSessionId: string, preferredBranch?: string, client: ClientKind = "web") {
   const branch = await context.db.one<{ id: string; roleName: string | null; baseRole: Role | null; permissions: string[] | null }>(`
     SELECT b.id,sr.name AS "roleName",sr.base_role AS "baseRole",sr.permissions
@@ -190,6 +219,7 @@ export async function issue(context: Context, user: User, authSessionId: string,
     ORDER BY (b.id=$2) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
   `, [user.id, preferredBranch ?? null, user.role]);
   if (!branch) forbidden("This account has no branch assignment.");
+  if (user.role === "member") await endOtherDevices(context, user.id);
   const raw = token();
   const createdAt = new Date();
   const lifetime = client === "app" ? appAbsoluteSeconds() : absoluteSeconds();
