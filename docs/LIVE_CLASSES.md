@@ -30,7 +30,10 @@ Until step 4 the page says that video is not switched on; scheduling and invitin
 | Meeting | Everyone sees and hears everyone: one to one, parents, small groups |
 | Broadcast | Only the hosts |
 
-- **Who can come in**: every student of the branch, or only invited ones (students, batches or dance styles). Anyone else who opens the link waits until a host presses **Admit** or **Refuse**. Someone who was removed has to be admitted again. Students need their student app login; there are no guests without one.
+- **Who can come in**: every student of the branch, or only invited ones (students, batches or dance styles). Anyone else who opens the link waits until a host presses **Admit** or **Refuse**. Someone who was removed has to be admitted again.
+- **Share link**: hosts find **Share link** at the top of the room, and the link button next to each class on the Live Classes page. It works for anyone, with or without a student login: they type a name, see "(guest)" next to it, and wait to be admitted. A signed-in student who opens it goes to the class in the student app.
+- **Anyone with the link can join**: a host can switch this on inside the class, in the Share panel. People then come straight in, including those already waiting (not those a host refused or removed). It is off at the start of every class and applies only to that one. **Lock the class** still keeps everyone new out.
+- Treat the link like a key: whoever has it can knock. It stops working when the class ends or is cancelled. Guests count towards the free video limit, are limited to 40 in a room, never get a direct call (so they can't see anyone's internet address), and appear by name in **Who came**.
 - **Alerts**: an invitation, a reminder before the start, "starting now" when the host opens it, and a note when it moves or is cancelled. iPhones and browsers get pop-ups when alerts are on. The Android app reminds from the phone itself, for classes it already knows about; an invitation at the last minute shows up there when the app is next opened, because pop-ups from the server need a Firebase project.
 - **In the class**: camera, microphone, screen sharing with sound, chat, raised hands, reactions, spotlight, pin, mute all, permissions per student or for all, lock, inviting more students, a music mode for the host's microphone, end for everyone.
 - **Afterwards**: who came, for how long, and who was invited but did not.
@@ -106,4 +109,4 @@ The person who records first chooses a folder on their own computer (Chrome or E
 
 ## Not built
 
-Breakout rooms, whiteboard, polls, captions and transcription, background blur, dialling in by phone, guests without a login, and pop-up invitations in the Android app (needs Firebase).
+Breakout rooms, whiteboard, polls, captions and transcription, background blur, dialling in by phone, and pop-up invitations in the Android app (needs Firebase).

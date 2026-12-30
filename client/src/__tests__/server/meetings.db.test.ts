@@ -174,6 +174,23 @@ describe.skipIf(!url)("Live classes on a real database", () => {
     await expect(open(meera)).rejects.toThrow("has ended");
   });
 
+  it("gives hosts a link that lets a guest ask to come in, and nobody without its secret part", async () => {
+    const { id } = await create({ targets: [`student:${meera}`], startsAt: new Date().toISOString() });
+    const { joinCode } = await call<MeetingTicket>("POST", "/meetings/{id}/ticket", { id });
+    const listed = await call<{ items: { id: string; joinCode: string }[] }>("GET", "/meetings");
+    expect(listed.items.find((m) => m.id === id)?.joinCode).toBe(joinCode);
+    await expect(call("POST", "/guest/live/{id}", { id, body: { code: "x".repeat(24) } })).rejects.toThrow("does not work");
+    expect(await call("POST", "/guest/live/{id}", { id, body: { code: joinCode } })).toMatchObject({ title: "Salsa turns", host: expect.any(String) });
+    const ask = { code: joinCode, name: "  Priya \n Shah ", key: "k".repeat(32) };
+    const ticket = await call<MeetingTicket>("POST", "/guest/live/{id}/ticket", { id, body: ask });
+    expect(claims(ticket)).toMatchObject({ branch: B, member: null, name: "Priya Shah (guest)", host: false, record: false, direct: false, guest: true });
+    expect(ticket.joinCode).toBeUndefined();
+    // The same browser is the same guest, and another class's code does not open this one.
+    expect(claims(await call<MeetingTicket>("POST", "/guest/live/{id}/ticket", { id, body: ask })).user).toBe(claims(ticket).user);
+    const other = await create({ targets: [`student:${meera}`] });
+    await expect(call("POST", "/guest/live/{id}/ticket", { id: other.id, body: ask })).rejects.toThrow("does not work");
+  });
+
   it("saves how the branch's classes use data, and gives it to every room that opens", async () => {
     const list = () => call<{ video: Record<string, unknown> }>("GET", "/meetings");
     expect((await list()).video).toEqual({ saver: true, codecs: true, dtx: true, direct: true, screenFps: 0, grid: 9, version: 0 });

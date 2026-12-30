@@ -44,7 +44,7 @@ export type HostCommand =
   | { do: "admit" | "deny" | "remove" | "mute" | "lower"; id: string }
   | { do: "allow"; right: Right; on: boolean; id?: string }
   | { do: "spotlight"; id: string | null }
-  | { do: "lock" | "record"; on: boolean }
+  | { do: "lock" | "record" | "open"; on: boolean }
   | { do: "options"; set: Partial<VideoOptions> };
 
 export interface MeetingOptions {

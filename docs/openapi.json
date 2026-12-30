@@ -7227,6 +7227,74 @@
           }
         }
       }
+    },
+    "/api/v1/guest/live/{id}": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "What a class's share link leads to (no login)",
+        "operationId": "GetGuestLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/guest/live/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A ticket for a guest; they wait to be admitted unless the host opened the room to the link",
+        "operationId": "OpenGuestLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -11526,6 +11594,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "GuestLinkRequest": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestTicketRequest": {
+        "required": [
+          "code",
+          "name",
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64
+          }
+        }
       }
     }
   },

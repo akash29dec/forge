@@ -35,6 +35,8 @@ export interface MeetingClaims {
   host: boolean; record: boolean;
   /** Walks in without being let in. */
   direct: boolean;
+  /** Came with the share link, without a login. */
+  guest?: boolean;
   title: string; format: MeetingFormat; quality: MeetingQuality;
   /** What this meeting may still use of the month's free streaming, in bytes. */
   budget: number;
