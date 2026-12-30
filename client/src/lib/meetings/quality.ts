@@ -42,8 +42,11 @@ export function cameraLayers(track: MediaStreamTrack, who: CameraPlan): RTCRtpEn
 export const screenRate = (options: Pick<VideoOptions, "screenFps">, sound: boolean) => options.screenFps || (sound ? 24 : 5);
 export function screenLayers(options: Pick<VideoOptions, "screenFps" | "saver">, sound: boolean, codec: Codec): RTCRtpEncodingParameters[] {
   const maxFramerate = screenRate(options, sound);
-  const bits = maxFramerate > 15 || sound ? 2_500_000 : 1_500_000;
-  return [{ maxBitrate: Math.round(options.saver ? bits * NEEDS[codec] : bits), maxFramerate }];
+  const moving = maxFramerate > 15 || sound;
+  const bits = moving ? 2_500_000 : 1_500_000;
+  // As with cameras: fewer pictures need fewer bits. Still slides use far less than this.
+  const share = moving ? Math.min(1, Math.max(maxFramerate, 15) / 30) : 1;
+  return [{ maxBitrate: Math.round(options.saver ? bits * share * NEEDS[codec] : bits), maxFramerate }];
 }
 
 /** The smallest size that still looks sharp at `height` real pixels. */

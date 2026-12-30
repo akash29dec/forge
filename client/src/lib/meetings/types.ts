@@ -17,9 +17,9 @@ export type MeetingAccess = (typeof MEETING_ACCESS)[number]["key"];
 
 /** What one person watching one full-size video uses in an hour, sound included: `gb` as it is, `saverGb` with the data saver on. */
 export const MEETING_QUALITY = [
-  { key: "saver", label: "Small (360p)", height: 360, gb: 0.25, saverGb: 0.14 },
-  { key: "standard", label: "Standard (720p)", height: 720, gb: 0.7, saverGb: 0.4 },
-  { key: "high", label: "Full HD (1080p)", height: 1080, gb: 1.15, saverGb: 0.65 },
+  { key: "saver", label: "Small (360p)", height: 360, gb: 0.25, saverGb: 0.15 },
+  { key: "standard", label: "Standard (720p)", height: 720, gb: 0.7, saverGb: 0.43 },
+  { key: "high", label: "Full HD (1080p)", height: 1080, gb: 1.15, saverGb: 0.68 },
 ] as const;
 export type MeetingQuality = (typeof MEETING_QUALITY)[number]["key"];
 

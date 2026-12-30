@@ -127,6 +127,8 @@ const PATHS: Record<MeetingState["path"], string> = {
 };
 type Open = "chat" | "people" | "settings" | null;
 const GAP = 8;
+/** Room for the Back and More buttons under a full page. */
+const PAGER = 68;
 
 function Inside({ engine, state, reactions, host, onEnd, record, invite }: MeetingRoomProps & { engine: MeetingEngine; state: MeetingState; reactions: Reaction[] }) {
   const room = state.room!;
@@ -170,7 +172,8 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
   const beside = Math.min(fits, room.options.grid);
   const besides = side.length > beside ? pageOf(side, 0, Math.max(1, beside - 1), lately) : side;
   const ratio = narrow && size.height > size.width && shown.length > 1 ? 1 : 16 / 9;
-  const box = { width: size.width - (strip.width ? strip.width + GAP : 0), height: size.height - (strip.height ? strip.height + GAP : 0) };
+  const pager = pages > 1 && !large;
+  const box = { width: size.width - (strip.width ? strip.width + GAP : 0), height: size.height - (strip.height ? strip.height + GAP : 0) - (pager ? PAGER : 0) };
   // One large picture may use the whole space; `contain` in the CSS keeps it uncropped.
   const grid = large || shown.length === 1 ? { columns: 1, ...box } : fitGrid(shown.length, box.width, box.height, ratio, GAP);
 
@@ -224,7 +227,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
             </div>
           ) : null}
           {!alone && state.cam ? <div className="live-self"><Video track={state.cam} mirror={engine.facing === "user"} />{room.spotlight === state.you ? <span>In the spotlight</span> : null}</div> : null}
-          {pages > 1 && !large ? (
+          {pager ? (
             <nav className="live-pages" aria-label="More people">
               <button type="button" className="live-button" disabled={!at} onClick={() => setPage(at - 1)}>Back</button><span>{at + 1} of {pages}</span>
               <button type="button" className="live-button" disabled={at === pages - 1} onClick={() => setPage(at + 1)}>More</button>
