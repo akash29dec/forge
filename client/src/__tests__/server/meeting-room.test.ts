@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { signMeetingTicket, type MeetingClaims } from "@/server/platform/meeting-rooms";
+import { VIDEO_DEFAULTS, type RoomInfo } from "@/lib/meetings/types";
 
 const SECRET = Buffer.alloc(32, 9).toString("base64url");
 let server: Miniflare;
@@ -55,12 +56,12 @@ afterAll(async () => { await server.dispose(); });
 type Message = Record<string, unknown> & { type: string };
 type Someone = { id: string; name: string; waiting: boolean; hand: number; mic: boolean; tracks: Record<string, { v: string; layers: string[] }> };
 const claims = (meeting: string, name: string, extra: Partial<MeetingClaims> = {}): MeetingClaims => ({
-  branch: "b_1", meeting, user: `usr_${name}`, member: `mem_${name}`, name: `${name} K.`, full: `${name} Kumar`, host: false, record: false, direct: true, title: "Salsa", format: "class", quality: "standard", budget: 1e9, ...extra,
+  branch: "b_1", meeting, user: `usr_${name}`, member: `mem_${name}`, name: `${name} K.`, full: `${name} Kumar`, host: false, record: false, direct: true, title: "Salsa", format: "class", quality: "standard", budget: 1e9, options: VIDEO_DEFAULTS, ...extra,
 });
 const hostClaims = (meeting: string, extra: Partial<MeetingClaims> = {}) => claims(meeting, "Asha", { member: null, name: "Asha", full: "Asha", host: true, record: true, ...extra });
 
 /** One app's connection. It keeps everything it was told. */
-function join(who: MeetingClaims, options: { ticket?: string; device?: string; resume?: boolean } = {}) {
+function join(who: MeetingClaims, options: { ticket?: string; device?: string; resume?: boolean; can?: object } = {}) {
   const socket = new WebSocket(`ws://${base.host}/live-socket`, ["forge.live", options.ticket ?? signMeetingTicket(who)]);
   const heard: Message[] = [];
   let closed: { code: number; reason: string } | null = null;
@@ -68,7 +69,7 @@ function join(who: MeetingClaims, options: { ticket?: string; device?: string; r
   const send = (message: object) => socket.send(JSON.stringify(message));
   socket.onmessage = (event) => { heard.push(JSON.parse(String(event.data)) as Message); };
   socket.onclose = ({ code, reason }) => { closed = { code, reason }; };
-  socket.onopen = () => send({ type: "hello", device: options.device ?? `device-${who.user}`, resume: options.resume ?? false });
+  socket.onopen = () => send({ type: "hello", device: options.device ?? `device-${who.user}`, resume: options.resume ?? false, can: options.can });
   const until = <T,>(check: () => T) => vi.waitFor(() => { const value = check(); expect(value).toBeTruthy(); return value as NonNullable<T>; }, { timeout: 5_000, interval: 15 });
   return {
     heard, send, close: () => socket.close(),
@@ -208,6 +209,66 @@ describe("live class server", () => {
     expect(await internal("m5", "status")).toMatchObject({ bytes: 4_000_000, people: 2 });
     phone.send({ type: "bytes", n: 4_000_000 });
     expect(await asha.out()).toEqual({ code: 4003, reason: "This month's free streaming allowance is used up." });
+  });
+
+  it("connects a host and one student directly, and goes back to Cloudflare when someone else comes", async () => {
+    const can = { decode: ["av1", "vp9", "h264"], direct: true };
+    const room = (m: Message) => m.room as RoomInfo;
+    const asha = join(hostClaims("m7", { format: "meeting" }), { can });
+    const a = String((await asha.told("welcome")).you);
+    const meera = join(claims("m7", "Meera", { format: "meeting" }), { can });
+    const m = String((await meera.told("welcome")).you);
+    const call = room(await asha.told("room", (x) => Boolean(room(x).direct))).direct!;
+    expect(call).toEqual({ id: call.id, ids: [a, m], live: false });
+    asha.send({ type: "signal", call: call.id, data: { offer: "sdp" } });
+    expect(await meera.told("signal")).toMatchObject({ call: call.id, data: { offer: "sdp" } });
+    // The microphone goes over the direct call only. Nobody can ask Cloudflare for it.
+    await meera.rtc("peer", { kinds: ["mic"] });
+    const seen = await asha.told("person", (x) => Boolean((x.person as Someone).tracks.mic));
+    expect((seen.person as Someone).tracks.mic!.v).toBe("peer");
+    expect(await asha.rtc("pull", { tracks: [{ id: m, kind: "mic", v: "peer" }] })).toMatchObject({ tracks: [] });
+    asha.send({ type: "direct", call: call.id, ok: true });
+    await settle();
+    expect(room(asha.heard.findLast((x) => x.type === "room")!).direct!.live).toBe(false);
+    meera.send({ type: "direct", call: call.id, ok: true });
+    await asha.told("room", (x) => Boolean(room(x).direct?.live));
+
+    const ravi = join(claims("m7", "Ravi", { format: "meeting" }), { can });
+    expect(room(await ravi.told("welcome"))).toMatchObject({ direct: null });
+    await asha.told("room", (x) => room(x).direct === null);
+    // A stranger to the call can't send anything into it.
+    ravi.send({ type: "signal", call: call.id, data: { offer: "x" } });
+    // Moving over, the microphone stays visible until Cloudflare has it.
+    await meera.rtc("publish", { sdp: "o", tracks: [{ kind: "mic", mid: "0" }] });
+    await meera.rtc("live", { kinds: ["mic"] });
+    const { v } = ((await ravi.told("person", (x) => { const t = (x.person as Someone).tracks.mic; return Boolean(t && t.v !== "peer"); })).person as Someone).tracks.mic!;
+    expect(await ravi.rtc("pull", { tracks: [{ id: m, kind: "mic", v }] })).toMatchObject({ tracks: [{ id: m, mid: "0" }] });
+    expect(asha.heard.filter((x) => x.type === "signal")).toHaveLength(0);
+    // Alone again, a new direct call starts. After three that broke, the two stay on Cloudflare.
+    ravi.send({ type: "leave" });
+    let last = room(await asha.told("room", (x) => Boolean(room(x).direct && room(x).direct!.id !== call.id))).direct!.id;
+    for (let i = 0; i < 2; i += 1) {
+      asha.send({ type: "direct", call: last, ok: false });
+      const now = await asha.told("room", (x) => room(x).direct?.id !== last && asha.heard.indexOf(x) > asha.heard.findLastIndex((y) => y.type === "room" && room(y).direct?.id === last));
+      if (!room(now).direct) break;
+      last = room(now).direct!.id;
+    }
+    await settle();
+    expect(room(asha.heard.findLast((x) => x.type === "room")!).direct).toBeNull();
+  });
+
+  it("changes the video settings for a host only, and drops a format somebody can't show", async () => {
+    const room = (m: Message) => m.room as RoomInfo;
+    const asha = join(hostClaims("m8", { options: { ...VIDEO_DEFAULTS, grid: 16 } }), { can: { decode: ["av1", "vp9"], direct: true } });
+    expect(room(await asha.told("welcome"))).toMatchObject({ options: { grid: 16, saver: true }, decode: ["av1", "vp9"] });
+    // An app from before these settings says nothing about itself.
+    const meera = join(claims("m8", "Meera"));
+    expect(room(await meera.told("welcome"))).toMatchObject({ decode: ["vp9"], direct: null });
+    meera.send({ type: "host", do: "options", set: { saver: false } });
+    asha.send({ type: "host", do: "options", set: { dtx: false, grid: 1000 } });
+    expect(room(await meera.told("room", (x) => !room(x).options.dtx)).options).toEqual({ ...VIDEO_DEFAULTS, dtx: false });
+    meera.send({ type: "codec", bad: "vp9" });
+    await asha.told("room", (x) => room(x).decode.length === 0);
   });
 
   it("refuses tickets that are forged, expired or meant for the group chat", async () => {

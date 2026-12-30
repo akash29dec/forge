@@ -174,6 +174,21 @@ describe.skipIf(!url)("Live classes on a real database", () => {
     await expect(open(meera)).rejects.toThrow("has ended");
   });
 
+  it("saves how the branch's classes use data, and gives it to every room that opens", async () => {
+    const list = () => call<{ video: Record<string, unknown> }>("GET", "/meetings");
+    expect((await list()).video).toEqual({ saver: true, codecs: true, dtx: true, direct: true, screenFps: 0, grid: 9, version: 0 });
+    const next = { saver: false, codecs: true, dtx: false, direct: true, screenFps: 15, grid: 16 };
+    expect(await call("PUT", "/meetings/video", { body: next })).toEqual({ ...next, version: 1 });
+    expect((await list()).video).toEqual({ ...next, version: 1 });
+    // Someone else saved first, and values that are not on the list.
+    await expect(call("PUT", "/meetings/video", { body: next })).rejects.toMatchObject({ status: 412 });
+    await expect(call("PUT", "/meetings/video", { body: { ...next, grid: 100 }, version: 1 })).rejects.toThrow("from the list");
+    const { id } = await call<{ id: string }>("POST", "/meetings", { body: plan({ access: "everyone" }) });
+    const { ticket } = await call<MeetingTicket>("POST", "/meetings/{id}/ticket", { id });
+    expect(JSON.parse(Buffer.from(ticket.split(".")[0]!, "base64url").toString())).toMatchObject({ options: next });
+    await sql("DELETE FROM forge.settings WHERE branch_id=$1", [B]);
+  });
+
   it("keeps students out until 15 minutes before, and everyone out when the month is used up", async () => {
     const { id } = await create({ access: "everyone" });
     await expect(call("POST", "/app/live/{id}/ticket", { id, as: studentLogin(ravi) })).rejects.toThrow("opens 15 minutes before");

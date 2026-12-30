@@ -1,8 +1,9 @@
 import type { AdminMeeting, MeetingInput, MeetingList, MeetingReport, StaffChoice } from "@/lib/meetings/admin-api";
-import type { MeetingTicket } from "@/lib/meetings/types";
+import { videoOptions, type MeetingTicket, type VideoOptions } from "@/lib/meetings/types";
 
 /** Browser-only live classes for demo mode. */
 const KEY = "forge.demo.meetings.v1";
+const VIDEO_KEY = "forge.demo.live-video.v1";
 const STAFF: StaffChoice[] = [{ id: "u_owner", name: "Asha Menon", role: "owner" }, { id: "u_meera", name: "Meera Nair", role: "trainer" }, { id: "u_desk", name: "Kiran Desk", role: "reception" }];
 const NAMES: Record<string, string> = { m_02: "Ananya Kulkarni (M-000002)", m_09: "Arjun Bhat (M-000009)" };
 const HOUR = 3_600_000;
@@ -44,13 +45,22 @@ const clean = (input: MeetingInput) => ({
   hostName: hostName(input.hostId ?? "u_owner"), staffIds: input.staffIds, quality: input.quality, startsAt: input.startsAt, endsAt: input.endsAt, remindMinutes: input.remindMinutes,
 });
 
+function savedVideo(): VideoOptions & { version: number } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIDEO_KEY) ?? "null") as { version?: number } | null;
+    return { ...videoOptions(saved), version: saved?.version ?? 0 };
+  } catch {
+    return { ...videoOptions(null), version: 0 };
+  }
+}
+
 export const demoMeetings = {
   demo: true,
   async list(view: "upcoming" | "past", _cursor?: string | null): Promise<MeetingList> {
     void _cursor;
     const open = view === "upcoming";
     const items = read().filter((m) => ["scheduled", "live"].includes(m.status) === open).sort((a, b) => (open ? 1 : -1) * a.startsAt.localeCompare(b.startsAt));
-    return { items, students: NAMES, nextCursor: null, ...(open ? { ready: "ready" as const, used: { bytes: 62_000_000_000, limit: 950_000_000_000 } } : {}) };
+    return { items, students: NAMES, nextCursor: null, ...(open ? { ready: "ready" as const, used: { bytes: 62_000_000_000, limit: 950_000_000_000 }, video: savedVideo() } : {}) };
   },
   async get(id: string): Promise<MeetingReport> {
     const meeting = find(read(), id);
@@ -80,6 +90,10 @@ export const demoMeetings = {
       for (const meeting of all) meeting.status = "cancelled";
       return { cancelled: all.length };
     });
+  },
+  async saveVideo(options: VideoOptions & { version: number }): Promise<VideoOptions & { version: number }> {
+    localStorage.setItem(VIDEO_KEY, JSON.stringify({ ...options, version: options.version + 1 }));
+    return savedVideo();
   },
   remind: async (): Promise<{ devices: number }> => ({ devices: 2 }),
   async invite(id: string, memberIds: string[]): Promise<{ added: number }> {

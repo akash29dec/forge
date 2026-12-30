@@ -233,6 +233,18 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("cell", { name: "Ananya Kulkarni" })).toBeVisible();
   });
 
+  test("Live classes: change how video and data start in Demo mode", async ({ page }) => {
+    await page.goto("/live");
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: /Save data/ })).toBeChecked();
+    await page.getByLabel(/Pictures on one page/).selectOption("16");
+    await page.getByRole("checkbox", { name: /Save data/ }).uncheck();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(page.getByLabel(/Pictures on one page/)).toHaveValue("16");
+    await expect(page.getByRole("checkbox", { name: /Save data/ })).not.toBeChecked();
+  });
+
   test("Customization: Desk KPI toggles, role preset, and ViewCustomizer persist across reloads in Demo mode", async ({ page }) => {
     await page.goto("/overview");
     await page.getByRole("button", { name: "Customize Desk" }).click();
@@ -307,7 +319,6 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByLabel("Plan name").fill("Light week");
     await page.getByLabel("Breakfast, line 1", { exact: true }).fill("Idli and sambar");
     await expect(phone.getByText("Idli and sambar")).toBeVisible();
-    await page.getByRole("button", { name: "Close", exact: true }).click();
 
     await page.getByRole("button", { name: /^Requests/ }).click();
     await page.getByRole("button", { name: "Pause Studio practice" }).click();

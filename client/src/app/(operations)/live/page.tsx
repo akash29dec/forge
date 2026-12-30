@@ -5,6 +5,7 @@ import { BellRing, Link2, Pencil, Plus, UserPlus, Video, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header";
 import { Guests, MeetingForm, newMeeting, type MeetingDraft } from "@/components/meetings/meeting-form";
 import { Recordings } from "@/components/meetings/recordings";
+import { BranchVideoOptions } from "@/components/meetings/video-options";
 import type { FieldContext } from "@/components/student-app/fields";
 import { targetsText } from "@/components/student-app/targets-field";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
 import { useDanceApi } from "@/lib/dance/dance-api";
 import { useMeetingsApi, type AdminMeeting, type MeetingList, type MeetingReport, type StaffChoice } from "@/lib/meetings/admin-api";
-import { EARLY_MINUTES, MEETING_FORMATS } from "@/lib/meetings/types";
+import { EARLY_MINUTES, MEETING_FORMATS, MEETING_QUALITY } from "@/lib/meetings/types";
 import type { StudentNames } from "@/lib/student-app/admin-api";
 
 type Part = "upcoming" | "past" | "recordings";
@@ -214,7 +215,7 @@ export default function LivePage() {
           </Card>
         )
       ) : draft ? (
-        <MeetingForm key={draft.existing?.id ?? "new"} existing={draft.existing} initial={draft.initial} people={people} me={user?.id ?? null} context={context} students={names} onStudent={onStudent} busy={busy} onCancel={() => setDraft(null)}
+        <MeetingForm key={draft.existing?.id ?? "new"} existing={draft.existing} initial={draft.initial} people={people} me={user?.id ?? null} context={context} students={names} onStudent={onStudent} busy={busy} saver={list?.video?.saver ?? true} onCancel={() => setDraft(null)}
           onSave={(input) => void run(async () => {
             const { repeatWeeks, ...rest } = input;
             if (draft.existing) await api.save(rest, draft.existing); else await api.create({ ...rest, repeatWeeks });
@@ -229,7 +230,8 @@ export default function LivePage() {
               <><CardTitle>No live classes planned</CardTitle><p className="mt-1 text-sm text-[var(--color-text-secondary)]">{manages ? "Schedule one and choose who is invited, or press Meet now to start right away." : "Classes you host or help with are listed here."}</p></>
             ) : <ul className="divide-y divide-[var(--color-border)]">{list.items.map(row)}</ul>}
           </Card>
-          {list?.used ? <Usage {...list.used} /> : null}
+          {list?.used ? <Usage {...list.used} saver={list.video?.saver ?? true} /> : null}
+          {list?.video && manages ? <BranchVideoOptions key={list.video.version} saved={list.video} busy={busy} onSave={(options) => void run(async () => { await api.saveVideo({ ...options, version: list.video!.version }); await load(); return "Saved. New classes start this way."; })} /> : null}
         </>
       )}
       <ConfirmDialog open={Boolean(removal)} onOpenChange={(open) => { if (!open) setRemoval(null); }} title="Cancel live class" description={removal ? `${removal.meeting.title}, ${when(removal.meeting, zone)}` : ""} confirmLabel="Cancel the class"
@@ -241,13 +243,14 @@ export default function LivePage() {
   );
 }
 
-function Usage({ bytes, limit }: { bytes: number; limit: number }) {
+function Usage({ bytes, limit, saver }: { bytes: number; limit: number; saver: boolean }) {
+  const standard = MEETING_QUALITY.find((q) => q.key === "standard")!;
   const share = Math.min(100, (bytes / limit) * 100);
   return (
     <Card>
       <div className="flex flex-wrap justify-between gap-2 text-sm"><b>Free video this month</b><span className="tabular-nums">{gigabytes(bytes)} of {gigabytes(limit)} GB</span></div>
       <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--color-border)]" role="meter" aria-label="Free video used this month" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}><div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${share}%` }} /></div>
-      <p className="mt-2 text-xs text-[var(--color-text-secondary)]">All branches together. About {Math.max(0, Math.round((limit - bytes) / 0.7e9)).toLocaleString("en-IN")} student hours are left at standard quality. New classes stop at the limit, so Cloudflare never sends a bill.</p>
+      <p className="mt-2 text-xs text-[var(--color-text-secondary)]">All branches together. About {Math.max(0, Math.round((limit - bytes) / ((saver ? standard.saverGb : standard.gb) * 1e9))).toLocaleString("en-IN")} student hours are left at standard quality. One to one calls that connect directly use none of it. New classes stop at the limit, so Cloudflare never sends a bill.</p>
     </Card>
   );
 }

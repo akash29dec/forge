@@ -1,7 +1,7 @@
 import "server-only";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { signature } from "./crypto";
-import type { MeetingFormat, MeetingQuality } from "../../lib/meetings/types";
+import type { MeetingFormat, MeetingQuality, VideoOptions } from "../../lib/meetings/types";
 
 /**
  * The API's side of live classes (worker/meeting-room.mjs): signing tickets, and asking a
@@ -38,6 +38,8 @@ export interface MeetingClaims {
   title: string; format: MeetingFormat; quality: MeetingQuality;
   /** What this meeting may still use of the month's free streaming, in bytes. */
   budget: number;
+  /** How the room starts. */
+  options: VideoOptions;
 }
 
 export function signMeetingTicket(claims: MeetingClaims, now = Date.now()): string {

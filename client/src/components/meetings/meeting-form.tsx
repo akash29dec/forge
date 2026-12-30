@@ -70,9 +70,9 @@ export function Guests({ id, value, onChange, context, students, onStudent }: {
   );
 }
 
-export function MeetingForm({ existing, initial, people, me, context, students, onStudent, busy, onSave, onCancel }: {
+export function MeetingForm({ existing, initial, people, me, context, students, onStudent, busy, saver, onSave, onCancel }: {
   existing: AdminMeeting | null; initial: MeetingDraft; people: StaffChoice[]; me: string | null; context: FieldContext; students: StudentNames; onStudent: (id: string, name: string) => void;
-  busy: boolean; onSave: (input: MeetingDraft) => void; onCancel: () => void;
+  busy: boolean; saver: boolean; onSave: (input: MeetingDraft) => void; onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
@@ -131,7 +131,7 @@ export function MeetingForm({ existing, initial, people, me, context, students, 
             </select>
             {draft.staffIds.length ? <ul className="mt-2 flex flex-wrap gap-2">{draft.staffIds.map((s) => <Pill key={s} label={people.find((p) => p.id === s)?.name ?? "Staff"} onRemove={() => set({ staffIds: draft.staffIds.filter((v) => v !== s) })} />)}</ul> : null}
           </div>
-          <Field id="live-quality" label="Video quality" wide hint={`Each person watching uses about ${quality.gbPerHour} GB an hour of the free 1,000 GB a month. Weak connections get a smaller picture by themselves.`}>
+          <Field id="live-quality" label="Video quality" wide hint={`Each person watching uses about ${saver ? quality.saverGb : quality.gb} GB an hour of the free 1,000 GB a month. Weak connections get a smaller picture by themselves, and a direct one to one call uses nothing.`}>
             <select id="live-quality" className={inputClass} value={draft.quality} onChange={(e) => set({ quality: e.target.value as MeetingDraft["quality"] })}>{MEETING_QUALITY.map((q) => <option key={q.key} value={q.key}>{q.label}</option>)}</select>
           </Field>
           <Field id="live-details" label="Note for the students (optional)" wide><textarea id="live-details" className={`${inputClass} py-2`} rows={2} maxLength={1000} value={draft.details ?? ""} onChange={(e) => set({ details: e.target.value || null })} /></Field>

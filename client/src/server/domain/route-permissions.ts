@@ -47,7 +47,7 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
   ],
   "live.host": ["GET /meetings", "GET /meetings/{id}", "POST /meetings/{id}/ticket", "POST /meetings/{id}/end"],
   "live.manage": [
-    "POST /meetings", "GET /meetings/people", "PATCH /meetings/{id}", "POST /meetings/{id}/cancel", "POST /meetings/{id}/remind", "POST /meetings/{id}/invites",
+    "POST /meetings", "PUT /meetings/video", "GET /meetings/people", "PATCH /meetings/{id}", "POST /meetings/{id}/cancel", "POST /meetings/{id}/remind", "POST /meetings/{id}/invites",
   ],
   // Recording happens on the host's own computer; the ticket says whether the room allows it.
   "live.record": [],

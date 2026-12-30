@@ -6894,6 +6894,30 @@
         }
       }
     },
+    "/api/v1/meetings/video": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "How the branch's live classes use video and data (desk roles, If-Match)",
+        "operationId": "UpdateLiveVideo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/meetings/people": {
       "get": {
         "tags": [
@@ -11183,6 +11207,49 @@
           },
           "notify": {
             "type": "boolean"
+          }
+        }
+      },
+      "LiveVideoRequest": {
+        "required": [
+          "saver",
+          "codecs",
+          "dtx",
+          "direct",
+          "screenFps",
+          "grid"
+        ],
+        "type": "object",
+        "properties": {
+          "saver": {
+            "type": "boolean"
+          },
+          "codecs": {
+            "type": "boolean"
+          },
+          "dtx": {
+            "type": "boolean"
+          },
+          "direct": {
+            "type": "boolean"
+          },
+          "screenFps": {
+            "enum": [
+              0,
+              5,
+              15,
+              30
+            ],
+            "type": "integer"
+          },
+          "grid": {
+            "enum": [
+              4,
+              9,
+              16,
+              25
+            ],
+            "type": "integer"
           }
         }
       },

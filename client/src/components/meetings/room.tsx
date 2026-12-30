@@ -5,9 +5,11 @@ import {
   Camera, CameraOff, Circle, Hand, LayoutGrid, Lock, Maximize, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, RefreshCw, Settings2, Smile, Users, UserRound, Volume2, X,
 } from "lucide-react";
 import { type MeetingEngine, type MeetingState } from "@/lib/meetings/engine";
-import { arrange, fitGrid, type Tile as Shown } from "@/lib/meetings/layout";
+import { arrange, fitGrid, pageOf, pageSize, type Tile as Shown } from "@/lib/meetings/layout";
+import { sharpness } from "@/lib/meetings/quality";
 import { mayUse, REACTIONS, type MeetingTicket } from "@/lib/meetings/types";
 import { ChatPanel, Devices, Panel, PeoplePanel, Waiting } from "./panels";
+import { RoomVideoOptions } from "./video-options";
 import { MicLevel, Sound, Tile, Video } from "./tile";
 import { useAwake, useMeeting, useNow, useSize, type Reaction } from "./use-meeting";
 import "./room.css";
@@ -118,8 +120,15 @@ function Elapsed({ since }: { since: number }) {
   return <time>{clock(now - since)}</time>;
 }
 
+const PATHS: Record<MeetingState["path"], string> = {
+  server: "The video goes through Cloudflare now.",
+  direct: "You two are connected directly now, which uses none of the free data.",
+  relay: "You two are connected through Cloudflare's relay now, because one of your networks blocks direct calls.",
+};
 type Open = "chat" | "people" | "settings" | null;
 const GAP = 8;
+/** Room for the Back and More buttons under a full page. */
+const PAGER = 68;
 
 function Inside({ engine, state, reactions, host, onEnd, record, invite }: MeetingRoomProps & { engine: MeetingEngine; state: MeetingState; reactions: Reaction[] }) {
   const room = state.room!;
@@ -129,6 +138,8 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
   const [pinned, setPinned] = useState<string | null>(null);
   const [speaker, setSpeaker] = useState(false);
   const [talking, setTalking] = useState<string | null>(null);
+  /** Who spoke, newest first. */
+  const [lately, setLately] = useState<string[]>([]);
   const [page, setPage] = useState(0);
   const [read, setRead] = useState(() => state.chat.at(-1)?.seq ?? 0);
   const [blocked, setBlocked] = useState(false);
@@ -141,6 +152,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
   // Adjusted while drawing, as React suggests for state that follows other state.
   const loudest = state.speaking.find((id) => id !== state.you);
   if (loudest && loudest !== talking) setTalking(loudest);
+  if (loudest && loudest !== lately[0]) setLately([loudest, ...lately.filter((id) => id !== loudest)].slice(0, 5));
   const newest = state.chat.at(-1)?.seq ?? 0;
   if (open === "chat" && read !== newest) setRead(newest);
   const unread = state.chat.filter((line) => line.seq > read && line.from !== state.you).length;
@@ -150,26 +162,29 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
   const { main, side } = arrange({ room, people: state.people, you: state.you, host, pinned, speaker, talking });
   const narrow = size.width < 640;
   const large = side.length > 0 || (main.length === 1 && (main[0]!.kind === "screen" || main[0]!.key === pinned));
-  const perPage = narrow ? 8 : 25;
+  const perPage = pageSize(room.options.grid, narrow);
   const pages = Math.max(1, Math.ceil(main.length / perPage));
   const at = Math.min(page, pages - 1);
-  const shown = main.slice(at * perPage, (at + 1) * perPage);
+  const shown = pageOf(main, at, perPage, lately);
   const across = size.width > size.height * 1.1;
   const strip = side.length ? (across ? { width: Math.min(220, Math.round(size.width * 0.2)), height: 0 } : { width: 0, height: narrow ? 84 : 120 }) : { width: 0, height: 0 };
   const fits = across ? Math.max(1, Math.floor((size.height + GAP) / ((strip.width * 9) / 16 + GAP))) : Math.max(1, Math.floor((size.width + GAP) / ((strip.height * 16) / 9 + GAP)));
-  const besides = side.length > fits ? side.slice(0, Math.max(1, fits - 1)) : side;
+  const beside = Math.min(fits, room.options.grid);
+  const besides = side.length > beside ? pageOf(side, 0, Math.max(1, beside - 1), lately) : side;
   const ratio = narrow && size.height > size.width && shown.length > 1 ? 1 : 16 / 9;
-  const box = { width: size.width - (strip.width ? strip.width + GAP : 0), height: size.height - (strip.height ? strip.height + GAP : 0) };
+  const pager = pages > 1 && !large;
+  const box = { width: size.width - (strip.width ? strip.width + GAP : 0), height: size.height - (strip.height ? strip.height + GAP : 0) - (pager ? PAGER : 0) };
   // One large picture may use the whole space; `contain` in the CSS keeps it uncropped.
   const grid = large || shown.length === 1 ? { columns: 1, ...box } : fitGrid(shown.length, box.width, box.height, ratio, GAP);
 
   const hidden = useHidden();
   const wanted = useMemo(() => {
     if (hidden || !grid.height) return "";
-    const scale = Math.min(2, window.devicePixelRatio || 1);
-    const small = Math.round((strip.width ? (strip.width * 9) / 16 : strip.height) * scale);
+    const ratio = window.devicePixelRatio || 1;
+    const scale = sharpness(room.options.saver, shown.length, ratio);
+    const small = Math.round((strip.width ? (strip.width * 9) / 16 : strip.height) * sharpness(room.options.saver, 9, ratio));
     return JSON.stringify([...shown.map((t) => ({ key: t.key, height: Math.round(Math.min(grid.height, (grid.width * 9) / 16) * scale) })), ...besides.map((t) => ({ key: t.key, height: small }))]);
-  }, [hidden, grid.height, grid.width, strip.width, strip.height, shown, besides]);
+  }, [hidden, grid.height, grid.width, strip.width, strip.height, shown, besides, room.options.saver]);
   // Nothing is asked for while the app is in the background; the sound goes on.
   useEffect(() => { engine.watch(wanted ? JSON.parse(wanted) as { key: string; height: number }[] : []); }, [engine, wanted]);
 
@@ -212,7 +227,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
             </div>
           ) : null}
           {!alone && state.cam ? <div className="live-self"><Video track={state.cam} mirror={engine.facing === "user"} />{room.spotlight === state.you ? <span>In the spotlight</span> : null}</div> : null}
-          {pages > 1 && !large ? (
+          {pager ? (
             <nav className="live-pages" aria-label="More people">
               <button type="button" className="live-button" disabled={!at} onClick={() => setPage(at - 1)}>Back</button><span>{at + 1} of {pages}</span>
               <button type="button" className="live-button" disabled={at === pages - 1} onClick={() => setPage(at + 1)}>More</button>
@@ -235,7 +250,7 @@ function Inside({ engine, state, reactions, host, onEnd, record, invite }: Meeti
 
         {open === "chat" ? <ChatPanel engine={engine} state={state} onClose={() => setOpen(null)} />
           : open === "people" ? <PeoplePanel engine={engine} state={state} pinned={pinned} onPin={setPinned} onClose={() => setOpen(null)} invite={invite} />
-            : open === "settings" ? <Panel title="Settings" onClose={() => setOpen(null)}><div className="live-scroll"><Devices engine={engine} music={host} /><p className="live-hint">Quality: {room.quality === "high" ? "Full HD" : room.quality === "saver" ? "data saver" : "HD"}. Each person receives a smaller picture when their screen or connection is small.</p></div></Panel> : null}
+            : open === "settings" ? <Panel title="Settings" onClose={() => setOpen(null)}><div className="live-scroll"><Devices engine={engine} music={host} />{host ? <RoomVideoOptions engine={engine} options={room.options} /> : null}<p className="live-hint">Quality: {room.quality === "high" ? "Full HD" : room.quality === "saver" ? "small picture" : "HD"}. Each person receives a smaller picture when their screen or connection is small.</p>{host ? <p className="live-hint" role="status">{PATHS[state.path]}</p> : null}</div></Panel> : null}
       </div>
 
       <footer className="live-bar">

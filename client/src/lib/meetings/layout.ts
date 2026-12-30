@@ -29,6 +29,25 @@ export function arrange({ room, people, you, host, pinned, speaker, talking }: V
   return large ? { main: [large], side: all.filter((t) => t !== large) } : { main: cams, side: [] };
 }
 
+/** How many pictures fit on one page: what the host chose, and fewer on a phone. */
+export const pageSize = (grid: number, narrow: boolean) => (narrow ? (grid <= 9 ? 4 : 8) : grid);
+/**
+ * One page of the people. Whoever spoke lately and is on a later page takes one of the last
+ * places on the first page, so nobody has to look for the person who is talking.
+ */
+export function pageOf(tiles: Tile[], page: number, size: number, lately: string[]): Tile[] {
+  if (tiles.length <= size) return tiles;
+  const first = tiles.slice(0, size);
+  const guests = lately.slice(0, Math.max(1, Math.floor(size / 3))).map((id) => tiles.findIndex((t) => t.id === id)).filter((at) => at >= size);
+  const order = [...tiles];
+  guests.forEach((at, i) => {
+    const seat = first.findLastIndex((t, n) => n < size - i && !t.person.host && !lately.includes(t.id));
+    if (seat >= 0) [order[seat], order[at]] = [order[at]!, order[seat]!];
+    if (seat >= 0) first[seat] = order[seat]!;
+  });
+  return order.slice(page * size, (page + 1) * size);
+}
+
 /** The number of columns that makes `count` tiles of this shape as large as they can be. */
 export function fitGrid(count: number, width: number, height: number, ratio = 16 / 9, gap = 8): { columns: number; width: number; height: number } {
   let best = { columns: 1, width: 0, height: 0 };

@@ -3850,6 +3850,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/meetings/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** How the branch's live classes use video and data (desk roles, If-Match) */
+        put: operations["UpdateLiveVideo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/meetings/people": {
         parameters: {
             query?: never;
@@ -4941,6 +4958,16 @@ export interface components {
             /** Format: int32 */
             repeatWeeks?: number;
             notify?: boolean;
+        };
+        LiveVideoRequest: {
+            saver: boolean;
+            codecs: boolean;
+            dtx: boolean;
+            direct: boolean;
+            /** @enum {integer} */
+            screenFps: 0 | 5 | 15 | 30;
+            /** @enum {integer} */
+            grid: 4 | 9 | 16 | 25;
         };
         MeetingCancelRequest: {
             series?: boolean;
@@ -11113,6 +11140,28 @@ export interface operations {
         responses: {
             /** @description Created */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    UpdateLiveVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveVideoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
