@@ -46,6 +46,7 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 | `client/android` | Capacitor Android project |
 | `client/src/lib/media` | On-device photo and video compression (HD switch). Use it for every photo or video upload |
 | `client/src/lib/courses` | Course lessons: convert and encrypt before upload, decrypt and play, prices. Never store or log a readable piece or a key. See `docs/STUDENT_APP.md#courses` |
+| `client/src/lib/meetings`, `client/worker/meeting-room.mjs` | Live classes on Cloudflare Realtime: room, engine and local recording. Never upload a recording, and never send the Realtime secret or a session id to an app. See `docs/LIVE_CLASSES.md` |
 | `docs/PAYMENTS.md` | Razorpay, notifications, staff roles and analytics: how they work and how to go live. All money goes through `recordPayment` in `billing.ts` |
 | `supabase/migrations` | SQL migrations, named `YYYYMMDDHHMMSS_description.sql` |
 | `docs/` | Architecture, deployment, runbook, roadmap. `STATUS.md` and `ACCEPTANCE.md` partly describe an older .NET backend; trust the code and `ARCHITECTURE.md` first |

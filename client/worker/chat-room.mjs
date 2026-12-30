@@ -34,12 +34,12 @@ function base64urlToBytes(value) {
 const decodeClaims = (payload) => JSON.parse(new TextDecoder().decode(base64urlToBytes(payload)));
 
 /** The claims of a ticket the API signed, or null when it is forged, garbled or too old. */
-export async function readTicket(ticket, secret, now = Date.now()) {
+export async function readTicket(ticket, secret, now = Date.now(), purpose = TICKET_PURPOSE) {
   try {
     const [payload, signature, extra] = String(ticket).split(".");
     if (!payload || !signature || extra) return null;
     const key = await crypto.subtle.importKey("raw", base64urlToBytes(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-    if (!await crypto.subtle.verify("HMAC", key, base64urlToBytes(signature), new TextEncoder().encode(TICKET_PURPOSE + payload))) return null;
+    if (!await crypto.subtle.verify("HMAC", key, base64urlToBytes(signature), new TextEncoder().encode(purpose + payload))) return null;
     const claims = decodeClaims(payload);
     return claims.connectBy > now ? claims : null;
   } catch {

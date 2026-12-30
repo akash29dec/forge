@@ -12,7 +12,7 @@ const me: AppPersonal = {
   branch: { name: "Main", timeZone: "Asia/Kolkata", currency: "INR" },
   enrolments: [{ id: "e1", plan: "Yoga", startDate: "2026-11-28", endDate: "2026-12-27", status: "active", totalMinor: 150000, paidMinor: 50000, currency: "INR" }],
   invoices: [{ id: "i1", number: "INV-1", status: "issued", issueDate: "2026-11-28", dueDate: "2026-11-28", totalMinor: 150000, dueMinor: 100000, currency: "INR" }],
-  batches: [], chats: [], classes: [], attendance: ["2026-12-18", "2026-12-16", "2026-11-30"], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] },
+  batches: [], chats: [], classes: [], attendance: ["2026-12-18", "2026-12-16", "2026-11-30"], replies: {}, bookings: [], leave: [], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] }, meetings: [],
 };
 const cards = (student: AppPersonal) => {
   const { container } = render(<Cards settings={defaultSettings()} me={student} events={[]} now={now} />);

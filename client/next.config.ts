@@ -46,6 +46,9 @@ const BASE_SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: CONTENT_SECURITY_POLICY },
 ];
 
+/** Pages with a live class: the camera, the microphone and sharing the screen, for this site only. */
+const LIVE_PERMISSIONS = { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()" };
+
 const nextConfig: NextConfig = {
   ...(process.env.FORGE_NEXT_DIST_DIR ? { distDir: process.env.FORGE_NEXT_DIST_DIR } : {}),
   allowedDevOrigins: ["127.0.0.1", "localhost"],
@@ -66,8 +69,10 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Content-Security-Policy", value: STUDENT_APP_CSP },
+          LIVE_PERMISSIONS,
         ],
       },
+      { source: "/live/:path*", headers: [LIVE_PERMISSIONS] },
       {
         source: "/sw.js",
         headers: [

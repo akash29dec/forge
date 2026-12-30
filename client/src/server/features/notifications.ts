@@ -173,6 +173,11 @@ interface Waiting { id: string; subscriptionId: string; title: string; body: str
 /** Writes the nightly summaries that are due, then sends waiting alerts. Called by the Worker's two-minute run. */
 export async function runNotifications(context: Context): Promise<{ summaries: number; alerts: number }> {
   const made = await context.db.one<{ n: number }>("SELECT forge.create_daily_summaries() AS n");
+  return { summaries: made?.n ?? 0, alerts: await sendAlerts(context) };
+}
+
+/** Sends the oldest waiting alerts, at most a small number so one request stays inside the Worker's limits. */
+export async function sendAlerts(context: Context): Promise<number> {
   // Moving the next try forward before sending means two runs can never send the same alert twice.
   const waiting = await context.db.rows<Waiting>(`
     WITH due AS (SELECT id FROM forge.push_outbox WHERE next_attempt_at<=now() ORDER BY id LIMIT ${PUSHES_PER_RUN} FOR UPDATE SKIP LOCKED),
@@ -181,7 +186,7 @@ export async function runNotifications(context: Context): Promise<{ summaries: n
     SELECT c.id::text,c.subscription_id AS "subscriptionId",c.title,c.body,c.href,c.tag,c.attempts,s.endpoint,s.p256dh,s.auth
     FROM claimed c JOIN forge.push_subscriptions s ON s.id=c.subscription_id ORDER BY c.id
   `);
-  if (!waiting.length) return { summaries: made?.n ?? 0, alerts: 0 };
+  if (!waiting.length) return 0;
   const keys = await pushKeys(context);
   const signed = new Map<string, string>();
   const results = await Promise.all(waiting.map(async (item) => {
@@ -193,7 +198,7 @@ export async function runNotifications(context: Context): Promise<{ summaries: n
   const finished = results.filter((r) => r.outcome === "sent" || r.item.attempts >= MAX_ATTEMPTS).map((r) => r.item.id);
   if (gone.length) await context.db.rows("DELETE FROM forge.push_subscriptions WHERE id=ANY($1::text[])", [gone]);
   if (finished.length) await context.db.rows("DELETE FROM forge.push_outbox WHERE id=ANY($1::bigint[])", [finished]);
-  return { summaries: made?.n ?? 0, alerts: results.filter((r) => r.outcome === "sent").length };
+  return results.filter((r) => r.outcome === "sent").length;
 }
 
 export const notificationRoutes: Route[] = [

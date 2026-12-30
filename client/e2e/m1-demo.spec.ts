@@ -208,6 +208,31 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("link", { name: "Join Zoom" }).first()).toBeVisible();
   });
 
+  test("Live classes: schedule for invited students, change, cancel and see who came in Demo mode", async ({ page }) => {
+    await page.goto("/live");
+    await expect(page.getByText("Kathak footwork, online")).toBeVisible();
+    await page.getByRole("button", { name: "Schedule" }).click();
+    const form = page.locator("form");
+    await form.getByLabel("Title").fill("Salsa turns");
+    await form.getByRole("button", { name: "Schedule" }).click();
+    await expect(form.getByRole("alert")).toContainText("Invite at least one student");
+    await form.getByLabel(/Every student of this branch/).check();
+    await form.getByLabel("Repeat").selectOption({ label: "Every week, 2 times" });
+    await form.getByRole("button", { name: "Schedule" }).click();
+    await expect(page.getByText("The invitation is on its way")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Salsa turns" })).toHaveCount(2);
+
+    await page.getByRole("button", { name: "Cancel Salsa turns" }).first().click();
+    await page.getByLabel(/later classes of this weekly series/).check();
+    await page.getByRole("button", { name: "Cancel the class" }).click();
+    await expect(page.getByText("2 classes were cancelled.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit Salsa turns" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Past" }).click();
+    await page.getByRole("button", { name: "Who came" }).click();
+    await expect(page.getByRole("cell", { name: "Ananya Kulkarni" })).toBeVisible();
+  });
+
   test("Customization: Desk KPI toggles, role preset, and ViewCustomizer persist across reloads in Demo mode", async ({ page }) => {
     await page.goto("/overview");
     await page.getByRole("button", { name: "Customize Desk" }).click();

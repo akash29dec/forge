@@ -242,7 +242,8 @@ export async function refreshAccessAfterPayment(context: Context, b: Pick<Branch
   await (await import("./online-payments")).closeStaleLinksBestEffort(context, b.id, memberId);
 }
 
-const collectorSql = `
+/** Everyone who works in branch $1. */
+export const collectorSql = `
   SELECT u.id,u.display_name AS name,u.role FROM forge.users u
   WHERE u.status='active' AND u.role<>'member'
     AND (u.role='owner' OR EXISTS(SELECT 1 FROM forge.user_branches ub WHERE ub.user_id=u.id AND ub.branch_id=$1))`;

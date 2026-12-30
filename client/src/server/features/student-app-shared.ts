@@ -93,6 +93,10 @@ export async function forgetStudent(context: Context, branchId: string, memberId
   await context.db.rows("DELETE FROM forge.course_orders WHERE branch_id=$1 AND member_id=$2 AND invoice_id IS NULL AND payment_id IS NULL", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_leave_requests WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_slot_bookings WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  await context.db.rows("DELETE FROM forge.meeting_attendance WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  // A class planned for this student alone has nobody left to teach.
+  await context.db.rows("UPDATE forge.meetings SET status='cancelled',version=version+1 WHERE branch_id=$1 AND targets=ARRAY[$2::text] AND status='scheduled'", [branchId, target]);
+  await context.db.rows("UPDATE forge.meetings SET targets=array_remove(targets,$2::text) WHERE branch_id=$1 AND $2::text=ANY(targets)", [branchId, target]);
   await context.db.rows("DELETE FROM forge.app_items WHERE branch_id=$1 AND targets=ARRAY[$2::text]", [branchId, target]);
   await context.db.rows("UPDATE forge.app_items SET targets=array_remove(targets,$2::text) WHERE branch_id=$1 AND $2::text=ANY(targets)", [branchId, target]);
   await context.db.rows("UPDATE forge.app_slots SET targets=array_remove(targets,$2::text) WHERE branch_id=$1 AND $2::text=ANY(targets) AND cardinality(targets)>1", [branchId, target]);

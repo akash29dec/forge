@@ -58,5 +58,9 @@ function sampleStudent(content: AppContent): AppPersonal {
     online: { pay: true, autopay: true },
     autopay: null,
     courses: { owned: [{ courseId: "crs1", endsAt: null }], done: ["l1"], waiting: [] },
+    meetings: [
+      { id: "lv1", title: "Kathak footwork, online", details: "Wear your ghungroo and keep two metres free.", format: "class", startsAt: at(1, 18), endsAt: at(1, 19), remindMinutes: 15, status: "scheduled", createdAt: at(-1, 12), host: "Meera Nair" },
+      { id: "lv2", title: "Recital briefing", details: null, format: "broadcast", startsAt: at(4, 11), endsAt: at(4, 12), remindMinutes: 60, status: "scheduled", createdAt: at(-2, 12), host: "Asha Menon" },
+    ],
   };
 }

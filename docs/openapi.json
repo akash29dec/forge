@@ -6841,6 +6841,316 @@
           }
         }
       }
+    },
+    "/api/v1/meetings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Live classes, upcoming or past (staff see the ones they host)",
+        "operationId": "ListMeetings",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Schedule a live class and invite students (desk roles, Idempotency-Key)",
+        "operationId": "CreateMeeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/people": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Staff who can host a live class (desk roles)",
+        "operationId": "ListMeetingPeople",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One live class with who came and who did not",
+        "operationId": "GetMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a live class (desk roles, If-Match)",
+        "operationId": "UpdateMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel a live class, or it and the later ones of its series (desk roles)",
+        "operationId": "CancelMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/remind": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remind the invited students now (desk roles)",
+        "operationId": "RemindMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/invites": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Invite more students, also during the class (desk roles)",
+        "operationId": "InviteToMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingInviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived ticket for the live room, as a host",
+        "operationId": "OpenMeetingAsHost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/end": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "End a live class for everyone",
+        "operationId": "EndMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/live/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A live class opened from a link (student app)",
+        "operationId": "GetLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/live/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived ticket for the live room; uninvited students wait to be admitted (student app)",
+        "operationId": "OpenLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10794,6 +11104,103 @@
         ],
         "properties": {
           "lessonIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MeetingRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "class",
+              "meeting",
+              "broadcast"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "invited"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "batch:<id>, style:<id> and student:<id>"
+          },
+          "hostId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "staffIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "saver",
+              "standard",
+              "high"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remindMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notify": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MeetingCancelRequest": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MeetingInviteRequest": {
+        "required": [
+          "memberIds"
+        ],
+        "type": "object",
+        "properties": {
+          "memberIds": {
             "type": "array",
             "items": {
               "type": "string"

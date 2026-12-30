@@ -45,6 +45,12 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
   "chat.manage": [
     "POST /chat/groups", "POST /chat/groups/{id}/remove", "POST /chat/groups/{id}/students", "POST /chat/groups/{id}/students/{memberId}/remove", "POST /chat/groups/{id}/messages/{seq}/remove",
   ],
+  "live.host": ["GET /meetings", "GET /meetings/{id}", "POST /meetings/{id}/ticket", "POST /meetings/{id}/end"],
+  "live.manage": [
+    "POST /meetings", "GET /meetings/people", "PATCH /meetings/{id}", "POST /meetings/{id}/cancel", "POST /meetings/{id}/remind", "POST /meetings/{id}/invites",
+  ],
+  // Recording happens on the host's own computer; the ticket says whether the room allows it.
+  "live.record": [],
   "billing.view": [
     "GET /invoices", "GET /invoices/{id}", "GET /payments", "GET /payments/{id}", "GET /payment-links", "GET /autopay",
   ],
@@ -127,7 +133,7 @@ export const RESERVED_ROUTES: readonly string[] = [
   "POST /users/{id}/mfa-reset", "PUT /users/{id}/sections", "GET /users/{id}/sessions", "POST /users/{id}/sessions/{sessionId}/revoke",
   "GET /roles", "POST /roles", "PUT /roles/{id}", "DELETE /roles/{id}", "PUT /users/{id}/roles",
   "PUT /app/events/{id}/reply", "POST /app/leave", "POST /app/leave/{id}/cancel", "POST /app/slots/{id}/bookings", "GET /app/slots/{id}/taken",
-  "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel",
+  "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "GET /app/live/{id}", "POST /app/live/{id}/ticket", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel",
   "GET /app/lessons/{id}/video", "PUT /app/lessons/done", "POST /app/courses/{id}/price", "POST /app/courses/{id}/buy", "POST /app/courses/{id}/check",
   "GET /portal/member/export", "POST /portal/member/deletion-request",
 ];

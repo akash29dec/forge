@@ -177,4 +177,4 @@ No new service. A saved lesson is downloaded from R2 once (R2 does not charge fo
 
 ## Not built
 
-Push notifications (they need a Firebase project). New banners and events appear when the student next opens or touches the app.
+Push notifications from the server in the Android app (they need a Firebase project). The phone itself reminds of live classes it already knows about, see [LIVE_CLASSES.md](LIVE_CLASSES.md). New banners and events appear when the student next opens or touches the app.

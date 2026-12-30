@@ -1,10 +1,12 @@
-// Cloudflare Worker entry: the OpenNext app, group chat sockets and a Cron Trigger for Phase 1 access rules.
+// Cloudflare Worker entry: the OpenNext app, group chat and live class sockets, and a Cron Trigger for Phase 1 access rules.
 // The cron calls the app's own /api/v1/webhooks/access-scheduler route in-process (no network hop),
 // authenticated with an HMAC of FORGE_APP_SECRET, so no extra secret has to be configured.
 import app from "../.open-next/worker.js";
 import { handleChatSocket, SOCKET_PATH } from "./chat-room.mjs";
+import { handleMeetingSocket, MEETING_SOCKET_PATH } from "./meeting-room.mjs";
 
 export { ChatRoom } from "./chat-room.mjs";
+export { MeetingRoom } from "./meeting-room.mjs";
 
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from "../.open-next/worker.js";
 
@@ -26,8 +28,13 @@ async function schedulerToken(secret) {
 }
 
 const worker = {
-  // Chat sockets go straight to their group's Durable Object; everything else is the Next.js app.
-  fetch: (request, env, ctx) => (new URL(request.url).pathname === SOCKET_PATH ? handleChatSocket(request, env) : app.fetch(request, env, ctx)),
+  // Sockets go straight to their group's or meeting's Durable Object; everything else is the Next.js app.
+  fetch(request, env, ctx) {
+    const { pathname } = new URL(request.url);
+    if (pathname === SOCKET_PATH) return handleChatSocket(request, env);
+    if (pathname === MEETING_SOCKET_PATH) return handleMeetingSocket(request, env);
+    return app.fetch(request, env, ctx);
+  },
   async scheduled(controller, env, ctx) {
     if (!env.FORGE_APP_SECRET) return;
     const token = await schedulerToken(env.FORGE_APP_SECRET);
