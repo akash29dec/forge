@@ -47,12 +47,18 @@ const USED_FILES_SQL = `
   UNION SELECT image_ref FROM forge.courses WHERE image_ref LIKE 'media/%'
   UNION SELECT motion->>'opening' FROM forge.app_settings WHERE motion->>'opening' LIKE 'media/%'
   UNION SELECT motion->>'celebrate' FROM forge.app_settings WHERE motion->>'celebrate' LIKE 'media/%'`;
+/** The same for students' photos and ID documents. */
+export const STUDENT_FILE_KEY = /^students\/[A-Za-z0-9_-]+\/[A-Za-z0-9]+\.(webp|jpg|png)$/;
+const STUDENT_FILES_SQL = `
+  SELECT photo_ref AS ref FROM forge.members WHERE photo_ref IS NOT NULL
+  UNION SELECT document1_ref FROM forge.members WHERE document1_ref IS NOT NULL
+  UNION SELECT document2_ref FROM forge.members WHERE document2_ref IS NOT NULL`;
 
 /** Removes files nothing shows any more and says how much room the rest take. */
-async function tidyStorage(context: Context, store: MediaStore): Promise<number> {
-  const stored = await listObjects(store, "media/");
-  const used = new Set((await context.db.rows<{ ref: string }>(USED_FILES_SQL)).map((row) => row.ref));
-  const unused = stored.filter((file) => MEDIA_KEY.test(file.key) && !used.has(file.key) && Date.now() - file.modified > UNUSED_AFTER_MS).slice(0, MAX_DELETES);
+async function tidyStorage(context: Context, store: MediaStore, prefix = "media/", usedSql = USED_FILES_SQL, pattern = MEDIA_KEY): Promise<number> {
+  const stored = await listObjects(store, prefix);
+  const used = new Set((await context.db.rows<{ ref: string }>(usedSql)).map((row) => row.ref));
+  const unused = stored.filter((file) => pattern.test(file.key) && !used.has(file.key) && Date.now() - file.modified > UNUSED_AFTER_MS).slice(0, MAX_DELETES);
   const removed = await Promise.all(unused.map((file) => deleteObject(store, file.key).catch(() => false)));
   return stored.reduce((sum, file) => sum + file.bytes, 0) - unused.reduce((sum, file, i) => sum + (removed[i] ? file.bytes : 0), 0);
 }
@@ -62,8 +68,9 @@ async function tidyStorage(context: Context, store: MediaStore): Promise<number>
  * Course videos are thousands of small pieces, so their size comes from the database instead of a long listing.
  */
 export async function roomFor(context: Context, store: MediaStore, size: number): Promise<number> {
-  const usedBytes = await Promise.all([tidyStorage(context, store), listObjects(store, "chat/"), tidyCourseVideos(context, store)])
-    .then(([media, chat, courses]) => chat.reduce((sum, file) => sum + file.bytes, media + courses))
+  const usedBytes = await Promise.all([tidyStorage(context, store), listObjects(store, "chat/"), tidyCourseVideos(context, store),
+    tidyStorage(context, store, "students/", STUDENT_FILES_SQL, STUDENT_FILE_KEY)])
+    .then(([media, chat, courses, students]) => chat.reduce((sum, file) => sum + file.bytes, media + courses + students))
     .catch((error: unknown) => {
       console.error("Checking file storage failed", { message: error instanceof Error ? error.message : "unknown" });
       conflict("File storage could not be checked. Try again in a minute.", "storage-unavailable");

@@ -73,7 +73,7 @@ export function BatchDetails({ batch, canManage, canDesk, canChat, canBill, onEd
     ["Dance style", batch.styleName],
     ["Level", batch.levelName ?? "All levels"],
     ["Age group", batch.ageGroup ?? "Any age"],
-    ["Instructor", batch.instructorName ?? "Not decided"],
+    [(batch.instructorIds?.length ?? 0) > 1 ? "Instructors" : "Instructor", batch.instructorName ?? "Not decided"],
     ["Studio", batch.room ?? "Not set"],
     ["Fee", fee ?? "No fee set"],
     ["Runs", batch.endsOn ? `${dayText(batch.startsOn)} to ${dayText(batch.endsOn)}` : `From ${dayText(batch.startsOn)}`],

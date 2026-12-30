@@ -8,7 +8,7 @@ import type {
   DemoClass,
   DemoClassDeliveryMode,
   DemoInvoice,
-  DemoMember,
+  DemoMember, DemoMemberDetails,
   DemoMembership,
   DemoPayment,
   DemoPlan,
@@ -46,7 +46,7 @@ interface DemoContextValue {
     phone: string | null;
     email: string | null;
     notes: string | null;
-  }) => DemoActionResult<DemoMember>;
+  } & DemoMemberDetails) => DemoActionResult<DemoMember>;
   enrollMember: (input: {
     memberId?: string | null;
     newMember?: {
@@ -55,7 +55,8 @@ interface DemoContextValue {
       phone: string | null;
       email: string | null;
       notes: string | null;
-    };
+    } & DemoMemberDetails;
+    admissionFeeMinor?: number;
     planVersionId: string;
     startDate: string;
     trainerId?: string | null;
@@ -73,6 +74,7 @@ interface DemoContextValue {
     planVersionId: string;
   }) => DemoActionResult<{ membership: DemoMembership; invoice: DemoInvoice }>;
   assignTrainer: (memberId: string, trainerId: string) => DemoActionResult<void>;
+  deleteMember: (memberId: string) => DemoActionResult<void>;
   checkInMember: (memberId: string, overrideReason?: string) => DemoActionResult<void>;
   recordPayment: (input: {
     memberId: string;
@@ -330,12 +332,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       phone: string | null;
       email: string | null;
       notes: string | null;
-    }): DemoActionResult<DemoMember> => {
+    } & DemoMemberDetails): DemoActionResult<DemoMember> => {
       if (!input.firstName.trim() || !input.lastName.trim()) {
         return { ok: false, error: "First and last name are required." };
       }
       const nextNum = state.memberSeq + 1;
       const member: DemoMember = {
+        ...input,
         id: `m_demo_${nextNum}`,
         branchId: state.branch.id,
         memberCode: `M-${String(nextNum).padStart(6, "0")}`,
@@ -366,7 +369,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         phone: string | null;
         email: string | null;
         notes: string | null;
-      };
+      } & DemoMemberDetails;
+      admissionFeeMinor?: number;
       planVersionId: string;
       startDate: string;
       trainerId?: string | null;
@@ -401,6 +405,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
         const nextMemNum = state.memberSeq + 1;
         resolvedMember = {
+          ...input.newMember,
           id: targetMemberId,
           branchId: state.branch.id,
           memberCode: `M-${String(nextMemNum).padStart(6, "0")}`,
@@ -414,6 +419,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const off = Math.min(input.newMember?.discountMinor ?? 0, version.priceMinor);
+      const fee = version.priceMinor - off;
+      const admission = input.admissionFeeMinor ?? 0;
       const nextInvNum = state.invoiceSeq + 1;
       const membership: DemoMembership = {
         id: `ms_demo_${Date.now()}`,
@@ -424,7 +432,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         endDate,
         status: input.startDate > state.todayGymDay ? "scheduled" : "active",
         cancelEffectiveDate: null,
-        priceMinor: version.priceMinor,
+        priceMinor: fee,
         currency: version.currency,
       };
       const invoice: DemoInvoice = {
@@ -436,17 +444,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         // Same as the server: a plan's fee is due when the plan starts.
         dueDate: input.startDate > state.todayGymDay ? input.startDate : state.todayGymDay,
         status: "open",
-        totalMinor: version.priceMinor,
+        totalMinor: fee + admission,
         currency: version.currency,
         voidReason: null,
         lines: [
           {
             id: `il_demo_${nextInvNum}`,
-            description: `${plan.name} (v${version.versionNo})`,
+            description: `${plan.name} (v${version.versionNo})${off ? ", after discount" : ""}`,
             quantity: 1,
-            unitPriceMinor: version.priceMinor,
-            amountMinor: version.priceMinor,
+            unitPriceMinor: fee,
+            amountMinor: fee,
           },
+          ...(admission ? [{ id: `il_demo_${nextInvNum}_a`, description: "Admission fee", quantity: 1, unitPriceMinor: admission, amountMinor: admission }] : []),
         ],
       };
 
@@ -728,6 +737,17 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     },
     [state.trainers],
   );
+
+  /** As on the server: the personal details go and the money records stay. */
+  const deleteMember = useCallback((memberId: string): DemoActionResult<void> => {
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === memberId
+        ? { id: m.id, branchId: m.branchId, memberCode: m.memberCode, createdAt: m.createdAt, firstName: "Deleted", lastName: "Student", phone: "", email: null, notes: null, status: "anonymized" as const }
+        : m)),
+    }));
+    return { ok: true };
+  }, []);
 
   const checkInMember = useCallback(
     (memberId: string, overrideReason?: string): DemoActionResult<void> => {
@@ -1289,6 +1309,7 @@ function normalizeDemoClassDelivery(
       renewMembership,
       assignTrainer,
       checkInMember,
+      deleteMember,
       recordPayment,
       refundPayment,
       voidInvoice,
@@ -1323,6 +1344,7 @@ function normalizeDemoClassDelivery(
       renewMembership,
       assignTrainer,
       checkInMember,
+      deleteMember,
       recordPayment,
       refundPayment,
       voidInvoice,

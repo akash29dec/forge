@@ -6,12 +6,13 @@ import { planFeeDueDate } from "../domain/access-rules";
 import { audit } from "../services/audit";
 import { conflict, invalid, missing, Problem } from "../api/problem";
 import { created, identify, type Context, type Route } from "../api/context";
-import { day, json, object, optional, string } from "../api/input";
+import { day, integer, json, object, optional, string } from "../api/input";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { assignTrainer, createMemberRecord, member } from "./members";
 import { chatGroupIds, joinChats } from "./chat";
+import { joinBatch } from "./dance";
 import { withStudentLogin } from "./student-logins";
 import { syncMemberBiometricsBestEffort } from "./biometrics";
 import { stopAutopayBestEffort } from "./online-payments";
@@ -60,6 +61,7 @@ export async function createMembership(
   previousMembershipId: string | null = null,
   /** Autopay keeps the student on the plan they agreed to, and covers them until the next charge. */
   autopay?: { coverUntil: string | null },
+  admissionFeeMinor = 0,
 ) {
   const a = identify(context);
   const plan = await planVersion(context, versionId, Boolean(autopay));
@@ -72,23 +74,38 @@ export async function createMembership(
     LIMIT 1
   `, [b.id, memberId, startDate, endDate]);
   if (conflicting) conflict("Enrolment overlaps an existing enrolment or freeze.", "membership-overlap");
+  const price = Number(plan.price_minor) - await takeDiscount(context, memberId, Number(plan.price_minor));
   const membership = { id: id("ms"), startDate, endDate, status: startDate > today ? "scheduled" : "active" };
   await insert(context.db, "memberships", {
     id: membership.id, branch_id: b.id, member_id: memberId, plan_version_id: plan.id,
-    start_date: startDate, end_date: endDate, status: membership.status, price_minor: plan.price_minor,
+    start_date: startDate, end_date: endDate, status: membership.status, price_minor: price,
     currency: plan.currency, previous_membership_id: previousMembershipId, created_by: a.userId, created_at: new Date(),
   });
   // The plan fee is owed when the plan starts (or today, for a backdated start). The door's
   // "days after the due date" grace in the access rules is the only grace period.
   const dueDate = planFeeDueDate(startDate, today);
+  const discounted = price < Number(plan.price_minor);
   const invoice = await recordInvoice(context, b, memberId, today, dueDate, [{
-    description: `${previousMembershipId ? "Renewal: " : ""}${plan.plan_name} (v${plan.version_no})`,
-    quantity: 1, unitPriceMinor: Number(plan.price_minor), planVersionId: plan.id,
-  }], membership.id, plan.currency);
+    description: `${previousMembershipId ? "Renewal: " : ""}${plan.plan_name} (v${plan.version_no})${discounted ? ", after discount" : ""}`,
+    quantity: 1, unitPriceMinor: price, planVersionId: plan.id,
+  }, ...(admissionFeeMinor ? [{ description: "Admission fee", quantity: 1, unitPriceMinor: admissionFeeMinor, planVersionId: null }] : [])],
+  membership.id, plan.currency);
   await event(context, membership.id, previousMembershipId ? "renewed" : "created", startDate);
   await audit(context, previousMembershipId ? "membership.renewed" : "enrollment.created", "membership", membership.id,
     { memberId, invoiceNumber: invoice.number, ...(previousMembershipId ? { previousMembershipId } : {}) });
   return { membership, invoice };
+}
+
+/**
+ * The student's discount for one fee invoice, using up one of its turns when it is limited.
+ * A discount that would cover the whole fee is left alone rather than making a free invoice.
+ */
+async function takeDiscount(context: Context, memberId: string, price: number): Promise<number> {
+  const row = await context.db.one<{ amount: number | null; left: number | null }>(
+    'SELECT discount_minor::float8 AS amount,discount_left AS "left" FROM forge.members WHERE id=$1 FOR UPDATE', [memberId]);
+  if (!row?.amount || row.left === 0 || row.amount >= price) return 0;
+  if (row.left !== null) await context.db.rows("UPDATE forge.members SET discount_left=discount_left-1 WHERE id=$1", [memberId]);
+  return row.amount;
 }
 
 async function enroll(context: Context) {
@@ -102,11 +119,19 @@ async function enroll(context: Context) {
   const today = gymDay(b.timeZone);
   let affectedMemberId: string | null = null;
   const chats = chatGroupIds(input.chatGroupIds);
+  const batchId = optional(input.batchId, "batchId", 64);
+  const admissionFeeMinor = input.admissionFeeMinor == null ? 0 : integer(input.admissionFeeMinor, "admissionFeeMinor", 0);
   const response = await idempotent(context, input, async () => {
     const m = memberId ? await member(context, memberId, { lock: true }) : await createMemberRecord(context, object(input.member));
     if (m.status === "anonymized") conflict("Anonymized students cannot be enrolled.");
     if (memberId) await reconcileMember(context, b, memberId, today);
-    const result = await createMembership(context, b, m.id, versionId, startDate, today);
+    // A new student's discount arrives with their details; it must be smaller than the fee.
+    const offered = memberId ? 0 : object(input.member).discountMinor;
+    if (typeof offered === "number" && offered > 0 && offered >= Number((await planVersion(context, versionId)).price_minor)) {
+      invalid("The discount must be less than the fee.");
+    }
+    const result = await createMembership(context, b, m.id, versionId, startDate, today, null, undefined, admissionFeeMinor);
+    if (batchId) await joinBatch(context, batchId, m.id, startDate, false);
     if (trainerId) await assignTrainer(context, m.id, trainerId, today);
     await joinChats(context, m.id, chats);
     affectedMemberId = m.id;

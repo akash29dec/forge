@@ -53,13 +53,25 @@ test.describe.serial("Milestone M2 Server-Mode E2E Acceptance Tests", () => {
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByText("Plan created with version v1.")).toBeVisible();
 
-    // 5. Atomic Enrollment via /enroll UI (AC-001)
+    // 5. Atomic Enrollment via /enroll UI (AC-001): a batch first, then the one-page form
+    await page.goto("/batches");
+    await page.getByRole("button", { name: "New batch" }).click();
+    await page.getByText("Kathak", { exact: true }).click();
+    await page.getByText("Mon-Fri", { exact: true }).click();
+    await page.getByLabel("Batch fee").selectOption({ index: 1 });
+    await page.getByRole("button", { name: "Create batch" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "created" })).toBeVisible();
+
     await page.goto("/enroll");
-    await page.getByLabel(/First name/i).fill("Ananya");
-    await page.getByLabel(/Last name/i).fill("Verma");
-    await page.getByLabel("Phone").fill("9876543210");
-    await page.getByLabel("Email").fill("ananya.e2e@example.com");
-    await page.getByRole("button", { name: /Confirm enrolment/i }).click();
+    await page.getByLabel(/^First name/).fill("Ananya");
+    await page.getByLabel(/^Last name/).fill("Verma");
+    await page.getByLabel(/^Contact/).fill("9876543210");
+    await page.getByLabel(/^Email/).fill("ananya.e2e@example.com");
+    await page.getByLabel(/^Gender/).selectOption("female");
+    await page.getByLabel(/^Status/).selectOption("unmarried");
+    await page.getByLabel(/^Batch/).selectOption({ label: "Kathak" });
+    await page.getByRole("button", { name: "Create student" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Pay later" }).click();
 
     await expect(page).toHaveURL(/\/members\/mem_/);
     createdMemberUrl = new URL(page.url()).pathname;

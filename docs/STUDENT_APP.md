@@ -73,6 +73,7 @@ Until this is set up, staff paste `https://` links and the upload buttons are hi
 
 - Uploads stop at **9 GB** used. That is about 12 hours of video without HD.
 - A file that nothing shows any more (a deleted video, a replaced picture) is removed the next time someone uploads, once it is two days old. So the bucket must belong to **this database only**: a second copy of Forge pointed at it would delete these files.
+- The same bucket holds the photo and ID documents added on the staff **Add student** form, under `students/`. Staff open them through Forge, which hands out a link that lasts five minutes.
 - Videos under Videos and in chat need the internet to play. Only [course lessons](#courses) can be saved on the phone.
 
 1. Create a private R2 bucket, for example `forge-media`.

@@ -11,12 +11,15 @@ export interface DanceStyle { id: string; name: string; description: string | nu
 export interface DanceLevel { id: string; name: string; sortOrder: number; active: boolean; version: number }
 export interface BatchInput {
   name: string; styleId: string; levelId: string | null; instructorId: string | null; ageGroup: string | null;
+  /** Everyone who teaches it. The first one takes the scheduled classes. */
+  instructorIds?: string[];
   weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; capacity: number;
   startsOn: string; endsOn: string | null; status?: "active" | "paused" | "archived";
   /** The fee plan students of this batch are billed on. */
   planId?: string | null;
 }
-export interface BatchSummary extends Required<Omit<BatchInput, "planId">> {
+export interface BatchSummary extends Required<Omit<BatchInput, "planId" | "instructorIds">> {
+  instructorIds?: string[];
   planId?: string | null;
   id: string; version: number; styleName: string; styleColor: string | null; levelName: string | null;
   instructorName: string | null; activeStudents: number;
@@ -52,7 +55,7 @@ export function formatWeekdays(days: readonly number[]): string {
 interface DemoDance {
   styles: DanceStyle[];
   levels: DanceLevel[];
-  batches: (Required<Omit<BatchInput, "planId">> & { planId?: string | null; id: string; version: number })[];
+  batches: (Required<Omit<BatchInput, "planId" | "instructorIds">> & { planId?: string | null; instructorIds?: string[]; id: string; version: number })[];
   batchStudents: { batchId: string; memberId: string; joinedOn: string; leftOn: string | null }[];
   guardians: (Guardian & { memberId: string })[];
 }
@@ -112,14 +115,16 @@ export function useDanceApi() {
       const style = state.styles.find((s) => s.id === b.styleId);
       const plan = plans.find((item) => item.id === b.planId);
       const fee = plan?.versions.find((v) => v.id === plan.currentVersionId);
+      const instructorIds = b.instructorIds ?? (b.instructorId ? [b.instructorId] : []);
       return {
         ...b,
+        instructorIds,
         feeName: plan?.name ?? null, feeVersionId: fee?.id ?? null, feeMinor: fee?.priceMinor ?? null,
         feeDays: fee?.durationDays ?? null, feeCurrency: fee?.currency ?? null,
         styleName: style?.name ?? "Style",
         styleColor: style?.color ?? null,
         levelName: state.levels.find((l) => l.id === b.levelId)?.name ?? null,
-        instructorName: trainers.find((t) => t.id === b.instructorId)?.name ?? null,
+        instructorName: instructorIds.map((id) => trainers.find((t) => t.id === id)?.name).filter(Boolean).join(", ") || null,
         activeStudents: state.batchStudents.filter((s) => s.batchId === b.id && !s.leftOn).length,
       };
     };

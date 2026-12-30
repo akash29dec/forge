@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { PickOrType } from "@/components/ui/pick-or-type";
 import { useSession } from "@/lib/auth/session-context";
 import {
   formatWeekdays, SUGGESTED_LEVELS, SUGGESTED_STYLES, useDanceApi, WEEKDAYS,
@@ -13,7 +14,20 @@ import {
   type FeeOption, type TrainerOption,
 } from "./shared";
 
-const AGE_GROUPS = ["Kids (4-7)", "Juniors (8-12)", "Teens (13-17)", "Adults", "All ages"];
+const AGE_GROUPS = ["All ages", "Kids (4-7)", "Juniors (8-12)", "Teens (13-17)", "Adults"];
+const DAY_PRESETS = [
+  { value: "weekdays", label: "Mon-Fri", days: [1, 2, 3, 4, 5] },
+  { value: "weekend", label: "Sat-Sun", days: [6, 7] },
+];
+const CUSTOM = "custom";
+const presetOf = (days: number[]) => DAY_PRESETS.find((p) => p.days.join() === [...days].sort().join())?.value ?? (days.length ? CUSTOM : "");
+/** The same name twice would be hard to tell apart, so later ones are numbered. */
+function freeName(base: string, taken: string[]) {
+  if (!base) return "";
+  let name = base;
+  for (let n = 2; taken.some((other) => same(other, name)); n += 1) name = `${base} ${n}`;
+  return name;
+}
 const STYLE_COLORS = ["#C81E5A", "#D97706", "#7C3AED", "#0891B2", "#DB2777", "#2563EB", "#059669", "#DC2626"];
 const NEW = "new";
 
@@ -21,13 +35,16 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** Names already in use first, then the usual ones that nobody has added yet. */
 const choices = (own: string[], usual: string[]) => [...own, ...usual.filter((name) => !own.some((n) => same(n, name)))];
 
+const chipClass = (on: boolean, size = "px-4") =>
+  `flex min-h-11 cursor-pointer items-center rounded-full border text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--color-accent)] ${size} ${on ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]" : "border-[var(--color-border)]"}`;
+
 function Chips({ legend, name, options, value, onChange }: { legend: string; name: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
   return (
     <fieldset>
       <legend className={labelClass}>{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((option) => (
-          <label key={option.value} className={`flex min-h-11 cursor-pointer items-center rounded-full border px-4 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--color-accent)] ${value === option.value ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]" : "border-[var(--color-border)]"}`}>
+          <label key={option.value} className={chipClass(value === option.value)}>
             <input type="radio" name={name} className="sr-only" checked={value === option.value} onChange={() => onChange(option.value)} />
             {option.label}
           </label>
@@ -73,11 +90,13 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
   const [ownLevel, setOwnLevel] = useState("");
   const [ageGroup, setAgeGroup] = useState(batch?.ageGroup ?? "");
   const [weekdays, setWeekdays] = useState<number[]>(batch?.weekdays ?? []);
+  const [dayChoice, setDayChoice] = useState(presetOf(batch?.weekdays ?? []));
   const [start, setStart] = useState(batch?.startTime ?? "17:00");
   const [end, setEnd] = useState(batch ? endTime(batch.startTime, batch.durationMinutes) : "18:00");
   const [startsOn, setStartsOn] = useState(batch?.startsOn ?? new Date().toLocaleDateString("en-CA"));
   const [endsOn, setEndsOn] = useState(batch?.endsOn ?? "");
-  const [instructor, setInstructor] = useState(batch?.instructorId ?? "");
+  const [instructors, setInstructors] = useState<string[]>(batch?.instructorIds ?? (batch?.instructorId ? [batch.instructorId] : []));
+  const [addingInstructor, setAddingInstructor] = useState(false);
   const [instructorName, setInstructorName] = useState("");
   const [instructorPhone, setInstructorPhone] = useState("");
   const [room, setRoom] = useState(batch?.room ?? "");
@@ -95,11 +114,11 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
   const styleName = (style === NEW ? ownStyle : style).trim();
   const levelName = (level === NEW ? ownLevel : level).trim();
   const duration = minutesOf(end) - minutesOf(start);
-  const suggested = [styleName, levelName, weekdays.length ? `(${formatWeekdays(weekdays)})` : ""].filter(Boolean).join(" ");
+  const suggested = freeName([styleName, levelName].filter(Boolean).join(" "), batches.filter((b) => b.id !== batch?.id).map((b) => b.name));
 
   const missing = !styleName ? "Choose a dance style." : !weekdays.length ? "Choose the class days."
     : duration < 15 || duration > 480 ? "The class must end 15 minutes to 8 hours after it starts."
-      : instructor === NEW && !instructorName.trim() ? "Enter the instructor's name."
+      : addingInstructor && !instructorName.trim() ? "Enter the instructor's name."
         : fee === NEW && !(Number(amount) > 0) ? "Enter the fee amount." : null;
 
   async function save(e: React.FormEvent) {
@@ -123,11 +142,14 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
         levelId = (await api.listLevels()).find((l) => same(l.name, levelName))?.id ?? null;
       }
       // Each new record is chosen as soon as it exists, so trying again does not add it twice.
-      let instructorId = instructor || null;
-      if (instructor === NEW) {
+      let instructorIds = instructors;
+      if (addingInstructor) {
         const { data } = await apiFetch<{ id: string }>("/api/v1/trainers", { method: "POST", body: { name: instructorName.trim(), phone: instructorPhone.trim() || null } });
-        instructorId = data.id;
-        setInstructor(data.id);
+        instructorIds = [...instructors, data.id];
+        setInstructors(instructorIds);
+        setAddingInstructor(false);
+        setInstructorName("");
+        setInstructorPhone("");
         onListsChanged();
       }
       const title = name.trim() || suggested;
@@ -142,7 +164,7 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
         onListsChanged();
       }
       const input: BatchInput = {
-        name: title, styleId, levelId, instructorId, ageGroup: ageGroup.trim() || null, weekdays, startTime: start,
+        name: title, styleId, levelId, instructorId: instructorIds[0] ?? null, instructorIds, ageGroup: ageGroup.trim() || null, weekdays, startTime: start,
         durationMinutes: duration, room: room.trim() || null, capacity, startsOn, endsOn: endsOn || null,
         ...(canSeeFees ? { planId } : {}),
       };
@@ -179,28 +201,37 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
               <input autoFocus maxLength={80} value={ownLevel} onChange={(e) => setOwnLevel(e.target.value)} className={inputClass} placeholder="e.g. Grade 2" />
             </label>
           ) : null}
-          <label className="block"><span className={labelClass}>Age group</span>
-            <input list="batch-ages" maxLength={40} value={ageGroup} onChange={(e) => setAgeGroup(e.target.value)} className={inputClass} placeholder="Choose or type" />
-            <datalist id="batch-ages">{AGE_GROUPS.map((age) => <option key={age} value={age} />)}</datalist>
-          </label>
+          <div><label htmlFor="batch-age" className={labelClass}>Age group</label>
+            <PickOrType id="batch-age" value={ageGroup} onChange={setAgeGroup} options={AGE_GROUPS} emptyLabel="Not set" newLabel="+ Another age group"
+              newFieldLabel="Age group name" maxLength={40} placeholder="e.g. Seniors (50+)" className={inputClass} />
+          </div>
         </Section>
 
         <Section title="Class timings">
-          <fieldset>
-            <legend className={labelClass}>Days</legend>
-            <div className="flex flex-wrap gap-2">
-              {WEEKDAYS.map((d) => {
-                const on = weekdays.includes(d.value);
-                return (
-                  <label key={d.value} className={`flex min-h-11 min-w-14 cursor-pointer items-center justify-center rounded-full border px-3 text-sm font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-[var(--color-accent)] ${on ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]" : "border-[var(--color-border)]"}`}>
-                    <input type="checkbox" className="sr-only" aria-label={d.label} checked={on}
-                      onChange={(e) => setWeekdays(e.target.checked ? [...weekdays, d.value].sort() : weekdays.filter((x) => x !== d.value))} />
-                    <span aria-hidden="true">{d.short}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <Chips legend="Days" name="batch-days" value={dayChoice}
+            options={[...DAY_PRESETS, { value: CUSTOM, label: "Custom" }]}
+            onChange={(value) => {
+              setDayChoice(value);
+              const preset = DAY_PRESETS.find((p) => p.value === value);
+              if (preset) setWeekdays(preset.days);
+            }} />
+          {dayChoice === CUSTOM ? (
+            <fieldset>
+              <legend className={labelClass}>Choose the days</legend>
+              <div className="flex flex-wrap gap-2">
+                {WEEKDAYS.map((d) => {
+                  const on = weekdays.includes(d.value);
+                  return (
+                    <label key={d.value} className={chipClass(on, "min-w-14 justify-center px-3")}>
+                      <input type="checkbox" className="sr-only" aria-label={d.label} checked={on}
+                        onChange={(e) => setWeekdays(e.target.checked ? [...weekdays, d.value].sort() : weekdays.filter((x) => x !== d.value))} />
+                      <span aria-hidden="true">{d.short}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             <label><span className={labelClass}>Starts at</span>
               <input type="time" required value={start} className={inputClass} onChange={(e) => {
@@ -222,20 +253,31 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
           </div>
         </Section>
 
-        <Section title="Instructor and studio">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div><label htmlFor="batch-instructor" className={labelClass}>Instructor</label>
-              <select id="batch-instructor" value={instructor} onChange={(e) => setInstructor(e.target.value)} className={inputClass}>
-                <option value="">Decide later</option>
-                {trainers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                {canAddInstructor ? <option value={NEW}>+ New instructor</option> : null}
-              </select>
+        <Section title="Instructors and studio">
+          <fieldset>
+            <legend className={labelClass}>Instructors (choose one or more)</legend>
+            <div className="flex flex-wrap gap-2">
+              {trainers.map((t) => {
+                const on = instructors.includes(t.id);
+                return (
+                  <label key={t.id} className={chipClass(on)}>
+                    <input type="checkbox" className="sr-only" checked={on}
+                      onChange={(e) => setInstructors(e.target.checked ? [...instructors, t.id] : instructors.filter((x) => x !== t.id))} />
+                    {t.name}
+                  </label>
+                );
+              })}
+              {canAddInstructor ? (
+                <label className={chipClass(addingInstructor)}>
+                  <input type="checkbox" className="sr-only" checked={addingInstructor} onChange={(e) => setAddingInstructor(e.target.checked)} />
+                  + New instructor
+                </label>
+              ) : null}
             </div>
-            <label><span className={labelClass}>Studio or room</span>
-              <input list="batch-rooms" maxLength={120} value={room} onChange={(e) => setRoom(e.target.value)} className={inputClass} placeholder="e.g. Studio A" />
-              <datalist id="batch-rooms">{rooms.map((r) => <option key={r} value={r} />)}</datalist>
-            </label>
-            {instructor === NEW ? (
+            {!trainers.length && !canAddInstructor ? <p className={mutedClass}>No instructors yet.</p> : null}
+          </fieldset>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {addingInstructor ? (
               <>
                 <label><span className={labelClass}>Instructor name</span>
                   <input autoFocus maxLength={120} value={instructorName} onChange={(e) => setInstructorName(e.target.value)} className={inputClass} />
@@ -245,6 +287,10 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
                 </label>
               </>
             ) : null}
+            <div><label htmlFor="batch-room" className={labelClass}>Studio or room</label>
+              <PickOrType id="batch-room" value={room} onChange={setRoom} options={rooms} emptyLabel="Not set" newLabel="+ New studio or room"
+                newFieldLabel="Studio or room name" maxLength={120} placeholder="e.g. Studio A" className={inputClass} />
+            </div>
             <label><span className={labelClass}>Most students allowed</span>
               <input type="number" min={1} max={500} required value={capacity} onChange={(e) => setCapacity(e.currentTarget.valueAsNumber || 1)} className={inputClass} />
             </label>
@@ -279,7 +325,7 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
 
         <Section title="Batch name">
           <label className="block"><span className={labelClass}>Name (leave empty to use the suggestion)</span>
-            <input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder={suggested || "e.g. Kathak Beginner (Mon, Wed)"} />
+            <input maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder={suggested || "e.g. Kathak Beginner"} />
           </label>
           <p className={mutedClass} aria-live="polite">
             {[styleName, levelName || "All levels", ageGroup, weekdays.length ? formatWeekdays(weekdays) : "", duration > 0 ? `${clock(start)} to ${clock(end)}` : ""].filter(Boolean).join(" · ")}

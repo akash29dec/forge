@@ -9,7 +9,11 @@ import { useChatApi } from "@/lib/chat/admin-api";
 export interface NewStudentChoices { createLogin: boolean; chatGroupIds: string[] }
 export const NEW_STUDENT_CHOICES: NewStudentChoices = { createLogin: true, chatGroupIds: [] };
 
-export function NewStudentOptions({ value, onChange }: { value: NewStudentChoices; onChange: (value: NewStudentChoices) => void }) {
+export function NewStudentOptions({ value, onChange, skipGroupId }: {
+  value: NewStudentChoices; onChange: (value: NewStudentChoices) => void;
+  /** A group the form already offers on its own, such as the chosen batch's. */
+  skipGroupId?: string;
+}) {
   const api = useChatApi();
   const { user, authenticated } = useSession();
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
@@ -23,6 +27,8 @@ export function NewStudentOptions({ value, onChange }: { value: NewStudentChoice
     return () => { active = false; };
   }, [api, mayList]);
 
+  const shown = groups.filter((g) => g.id !== skipGroupId);
+
   return (
     <div className="space-y-3 rounded-md border border-[var(--color-border)] p-3">
       {api.demo ? null : (
@@ -31,23 +37,23 @@ export function NewStudentOptions({ value, onChange }: { value: NewStudentChoice
             <input type="checkbox" className="size-5 shrink-0" aria-describedby="student-login-help" checked={value.createLogin} onChange={(e) => onChange({ ...value, createLogin: e.target.checked })} />
             Create a student app login
           </label>
-          <p id="student-login-help" className="text-xs text-[var(--color-text-secondary)]">The username is the address above, and the first password is the mobile number without the country code. Both are needed.</p>
+          <p id="student-login-help" className="text-xs text-[var(--color-text-secondary)]">The username is the email above, and the first password is the mobile number without the country code.</p>
         </div>
       )}
-      {groups.length ? (
-        <fieldset>
-          <legend className="mb-1 text-sm font-medium">Add to group chats (optional)</legend>
+      {shown.length ? (
+        <details>
+          <summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium">Other group chats (optional)</summary>
           <p className="mb-1 text-xs text-[var(--color-text-secondary)]">Everyone is in the whole-academy group already.</p>
           <div className="grid max-h-44 gap-x-4 overflow-y-auto sm:grid-cols-2">
-            {groups.map((batch) => (
-              <label key={batch.id} className="flex min-h-11 items-center gap-3 text-sm">
-                <input type="checkbox" className="size-5 shrink-0" checked={value.chatGroupIds.includes(batch.id)}
-                  onChange={(e) => onChange({ ...value, chatGroupIds: e.target.checked ? [...value.chatGroupIds, batch.id] : value.chatGroupIds.filter((x) => x !== batch.id) })} />
-                {batch.name}
+            {shown.map((group) => (
+              <label key={group.id} className="flex min-h-11 items-center gap-3 text-sm">
+                <input type="checkbox" className="size-5 shrink-0" checked={value.chatGroupIds.includes(group.id)}
+                  onChange={(e) => onChange({ ...value, chatGroupIds: e.target.checked ? [...value.chatGroupIds, group.id] : value.chatGroupIds.filter((x) => x !== group.id) })} />
+                {group.name}
               </label>
             ))}
           </div>
-        </fieldset>
+        </details>
       ) : null}
     </div>
   );

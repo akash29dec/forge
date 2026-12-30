@@ -25,8 +25,10 @@ import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { can } from "@/lib/access/permissions";
 import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
 import { AutopayCard } from "@/components/billing/autopay-card";
+import { StudentDetailsCard, type StudentDetails } from "@/components/members/student-details-card";
+import { branchDay } from "@/lib/branch-day";
 
-interface ServerMemberProfile {
+interface ServerMemberProfile extends StudentDetails {
   id: string;
   memberCode: string;
   firstName: string;
@@ -79,29 +81,12 @@ interface MemberBioDevice {
   revokedAt: string | null;
 }
 
-interface MemberDeleteCheck {
-  eligibleForHardDelete: boolean;
-  eligibleForAnonymize: boolean;
-  hasLegalHold: boolean;
-  activeMembershipCount: number;
-  membershipCount: number;
-  invoiceCount: number;
-  paymentCount: number;
-  refundCount: number;
-  attendanceCount: number;
-  biometricMappingCount: number;
-  hasLinkedPortalAccount: boolean;
-  ownerMfaEnabled: boolean;
-  blockers: string[];
-  version: number;
-}
-
 function ServerMemberDetailView({ id }: { id: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const enrolledParam = searchParams.get("enrolled") === "1";
   const invoiceIdParam = searchParams.get("invoiceId");
-  const { user, branchId, branchName, authenticated, apiFetch } = useSession();
+  const { user, branchId, branchName, branchTimeZone, authenticated, apiFetch } = useSession();
   const [profile, setProfile] = useState<ServerMemberProfile | null>(null);
   const [plans, setPlans] = useState<ServerPlanOption[]>([]);
   const [trainers, setTrainers] = useState<ServerTrainerOption[]>([]);
@@ -110,13 +95,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [freezeResume, setFreezeResume] = useState(() => addDaysIso(new Date().toISOString().slice(0, 10), 7));
   const [freezeReason, setFreezeReason] = useState("");
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [privacyActionMode, setPrivacyActionMode] = useState<"closed" | "delete" | "anonymize">("closed");
-  const [deleteCheck, setDeleteCheck] = useState<MemberDeleteCheck | null>(null);
-  const [deleteCheckLoading, setDeleteCheckLoading] = useState(false);
-  const [privacyConfirmInput, setPrivacyConfirmInput] = useState("");
-  const [privacyReason, setPrivacyReason] = useState("");
-  const [ownerPassword, setOwnerPassword] = useState("");
-  const [ownerTotp, setOwnerTotp] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [renewPlanVersionId, setRenewPlanVersionId] = useState("");
   const [selectedTrainerId, setSelectedTrainerId] = useState("");
   const [bioEnabled, setBioEnabled] = useState(false);
@@ -617,6 +596,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
+      {profile.status !== "anonymized" ? (
+        <StudentDetailsCard studentId={profile.id} version={profile.version} details={profile} currency={profile.currency}
+          today={branchDay(branchTimeZone)} canEdit={canEdit} showDiscount={can(user, "billing.view")} onSaved={loadProfile} />
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
@@ -782,222 +766,10 @@ function ServerMemberDetailView({ id }: { id: string }) {
           ) : null}
 
           {user?.role === "owner" && profile.status !== "anonymized" ? (
-            <div className="space-y-3 border-t border-[var(--color-border)] pt-3">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="danger"
-                  onClick={() => {
-                    const nextMode = privacyActionMode === "delete" ? "closed" : "delete";
-                    setPrivacyActionMode(nextMode);
-                    setPrivacyConfirmInput("");
-                    setOwnerPassword("");
-                    setOwnerTotp("");
-                    if (nextMode !== "closed") {
-                      setDeleteCheckLoading(true);
-                      void apiFetch<MemberDeleteCheck>(`/api/v1/members/${profile.id}/delete-check`)
-                        .then(({ data }) => {
-                          setDeleteCheck(data);
-                          if (!data.eligibleForHardDelete) {
-                            setPrivacyActionMode("anonymize");
-                          }
-                        })
-                        .catch((err) => {
-                          setFeedback(err instanceof ApiProblemError ? err.message : "Failed to run deletion pre-checks.");
-                        })
-                        .finally(() => setDeleteCheckLoading(false));
-                    }
-                  }}
-                >
-                  {privacyActionMode === "closed" ? "Super Admin Delete / Privacy Action" : "Close Super Admin Verification"}
-                </Button>
-              </div>
-
-              {privacyActionMode !== "closed" ? (
-                <div className="space-y-3 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger-bg)] p-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-[var(--color-danger-text)]">
-                      Super Admin Verification &amp; Pre-Deletion Validation
-                    </p>
-                    {deleteCheck ? (
-                      <div className="flex gap-1.5">
-                        {deleteCheck.eligibleForHardDelete ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPrivacyActionMode("delete");
-                              setPrivacyConfirmInput("");
-                            }}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                              privacyActionMode === "delete"
-                                ? "bg-[var(--color-danger)] text-white"
-                                : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-                            }`}
-                          >
-                            Permanent Delete
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPrivacyActionMode("anonymize");
-                            setPrivacyConfirmInput("");
-                          }}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                            privacyActionMode === "anonymize"
-                              ? "bg-[var(--color-danger)] text-white"
-                              : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-                          }`}
-                        >
-                          Anonymize PII
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {deleteCheckLoading ? (
-                    <p className="text-[var(--color-text-secondary)]">Checking ledger, enrolments, attendance, and legal holds...</p>
-                  ) : deleteCheck ? (
-                    <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-[var(--color-text-primary)]">
-                      <div className="grid gap-1.5 sm:grid-cols-3">
-                        <span>Legal holds: <strong>{deleteCheck.hasLegalHold ? "ACTIVE" : "None"}</strong></span>
-                        <span>Enrolments: <strong>{deleteCheck.membershipCount}</strong></span>
-                        <span>Invoices: <strong>{deleteCheck.invoiceCount}</strong></span>
-                        <span>Payments/Refunds: <strong>{deleteCheck.paymentCount + deleteCheck.refundCount}</strong></span>
-                        <span>Attendance logs: <strong>{deleteCheck.attendanceCount}</strong></span>
-                        <span>Biometric links: <strong>{deleteCheck.biometricMappingCount}</strong></span>
-                      </div>
-                      {deleteCheck.blockers.length > 0 ? (
-                        <div className="rounded-md bg-[var(--color-bg-subtle)] p-2 text-[var(--color-text-secondary)]">
-                          <p className="font-semibold text-[var(--color-text-primary)]">
-                            Permanent deletion is blocked to preserve double-entry ledgers:
-                          </p>
-                          <ul className="mt-1 list-disc pl-4">
-                            {deleteCheck.blockers.map((b) => (
-                              <li key={b}>{b}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : (
-                        <p className="font-medium text-[var(--color-success-text)]">
-                          Pre-checks passed: student has no financial, enrolment, attendance, or legal-hold blockers and may be permanently deleted.
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const expectedToken =
-                        privacyActionMode === "delete"
-                          ? `DELETE ${profile.memberCode}`
-                          : `ANONYMIZE ${profile.memberCode}`;
-                      if (privacyConfirmInput !== expectedToken) {
-                        setFeedback(`Confirmation text must match exactly: ${expectedToken}`);
-                        return;
-                      }
-                      if (privacyReason.trim().length < 10) {
-                        setFeedback("Verification reason must be at least 10 characters.");
-                        return;
-                      }
-                      void runAction(async () => {
-                        if (privacyActionMode === "delete") {
-                          await apiFetch(`/api/v1/members/${profile.id}`, {
-                            method: "DELETE",
-                            ifMatch: deleteCheck?.version ?? profile.version,
-                            body: {
-                              reason: privacyReason.trim(),
-                              confirmationText: privacyConfirmInput,
-                              currentPassword: ownerPassword,
-                              ...(ownerTotp.trim() ? { totpCode: ownerTotp.trim() } : {}),
-                            },
-                          });
-                          setPrivacyActionMode("closed");
-                          router.push("/members");
-                          return `Student ${profile.memberCode} permanently deleted after Super admin verification.`;
-                        }
-                        await apiFetch(`/api/v1/members/${profile.id}/anonymize`, {
-                          method: "POST",
-                          body: {
-                            reason: privacyReason.trim(),
-                            currentPassword: ownerPassword,
-                            ...(ownerTotp.trim() ? { totpCode: ownerTotp.trim() } : {}),
-                          },
-                        });
-                        setPrivacyActionMode("closed");
-                        return "Student PII anonymized while preserving financial/attendance ledger links.";
-                      });
-                    }}
-                    className="space-y-2.5"
-                  >
-                    <p className="text-[var(--color-danger-text)]">
-                      {privacyActionMode === "delete"
-                        ? "Irreversible hard delete: permanently removes this unbilled student profile, portal access, and biometric links, while writing an immutable tombstone."
-                        : "Irreversible anonymization: scrubs personal details and blocks future check-ins while preserving audited ledger history."}
-                    </p>
-                    <input
-                      aria-label={privacyActionMode === "delete" ? "Deletion reason" : "Anonymize reason"}
-                      required
-                      minLength={10}
-                      placeholder={privacyActionMode === "delete" ? "Reason for permanent deletion (min 10 chars)..." : "Approved deletion/anonymization reason (min 10 chars)..."}
-                      value={privacyReason}
-                      onChange={(e) => setPrivacyReason(e.target.value)}
-                      className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)]"
-                    />
-                    <input
-                      aria-label={privacyActionMode === "delete" ? "Delete confirmation" : "Anonymize confirmation"}
-                      required
-                      placeholder={`Type ${privacyActionMode === "delete" ? "DELETE" : "ANONYMIZE"} ${profile.memberCode}`}
-                      value={privacyConfirmInput}
-                      onChange={(e) => setPrivacyConfirmInput(e.target.value)}
-                      className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 font-mono text-sm text-[var(--color-text-primary)]"
-                    />
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <input
-                        type="password"
-                        aria-label="Super admin current password"
-                        required
-                        autoComplete="current-password"
-                        placeholder="Super admin current password (required)"
-                        value={ownerPassword}
-                        onChange={(e) => setOwnerPassword(e.target.value)}
-                        className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)]"
-                      />
-                      <input
-                        aria-label="Super admin MFA TOTP code"
-                        inputMode="numeric"
-                        maxLength={12}
-                        required={Boolean(deleteCheck?.ownerMfaEnabled)}
-                        placeholder={deleteCheck?.ownerMfaEnabled ? "6-digit authenticator code (required)" : "Authenticator code (if MFA enabled)"}
-                        value={ownerTotp}
-                        onChange={(e) => setOwnerTotp(e.target.value)}
-                        className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 font-mono text-sm text-[var(--color-text-primary)]"
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="submit"
-                        variant="danger"
-                        disabled={
-                          busyAction ||
-                          (privacyActionMode === "delete" && !deleteCheck?.eligibleForHardDelete) ||
-                          (privacyActionMode === "anonymize" && Boolean(deleteCheck?.hasLegalHold))
-                        }
-                      >
-                        {privacyActionMode === "delete" ? "Confirm permanent delete" : "Confirm anonymization"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setPrivacyActionMode("closed")}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              ) : null}
+            <div className="border-t border-[var(--color-border)] pt-3">
+              <Button type="button" variant="danger" disabled={busyAction} onClick={() => setDeleteOpen(true)}>
+                Delete student
+              </Button>
             </div>
           ) : null}
         </Card>
@@ -1308,6 +1080,25 @@ function ServerMemberDetailView({ id }: { id: string }) {
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete student"
+        description={`Delete ${profile.firstName} ${profile.lastName} (${profile.memberCode})?`}
+        consequence="Their details, photo, documents and app login are removed and unpaid invoices are cancelled. Payments already received stay in the accounts. This can't be undone."
+        confirmLabel="Delete student"
+        onConfirm={async () => {
+          setFeedback(null);
+          try {
+            await apiFetch(`/api/v1/members/${profile.id}`, { method: "DELETE", ifMatch: profile.version });
+            router.push("/members");
+          } catch (err) {
+            setFeedback(err instanceof ApiProblemError ? err.message : "The student could not be deleted.");
+            await loadProfile();
+          }
+          setDeleteOpen(false);
+        }}
+      />
     </div>
   );
 }
@@ -1330,7 +1121,10 @@ function DemoMemberDetailView({ id }: { id: string }) {
     renewMembership,
     assignTrainer,
     recordPayment,
+    deleteMember,
   } = useDemoStore();
+  const router = useRouter();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const member = state.members.find((m) => m.id === id);
   const [freezeOpen, setFreezeOpen] = useState(false);
@@ -1521,6 +1315,28 @@ function DemoMemberDetailView({ id }: { id: string }) {
           ) : null}
         </Card>
       ) : null}
+
+      {member.status !== "anonymized" ? (
+        <StudentDetailsCard studentId={member.id} version={1} details={{ ...member, discountLeft: member.discountTimes }} currency={state.branch.currency}
+          today={state.todayGymDay} canEdit={false} showDiscount onSaved={() => undefined} />
+      ) : null}
+      {state.activeRole === "owner" && member.status !== "anonymized" ? (
+        <div className="flex justify-end">
+          <Button type="button" variant="danger" onClick={() => setDeleteOpen(true)}>Delete student</Button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete student"
+        description={`Delete ${member.firstName} ${member.lastName} (${member.memberCode})?`}
+        consequence="Their personal details are removed. Payments already received stay in the accounts."
+        confirmLabel="Delete student"
+        onConfirm={() => {
+          deleteMember(member.id);
+          router.push("/members");
+        }}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">

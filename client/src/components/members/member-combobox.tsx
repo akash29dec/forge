@@ -303,6 +303,12 @@ export function MemberCombobox({
           setQuery("");
           setOpen(true);
         }}
+        onClick={() => {
+          if (disabled || open) return;
+          setEditing(true);
+          setQuery("");
+          setOpen(true);
+        }}
         onChange={(e) => {
           setEditing(true);
           setQuery(e.target.value);

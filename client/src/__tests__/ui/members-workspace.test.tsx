@@ -57,7 +57,7 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
 
     expect(screen.getByText("Live Duplication Check")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("First name (required)"), {
+    fireEvent.change(screen.getByLabelText(/^First name/), {
       target: { value: "Rohan" },
     });
 
@@ -102,9 +102,14 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
       </SessionProvider>,
     );
 
-    // Step 1: Enroll new member
-    fireEvent.change(screen.getByLabelText("First name (required)"), { target: { value: "Vikram" } });
-    fireEvent.change(screen.getByLabelText("Last name (required)"), { target: { value: "Sethi" } });
+    // Step 1: Enrol a student who is already on file
+    const search = screen.getByRole("combobox", { name: "Select student" });
+    fireEvent.focus(search);
+    fireEvent.mouseDown(screen.getByRole("option", { name: /Divya Sharma/ }));
+    // Choosing again must still list everyone, not only the one chosen.
+    fireEvent.click(search);
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(1);
+    fireEvent.keyDown(search, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: /Confirm Enrolment/i }));
 
     // Step 2: Enrollment Confirmed + Pay Now button visible + Back button available

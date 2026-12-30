@@ -166,11 +166,22 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.goto("/overview");
     await expect(page.getByText("Demo — fictional data. Nothing here is saved to a real system.")).toBeVisible();
 
-    // 1. Enroll new member
+    // 1. Add a student on one page, then take the fee later
     await page.goto("/enroll");
-    await page.getByLabel("First name (required)").fill("Demo");
-    await page.getByLabel("Last name (required)").fill("Tester");
-    await page.getByRole("button", { name: /Confirm enrolment/i }).click();
+    await page.getByLabel(/^First name/).fill("Demo");
+    await page.getByLabel(/^Last name/).fill("Tester");
+    await page.getByLabel(/^Contact/).fill("9812345678");
+    await page.getByLabel(/^Email/).fill("demo.tester@example.com");
+    await page.getByLabel(/^Gender/).selectOption("female");
+    await page.getByLabel(/^Status/).selectOption("unmarried");
+    await page.getByLabel(/^Batch/).selectOption({ label: "Kathak Juniors" });
+    await page.getByLabel(/^Membership \*/).selectOption({ index: 1 });
+    const instructor = page.getByLabel(/^Instructor/);
+    await instructor.selectOption({ index: 1 });
+    await page.getByRole("button", { name: "Create student" }).click();
+    const payment = page.getByRole("dialog");
+    await expect(payment.getByRole("img", { name: "QR code of the payment link" })).toBeVisible();
+    await payment.getByRole("button", { name: "Pay later" }).click();
     await expect(page.getByRole("heading", { name: "Demo Tester" })).toBeVisible();
 
     // 2. Search & check in active member

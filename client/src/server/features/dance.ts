@@ -126,19 +126,21 @@ async function writeLevel(context: Context, isUpdate: boolean) {
 type Batch = {
   id: string; name: string; styleId: string; levelId: string | null; instructorId: string | null; ageGroup: string | null;
   weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; capacity: number;
-  startsOn: string; endsOn: string | null; status: string; version: number; planId: string | null;
+  startsOn: string; endsOn: string | null; status: string; version: number; planId: string | null; instructorIds: string[];
 };
 
 const batchFields = `b.id,b.name,b.style_id AS "styleId",b.level_id AS "levelId",b.instructor_id AS "instructorId",
   b.age_group AS "ageGroup",b.weekdays,to_char(b.start_time,'HH24:MI') AS "startTime",b.duration_minutes AS "durationMinutes",
-  b.room,b.capacity,b.starts_on::text AS "startsOn",b.ends_on::text AS "endsOn",b.status,b.version,b.plan_id AS "planId"`;
+  b.room,b.capacity,b.starts_on::text AS "startsOn",b.ends_on::text AS "endsOn",b.status,b.version,b.plan_id AS "planId",
+  ARRAY(SELECT bi.trainer_id FROM forge.batch_instructors bi WHERE bi.batch_id=b.id ORDER BY bi.position) AS "instructorIds"`;
 
-const batchListFields = `${batchFields}, s.name AS "styleName", s.color AS "styleColor", l.name AS "levelName", t.name AS "instructorName",
+const batchListFields = `${batchFields}, s.name AS "styleName", s.color AS "styleColor", l.name AS "levelName",
+  (SELECT string_agg(t.name, ', ' ORDER BY bi.position) FROM forge.batch_instructors bi JOIN forge.trainers t ON t.id=bi.trainer_id WHERE bi.batch_id=b.id) AS "instructorName",
   (SELECT count(*)::int FROM forge.batch_members bm WHERE bm.batch_id=b.id AND bm.left_on IS NULL) AS "activeStudents",
   p.name AS "feeName", fee.id AS "feeVersionId", fee.price_minor::float8 AS "feeMinor", fee.duration_days AS "feeDays", fee.currency AS "feeCurrency"`;
 
 const batchJoins = `FROM forge.batches b JOIN forge.dance_styles s ON s.id=b.style_id
-  LEFT JOIN forge.dance_levels l ON l.id=b.level_id LEFT JOIN forge.trainers t ON t.id=b.instructor_id
+  LEFT JOIN forge.dance_levels l ON l.id=b.level_id
   LEFT JOIN forge.plans p ON p.id=b.plan_id AND p.branch_id=b.branch_id
   LEFT JOIN LATERAL (SELECT v.id,v.price_minor,v.duration_days,v.currency FROM forge.plan_versions v
     WHERE v.plan_id=p.id AND v.effective_from<=(now() AT TIME ZONE 'UTC')::date+1 ORDER BY v.version_no DESC LIMIT 1) fee ON true`;
@@ -161,6 +163,17 @@ export function timeInput(value: unknown): string {
   return text;
 }
 
+/** `instructorId` alone still works: it replaces the list with that one instructor. */
+function instructorsInput(body: Data, existing?: Batch): string[] {
+  if (body.instructorIds !== undefined) {
+    if (!Array.isArray(body.instructorIds) || body.instructorIds.length > 10) invalid("Choose up to 10 instructors.");
+    return [...new Set(body.instructorIds.map((value) => string(value, "instructorIds", 64)))];
+  }
+  if (body.instructorId === undefined) return existing?.instructorIds ?? [];
+  const one = optional(body.instructorId, "instructorId", 64);
+  return one ? [one] : [];
+}
+
 async function batch(context: Context, lock = false): Promise<Batch> {
   const result = await context.db.one<Batch>(`SELECT ${batchFields} FROM forge.batches b WHERE b.id=$1 AND b.branch_id=$2${lock ? " FOR UPDATE" : ""}`,
     [context.params.id, identify(context).branchId]);
@@ -176,7 +189,7 @@ async function listBatches(context: Context) {
   const items = await context.db.rows(`
     SELECT ${batchListFields} ${batchJoins}
     WHERE b.branch_id=$1 AND ($2::text IS NULL OR b.status=$2) AND ($3::text IS NULL OR b.style_id=$3)
-      AND (NOT $4::bool OR b.instructor_id=$5)
+      AND (NOT $4::bool OR EXISTS (SELECT 1 FROM forge.batch_instructors bi WHERE bi.batch_id=b.id AND bi.trainer_id=$5))
     ORDER BY (b.status='active') DESC, s.name, b.start_time, b.name LIMIT 300
   `, [a.branchId, status ? choice(status, "status", ["active", "paused", "archived"]) : null, styleId || null,
     a.role === "trainer", a.trainerId]);
@@ -212,7 +225,8 @@ async function writeBatch(context: Context, isUpdate: boolean) {
       name: pick("name", (v) => string(v, "name", 120).trim(), ""),
       styleId: pick("styleId", (v) => string(v, "styleId", 64), ""),
       levelId: pick("levelId", (v) => optional(v, "levelId", 64), null as string | null),
-      instructorId: pick("instructorId", (v) => optional(v, "instructorId", 64), null as string | null),
+      instructorIds: instructorsInput(body, existing),
+      instructorId: null as string | null,
       ageGroup: pick("ageGroup", (v) => optional(v, "ageGroup", 40), null as string | null),
       weekdays: pick("weekdays", weekdaysInput, [] as number[]),
       startTime: pick("startTime", timeInput, ""),
@@ -224,6 +238,7 @@ async function writeBatch(context: Context, isUpdate: boolean) {
       status: pick("status", (v) => choice(v, "status", ["active", "paused", "archived"]), "active"),
       planId: pick("planId", (v) => optional(v, "planId", 64), null as string | null),
     };
+    next.instructorId = next.instructorIds[0] ?? null;
     if (!next.name) invalid("name is required.");
     if (!next.styleId) invalid("styleId is required.");
     if (!next.weekdays.length) invalid("Choose at least one weekday.");
@@ -232,7 +247,7 @@ async function writeBatch(context: Context, isUpdate: boolean) {
     if (next.endsOn && next.endsOn < next.startsOn) invalid("endsOn must be on or after startsOn.");
     if (!await context.db.one("SELECT 1 FROM forge.dance_styles WHERE id=$1 AND branch_id=$2", [next.styleId, a.branchId])) missing("Dance style not found.");
     if (next.levelId && !await context.db.one("SELECT 1 FROM forge.dance_levels WHERE id=$1 AND branch_id=$2", [next.levelId, a.branchId])) missing("Level not found.");
-    if (next.instructorId && !await context.db.one("SELECT 1 FROM forge.trainers WHERE id=$1 AND branch_id=$2", [next.instructorId, a.branchId])) missing("Instructor not found.");
+    if (next.instructorIds.length && (await context.db.rows("SELECT id FROM forge.trainers WHERE id=ANY($1::text[]) AND branch_id=$2", [next.instructorIds, a.branchId])).length !== next.instructorIds.length) missing("Instructor not found.");
     if (next.planId && next.planId !== existing?.planId && !await context.db.one("SELECT 1 FROM forge.plans WHERE id=$1 AND branch_id=$2 AND active", [next.planId, a.branchId])) missing("Fee plan not found.");
     if (existing && next.capacity < existing.capacity && await context.db.one(
       "SELECT 1 FROM forge.batch_members WHERE batch_id=$1 AND left_on IS NULL HAVING count(*)>$2", [existing.id, next.capacity],
@@ -258,13 +273,18 @@ async function writeBatch(context: Context, isUpdate: boolean) {
         VALUES ($1,$15,$2,$3,$4,$5,$6,$7::smallint[],$8::time,$9,$10,$11,$12::date,$13::date,$14,1,$16,now(),$17)
       `, [batchId, ...values, a.branchId, a.userId, next.planId]);
     }
+    await context.db.rows("DELETE FROM forge.batch_instructors WHERE batch_id=$1", [batchId]);
+    await context.db.rows(`
+      INSERT INTO forge.batch_instructors (batch_id,trainer_id,branch_id,position)
+      SELECT $1,t.id,$2,t.n-1 FROM unnest($3::text[]) WITH ORDINALITY AS t(id,n)
+    `, [batchId, a.branchId, next.instructorIds]);
     const generated = next.status === "active" ? await scheduleAhead(context, batchId) : 0;
     const version = (existing?.version ?? 0) + 1;
     await audit(context, isUpdate ? "batch.updated" : "batch.created", "batch", batchId, { name: next.name, generated });
     etag(context, version);
     const result = { id: batchId, ...next, version, sessionsCreated: generated };
     // Someone may no longer be allowed in: an archived batch, or an instructor who was replaced.
-    if (existing && (next.status === "archived" || next.instructorId !== existing.instructorId)) recheckChat = batchId;
+    if (existing && (next.status === "archived" || existing.instructorIds.some((trainer) => !next.instructorIds.includes(trainer)))) recheckChat = batchId;
     return isUpdate ? result : created(context, `/batches/${batchId}`, result);
   });
   if (recheckChat) await refreshRooms(a.branchId, [recheckChat]);
@@ -297,8 +317,26 @@ async function generateSessions(context: Context) {
   });
 }
 
-async function addStudent(context: Context) {
+/** Puts a student in a batch, and in its group chat unless told not to. Call it inside a transaction. */
+export async function joinBatch(context: Context, batchId: string, memberId: string, joinedOn: string, joinChat: boolean): Promise<void> {
   const a = identify(context);
+  const current = await context.db.one<{ capacity: number; status: string }>(
+    "SELECT capacity,status FROM forge.batches WHERE id=$1 AND branch_id=$2 FOR UPDATE", [batchId, a.branchId]);
+  if (!current) missing("Batch not found.");
+  const active = await context.db.one<{ count: number }>(
+    "SELECT count(*)::int AS count FROM forge.batch_members WHERE batch_id=$1 AND left_on IS NULL AND member_id<>$2", [batchId, memberId],
+  );
+  if ((active?.count ?? 0) >= current.capacity) conflict("This batch is full.", "batch-full");
+  await context.db.rows(`
+    INSERT INTO forge.batch_members (batch_id,member_id,branch_id,joined_on,created_by,created_at)
+    VALUES ($1,$2,$3,$4::date,$5,now())
+    ON CONFLICT (batch_id,member_id) DO UPDATE SET joined_on=excluded.joined_on,left_on=NULL
+  `, [batchId, memberId, a.branchId, joinedOn, a.userId]);
+  if (joinChat && current.status !== "archived") await joinChats(context, memberId, [batchId]);
+  await audit(context, "batch.student_added", "batch", batchId, { memberId, joinChat });
+}
+
+async function addStudent(context: Context) {
   const body = await json(context);
   const memberId = string(body.memberId, "memberId", 64);
   // On unless staff untick it.
@@ -307,17 +345,7 @@ async function addStudent(context: Context) {
     const current = await batch(context, true);
     const student = await member(context, memberId, { active: true });
     const joinedOn = body.joinedOn == null ? gymDay((await branch(context)).timeZone) : day(body.joinedOn, "joinedOn");
-    const active = await context.db.one<{ count: number }>(
-      "SELECT count(*)::int AS count FROM forge.batch_members WHERE batch_id=$1 AND left_on IS NULL AND member_id<>$2", [current.id, student.id],
-    );
-    if ((active?.count ?? 0) >= current.capacity) conflict("This batch is full.", "batch-full");
-    await context.db.rows(`
-      INSERT INTO forge.batch_members (batch_id,member_id,branch_id,joined_on,created_by,created_at)
-      VALUES ($1,$2,$3,$4::date,$5,now())
-      ON CONFLICT (batch_id,member_id) DO UPDATE SET joined_on=excluded.joined_on,left_on=NULL
-    `, [current.id, student.id, a.branchId, joinedOn, a.userId]);
-    if (joinChat && current.status !== "archived") await joinChats(context, student.id, [current.id]);
-    await audit(context, "batch.student_added", "batch", current.id, { memberId: student.id, joinChat });
+    await joinBatch(context, current.id, student.id, joinedOn, joinChat);
     return { batchId: current.id, memberId: student.id, joinedOn };
   });
 }
