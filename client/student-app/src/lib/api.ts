@@ -1,4 +1,6 @@
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
+import { download as fetchPiece, LinkExpired } from "@/lib/courses/player";
+import { fromBase64 } from "@/lib/courses/shared";
 
 /**
  * Calls the academy server.
@@ -71,6 +73,21 @@ export async function api<T>(method: "GET" | "POST" | "PUT", path: string, body?
     return api<T>(method, path, body, true);
   }
   throw new ApiError(status, code, problem.detail ?? "The academy server had a problem. Try again in a minute.");
+}
+
+/** One encrypted piece of a lesson, straight from the file storage. */
+export async function downloadPiece(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  try {
+    return await fetchPiece(url, signal);
+  } catch (error) {
+    // The storage may not list the Android app as a visitor; the phone's own network layer does not need that.
+    if (!native || !(error instanceof TypeError) || !navigator.onLine) throw error;
+    const response = await CapacitorHttp.get({ url, responseType: "arraybuffer", connectTimeout: TIMEOUT_MS, readTimeout: 60_000 });
+    signal.throwIfAborted();
+    if (response.status === 403) throw new LinkExpired("The link has expired.");
+    if (response.status !== 200 || typeof response.data !== "string") throw new Error("The video could not be loaded.");
+    return fromBase64(response.data.replace(/\s/g, "")).buffer;
+  }
 }
 
 /** Downloads a picture or animation. Uploaded files come through the server's short-lived link. */

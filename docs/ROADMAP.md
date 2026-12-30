@@ -146,6 +146,8 @@ Branch-scoped connectors, devices and member mappings already exist. Add:
 
 ### Phase 6: Courses (goal 6)
 
+> Built in December 2026: courses, chapters, video lessons, previews, price, days to watch, coupons, progress, and encrypted offline viewing (see [STUDENT_APP.md](STUDENT_APP.md#courses)). Differences from the list below: one size per video (HD or not) instead of two, access is a row in `course_access`, and certificates, quizzes, PDF lessons, reviews and referral codes are not built.
+
 - Courses → sections → lessons (video, PDF, Lottie, quiz). Draft/published, price, validity (lifetime or N days), preview lessons.
 - Purchase in the member app via the Phase 2 gateway; access is a row in `course_enrollments`.
 - **Coupons**: percentage or flat, max uses, per-user limit, date window, applies to courses/plans, first-purchase only, referral codes.

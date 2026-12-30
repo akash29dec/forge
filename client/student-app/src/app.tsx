@@ -11,6 +11,7 @@ import { applyTheme, useStill } from "./lib/theme";
 import { useAppUpdate } from "./lib/update";
 import { SideMenu } from "./menu";
 import { Chats, ChatThread } from "./chat";
+import { CourseDetail, Courses } from "./courses";
 import { Plans, Videos } from "./plans";
 import { Attendance, Batch, Classes, EventDetail, Events, Fees, Home, Notices, Profile, type ScreenProps } from "./screens";
 import { ShoutOuts } from "./shoutouts";
@@ -132,7 +133,7 @@ export function App() {
   const name = menu.find((m) => m.target === `screen:${route.screen}`)?.label ?? APP_SCREENS.find((s) => s.key === route.screen)!.label;
   const { screen, id } = route;
   // Screens with a second level: the back arrow leads to their list.
-  const nested = id && (screen === "events" || screen === "slots" || screen === "chat");
+  const nested = id && (screen === "events" || screen === "slots" || screen === "chat" || screen === "courses");
   const body = screen === "home" ? <Home {...props} />
     : screen === "classes" ? <Classes {...props} />
       : screen === "batch" ? <Batch {...props} />
@@ -142,6 +143,7 @@ export function App() {
               : screen === "practice" || screen === "diet" ? <Plans key={screen} kind={screen} {...props} />
                 : screen === "shoutouts" ? <ShoutOuts {...props} />
                   : screen === "videos" ? <Videos {...props} />
+                    : screen === "courses" ? (id ? <CourseDetail key={id} {...props} id={id} /> : <Courses {...props} />)
                     : screen === "fees" ? <Fees {...props} />
                       : screen === "attendance" ? <Attendance {...props} />
                         : screen === "leave" ? <Leave {...props} />

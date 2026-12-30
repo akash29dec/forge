@@ -178,6 +178,7 @@ export default function StudentAppPage() {
     return {
       items: shown,
       slots: open,
+      courses: [], // The preview shows an example course.
       settings: { ...designOnly(design), links: design.links.filter((l) => l.label && isLinkUrl(l.url)) },
       banners,
       events: events.filter((e) => Date.parse(e.endsAt) > now).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),

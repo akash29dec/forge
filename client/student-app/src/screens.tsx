@@ -14,6 +14,7 @@ import { APP_SCOPE, push } from "./lib/push";
 import { payInvoice, problemText, startAutopay, stopAutopay } from "./lib/requests";
 import { hrefFor } from "./lib/route";
 import { TodayPlans, todayPlans, VideoGrid } from "./plans";
+import { CourseList, homeCourses } from "./courses";
 import { ShoutCard } from "./shoutouts";
 import { Bookings, upcoming } from "./slots";
 import { askForDeletion, changePassword, markNoticesSeen, reply, replyFor, signOut, type AppData } from "./lib/store";
@@ -43,6 +44,7 @@ export function Home({ data, me, content, now }: ScreenProps) {
     events: () => events.some((e) => Date.parse(e.endsAt) > now)
       ? { body: <EventList events={events} me={me} now={now} replies={(id) => replyFor(id, data)} limit={3} />, action: more(hrefFor("events"), "All events") } : null,
     fees: () => ({ body: <FeeSummary me={me} today={today} /> }),
+    courses: () => homeCourses(content, me).length ? { body: <CourseList courses={homeCourses(content, me).slice(0, 2)} me={me} data={data} />, action: more(hrefFor("courses"), "All courses") } : null,
     announcements: () => announcements.length ? { body: <NoticeList items={announcements} zone={zone} limit={2} />, action: more(hrefFor("notices"), "All") } : null,
     attendance: () => ({ body: <AttendanceCalendar days={me.attendance} today={today} /> }),
     batches: () => ({ body: <Batches me={me} today={today} /> }),
@@ -129,7 +131,9 @@ export function EventDetail({ data, me, content, now, id }: ScreenProps & { id: 
 }
 
 /** What is owed and, when the academy added its UPI ID, a button that opens the student's UPI app with the amount filled in. */
-function PayPanel({ me, content, today }: { me: AppPersonal; content: AppContent; today: string }) {
+function PayPanel({ me: everything, content, today }: { me: AppPersonal; content: AppContent; today: string }) {
+  // Google Play does not allow paying for a video course from inside the Android app, so this panel is about fees only.
+  const me = isNative ? { ...everything, invoices: everything.invoices.filter((i) => !i.course) } : everything;
   const { upiId, payee, note } = content.settings.extras.pay;
   const [copied, setCopied] = useState(false);
   const { due, nextDue, late } = owed(me, today);
