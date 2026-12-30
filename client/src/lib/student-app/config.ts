@@ -19,6 +19,7 @@ export const SECTION_TYPES = [
   { type: "next_classes", label: "Next classes", hint: "The student's upcoming classes", title: "Next classes", start: true },
   { type: "events", label: "Events", hint: "Workshops, competitions, recitals and shows", title: "Events", start: true },
   { type: "videos", label: "Videos", hint: "The newest videos", title: "Videos", start: false },
+  { type: "courses", label: "Courses", hint: "The student's courses first, then the ones on sale", title: "Courses", start: true },
   { type: "announcements", label: "Announcements", hint: "Notices from the Announcements page", title: "Announcements", start: false },
   { type: "attendance", label: "Attendance calendar", hint: "This month, with the days attended", title: "Attendance", start: false },
   { type: "batches", label: "My batches", hint: "Weekly batch timings", title: "My batches", start: false },
@@ -115,6 +116,7 @@ export const APP_SCREENS = [
   { key: "slots", label: "Slot booking", icon: "clock", start: true },
   { key: "batch", label: "My batch", icon: "users", start: true },
   { key: "videos", label: "Videos", icon: "video", start: true },
+  { key: "courses", label: "Courses", icon: "book", start: true },
   { key: "chat", label: "Group chat", icon: "chat", start: true },
   { key: "fees", label: "Payments", icon: "wallet", start: true },
   { key: "attendance", label: "Attendance", icon: "attendance", start: true },
@@ -287,7 +289,8 @@ function normalizeMenu(value: unknown): AppMenuItem[] {
   for (const item of defaultMenu()) {
     if (menu.some((m) => m.target === item.target)) continue;
     if (item.target === "screen:home") menu.unshift(item);
-    else menu.push({ ...item, visible: false });
+    // Courses came later than most saved menus, and a course nobody can find is no use, so it shows until staff hide it.
+    else menu.push({ ...item, visible: item.target === "screen:courses" });
   }
   return menu;
 }
@@ -396,19 +399,43 @@ export interface AppLeave {
   id: string; fromDate: string; toDate: string; reason: string; status: (typeof LEAVE_STATUSES)[number]; staffNote: string | null; decidedAt: string | null;
 }
 
+export interface AppLesson {
+  id: string; section: string | null; title: string; notes: string | null;
+  /** Anyone may watch it before buying. */
+  preview: boolean;
+  /** Changes when the video is replaced. */
+  videoId: string; seconds: number; bytes: number;
+}
+export interface AppCourse {
+  id: string; title: string; summary: string | null; imageRef: string | null; background: string; priceMinor: number; currency: string;
+  /** How long a buyer can watch; null means for good. */
+  accessDays: number | null;
+  /** False for a hidden course the student already has. */
+  onSale: boolean;
+  createdAt: string; lessons: AppLesson[];
+}
+export interface AppMyCourses {
+  owned: { courseId: string; endsAt: string | null }[];
+  /** Lessons watched to the end. */
+  done: string[];
+  /** Courses with an open payment page. */
+  waiting: string[];
+}
+
 export interface AppBrand { name: string; shortName: string; tagline: string; logoDataUrl: string | null; palette: string[] }
 export interface AppContent {
   settings: AppSettings; banners: AppBanner[]; events: AppEvent[];
   announcements: { id: string; title: string; body: string; publishAt: string; expiresAt: string | null }[];
   items: AppItem[];
   slots: AppSlot[];
+  courses: AppCourse[];
 }
 export interface AppPersonal {
   student: { id: string; code: string; firstName: string; lastName: string; phone: string | null; email: string | null; accessStatus: string };
   branch: { name: string; timeZone: string; currency: string };
   /** The amounts are missing in copies saved by older versions of the app. */
   enrolments: { id: string; plan: string; startDate: string; endDate: string; status: string; totalMinor?: number; paidMinor?: number; currency?: string }[];
-  invoices: { id: string; number: string; status: string; issueDate: string; dueDate: string | null; totalMinor: number; dueMinor: number; currency: string }[];
+  invoices: { id: string; number: string; status: string; issueDate: string; dueDate: string | null; totalMinor: number; dueMinor: number; currency: string; course?: boolean }[];
   batches: { id: string; name: string; style: string; color: string | null; level: string | null; weekdays: number[]; startTime: string; durationMinutes: number; room: string | null; instructor: string | null }[];
   classes: { id: string; name: string; startsAt: string; endsAt: string; status: string; room: string | null; mode: string; meetingUrl: string | null; instructor: string | null; booking: string | null; batchId?: string | null }[];
   /** Batch group chats the student is in. The academy group comes from the settings. */
@@ -422,12 +449,13 @@ export interface AppPersonal {
   /** What the academy lets students do online; null when online payments are off. */
   online: { pay: boolean; autopay: boolean } | null;
   autopay: { status: string; url: string | null; amountMinor: number; currency: string; nextChargeAt: string | null; updatedAt: string } | null;
+  courses: AppMyCourses;
 }
 /** Fills in what a copy saved by an older version of the app does not have. */
 export const readContent = (value: AppContent): AppContent =>
-  ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [] });
+  ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [], courses: value.courses ?? [] });
 export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [],
-  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null,
+  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null, courses: value.courses ?? { owned: [], done: [], waiting: [] },
   chats: value.chats ?? (value.batches ?? []).map(({ id, name }) => ({ id, name })) });
 
 export interface SyncPart<T> { hash: string; data: T }

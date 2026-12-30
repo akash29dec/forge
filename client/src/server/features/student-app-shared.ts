@@ -73,9 +73,11 @@ export async function forgetStudent(context: Context, branchId: string, memberId
   // Razorpay would go on charging someone Forge no longer knows.
   const live = await context.db.one<{ kind: string }>(`
     SELECT 'autopay' AS kind FROM forge.autopay_mandates WHERE member_id=$1 AND status IN ('creating','created','active','pending','halted','paused')
-    UNION ALL SELECT 'link' FROM forge.payment_links WHERE member_id=$1 AND status IN ('creating','created') LIMIT 1
+    UNION ALL SELECT 'link' FROM forge.payment_links WHERE member_id=$1 AND status IN ('creating','created')
+    UNION ALL SELECT 'course' FROM forge.course_orders WHERE member_id=$1 AND status IN ('creating','created') AND expires_at>now() LIMIT 1
   `, [memberId]);
-  if (live) conflict(live.kind === "autopay" ? "Turn off this student's autopay first, so they are not charged again." : "Cancel this student's open payment link first.");
+  if (live) conflict(live.kind === "autopay" ? "Turn off this student's autopay first, so they are not charged again."
+    : live.kind === "course" ? "This student is paying for a course right now. Try again in an hour." : "Cancel this student's open payment link first.");
   await context.db.rows("DELETE FROM forge.staff_notifications WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   // Nightly summaries keep the amounts and lose the name.
   await context.db.rows(`
@@ -85,6 +87,10 @@ export async function forgetStudent(context: Context, branchId: string, memberId
     WHERE n.branch_id=$1 AND n.kind='daily_summary' AND n.data->'payments' @> jsonb_build_array(jsonb_build_object('memberId',$2::text))
   `, [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.chat_members WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  await context.db.rows("DELETE FROM forge.course_progress WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  await context.db.rows("DELETE FROM forge.course_access WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
+  // Sales with an invoice stay in the books.
+  await context.db.rows("DELETE FROM forge.course_orders WHERE branch_id=$1 AND member_id=$2 AND invoice_id IS NULL AND payment_id IS NULL", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_leave_requests WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_slot_bookings WHERE branch_id=$1 AND member_id=$2", [branchId, memberId]);
   await context.db.rows("DELETE FROM forge.app_items WHERE branch_id=$1 AND targets=ARRAY[$2::text]", [branchId, target]);

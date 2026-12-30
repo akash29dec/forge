@@ -78,6 +78,7 @@ export const PERMISSION_GROUPS = [
     { key: "equipment.manage", label: "Add equipment and give out tasks", roles: management },
     { key: "announcements.manage", label: "Write announcements", roles: management },
     { key: "app.manage", label: "Manage the student app", roles: management, hrefs: ["/student-app"] },
+    { key: "courses.manage", label: "Create courses and coupons, upload lessons, give courses to students", roles: management, hrefs: ["/courses"] },
     { key: "app.replies", label: "See who is coming to an app event", roles: all },
   ] },
   { key: "admin", label: "Administration", permissions: [
@@ -117,7 +118,7 @@ const NEEDS: Partial<Record<Permission, readonly Permission[]>> = {
   "classes.view": ["instructors.view"], "classes.manage": ["classes.view", "students.view"], "batches.manage": ["classes.view"], "chat.manage": ["chat.view", "students.view"],
   "billing.collect": ["billing.view", "students.view"], "billing.void": ["billing.view"], "billing.refund": ["billing.view"],
   "plans.manage": ["plans.view"], "instructors.manage": ["instructors.view"], "inventory.manage": ["inventory.view"],
-  "equipment.manage": ["equipment.view"], "messages.send": ["messages.manage"], "practice.manage": ["students.view"],
+  "equipment.manage": ["equipment.view"], "messages.send": ["messages.manage"], "practice.manage": ["students.view"], "courses.manage": ["students.view"],
 };
 
 /** Keeps known keys the base role may hold, in a stable order, and adds the screens they need. */

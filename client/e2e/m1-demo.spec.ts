@@ -8,6 +8,7 @@ const M1_ROUTES = [
   "/members/m_01/history",
   "/enroll",
   "/attendance",
+  "/courses",
   "/classes",
   "/classes/new",
   "/classes/cls_02",

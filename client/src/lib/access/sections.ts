@@ -21,6 +21,7 @@ export const ACCESS_SECTIONS = [
   { key: "equipment", label: "Studio equipment", description: "Equipment and maintenance tasks", api: ["assets", "maintenance"], hrefs: ["/assets"] },
   { key: "announcements", label: "Announcements", description: "Notices and events", api: ["announcements"], hrefs: ["/announcements"] },
   { key: "student_app", label: "Student app", description: "App home screen, banners, events and animations", api: ["app"], hrefs: ["/student-app"] },
+  { key: "courses", label: "Courses", description: "Video courses, prices, coupons and who has them", api: ["courses"], hrefs: ["/courses"] },
   { key: "staff", label: "Staff accounts", description: "Create and manage staff logins", api: ["users", "roles"], hrefs: ["/accounts"] },
   { key: "settings", label: "Settings & integrations", description: "Branch policies, biometrics, providers", api: ["settings", "integrations"], hrefs: ["/settings"] },
 ] as const;

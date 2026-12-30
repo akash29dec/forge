@@ -13,10 +13,13 @@ export const PICTURE_TARGET_BYTES = 600_000;
 export const MAX_PICTURE_BYTES = 25_000_000;
 export const MAX_VIDEO_BYTES = 500_000_000;
 
-const VIDEO_LONG_SIDE = 1280;
-const VIDEO_SHORT_SIDE = 720;
-/** 1280 x 720 at 30 frames a second. Fast footwork turns blocky much below this. */
-const VIDEO_BASE_BITRATE = 1_600_000;
+/** Data for a full picture at 30 frames a second. Fast footwork turns blocky much below this. */
+export const VIDEO_SIZES = {
+  /** Chat, and course lessons without HD: 720p. */
+  small: { long: 1280, short: 720, bitrate: 1_600_000 },
+  /** Course lessons in HD: 1080p. An original would be three to ten times bigger and stall on mobile data. */
+  hd: { long: 1920, short: 1080, bitrate: 5_000_000 },
+} as const;
 const VIDEO_MIN_BITRATE = 300_000;
 export const AUDIO_BITRATE = 96_000;
 /** Slow-motion clips play at normal speed on a phone screen that shows 60 frames a second at most. */
@@ -27,16 +30,17 @@ export interface VideoPlan { width: number; height: number; frameRate: number | 
 
 const even = (value: number) => Math.max(2, Math.round(value / 2) * 2);
 
-/** 720p that keeps the shape and the frame rate, and never asks for more data than the original has. */
-export function planVideo(source: VideoSource): VideoPlan {
+/** A smaller picture that keeps the shape and the frame rate, and never asks for more data than the original has. */
+export function planVideo(source: VideoSource, to: keyof typeof VIDEO_SIZES = "small"): VideoPlan {
+  const size = VIDEO_SIZES[to];
   const long = Math.max(source.width, source.height);
   const short = Math.min(source.width, source.height);
-  const scale = Math.min(1, VIDEO_LONG_SIDE / long, VIDEO_SHORT_SIDE / short);
+  const scale = Math.min(1, size.long / long, size.short / short);
   const width = even(source.width * scale);
   const height = even(source.height * scale);
   const frameRate = Math.min(source.frameRate || 30, MAX_FRAME_RATE);
   // Small pictures need more data per pixel, and twice the frames far less than twice the data.
-  const wanted = VIDEO_BASE_BITRATE * ((width * height) / (1280 * 720)) ** 0.8 * (frameRate / 30) ** 0.5;
+  const wanted = size.bitrate * ((width * height) / (size.long * size.short)) ** 0.8 * (frameRate / 30) ** 0.5;
   const videoBitrate = Math.round(Math.max(VIDEO_MIN_BITRATE, Math.min(wanted, sourceBitrate(source) * 0.9)));
   return {
     width, height, videoBitrate, frameRate: source.frameRate > MAX_FRAME_RATE + 2 ? MAX_FRAME_RATE : null,

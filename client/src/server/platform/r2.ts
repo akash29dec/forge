@@ -22,9 +22,19 @@ const encode = (value: string) =>
   encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 const hmac = (key: string | Buffer, value: string) => createHmac("sha256", key).update(value).digest();
 
+/** The day's signing key, kept because a course video needs a hundred links at once. */
+let signer: { for: string; key: Buffer } | null = null;
+function signingKey(store: MediaStore, day: string): Buffer {
+  const wanted = `${day}:${store.secretAccessKey}`;
+  if (signer?.for !== wanted) {
+    signer = { for: wanted, key: ["auto", "s3", "aws4_request"].reduce<Buffer>((key, part) => hmac(key, part), hmac(`AWS4${store.secretAccessKey}`, day)) };
+  }
+  return signer.key;
+}
+
 export function presign(
   store: MediaStore,
-  method: "GET" | "PUT" | "DELETE",
+  method: "GET" | "PUT" | "DELETE" | "POST",
   /** Empty for requests about the whole bucket. */
   key: string,
   { expiresSeconds, headers = {}, query: extra = {}, now = new Date() }: { expiresSeconds: number; headers?: Record<string, string>; query?: Record<string, string>; now?: Date },
@@ -49,9 +59,7 @@ export function presign(
     .map(([name, value]) => `${name}=${value}`).join("&");
   const canonical = [method, path, query, ...signed.map(([name, value]) => `${name}:${value}`), "", signedHeaders, "UNSIGNED-PAYLOAD"].join("\n");
   const toSign = ["AWS4-HMAC-SHA256", stamp, scope, createHash("sha256").update(canonical).digest("hex")].join("\n");
-  const signingKey = ["auto", "s3", "aws4_request"].reduce<Buffer>(
-    (key_, part) => hmac(key_, part), hmac(`AWS4${store.secretAccessKey}`, stamp.slice(0, 8)));
-  return `https://${host}${path}?${query}&X-Amz-Signature=${hmac(signingKey, toSign).toString("hex")}`;
+  return `https://${host}${path}?${query}&X-Amz-Signature=${hmac(signingKey(store, stamp.slice(0, 8)), toSign).toString("hex")}`;
 }
 
 export interface StoredObject { key: string; bytes: number; modified: number }
@@ -81,4 +89,19 @@ export async function deleteObject(store: MediaStore, key: string): Promise<bool
   const response = await fetch(presign(store, "DELETE", key, { expiresSeconds: 60 }), { method: "DELETE" });
   await response.arrayBuffer();
   return response.ok;
+}
+
+/** Deletes up to a thousand objects per request. True when every one is gone. */
+export async function deleteObjects(store: MediaStore, keys: string[]): Promise<boolean> {
+  let done = true;
+  for (let at = 0; at < keys.length; at += 1000) {
+    // Keys are made by Forge from letters, digits, "_", "-" and "/", so they need no escaping.
+    const body = `<Delete><Quiet>true</Quiet>${keys.slice(at, at + 1000).map((key) => `<Object><Key>${key}</Key></Object>`).join("")}</Delete>`;
+    const response = await fetch(presign(store, "POST", "", { expiresSeconds: 60, query: { delete: "" } }), {
+      method: "POST", body, headers: { "content-type": "application/xml", "content-md5": createHash("md5").update(body).digest("base64") },
+    });
+    const answer = await response.text();
+    if (!response.ok || answer.includes("<Error>")) done = false;
+  }
+  return done;
 }

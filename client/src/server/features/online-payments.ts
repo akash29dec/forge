@@ -29,7 +29,7 @@ import { student } from "./student-app-shared";
  * A row is saved before Razorpay is called and Razorpay gets its id, so nothing can be paid that Forge
  * does not know about. Settling is safe to repeat: Razorpay's payment id can be saved only once.
  */
-const PROVIDER = "razorpay";
+export const PROVIDER = "razorpay";
 const LINK_DAYS = 7;
 /** A row still "creating" after this long was left by a request that died. */
 const STALE_CREATING = "2 minutes";
@@ -37,7 +37,7 @@ const LIVE = ["creating", "created", "active", "pending", "halted", "paused"];
 
 interface Gateway { keys: RazorpayKeys; studentPay: boolean; autopay: boolean }
 
-async function gateway(context: Context, branchId: string, options: { evenIfOff?: boolean } = {}): Promise<Gateway> {
+export async function gateway(context: Context, branchId: string, options: { evenIfOff?: boolean } = {}): Promise<Gateway> {
   const row = await context.db.one<{ provider: string; enabled: boolean; keyId: string | null; secret: string | null; config: Record<string, unknown> | null }>(`
     SELECT provider,enabled,key_id AS "keyId",key_secret_ciphertext AS secret,config_json AS config
     FROM forge.provider_connectors WHERE branch_id=$1 AND category='payment'
@@ -52,7 +52,7 @@ async function gateway(context: Context, branchId: string, options: { evenIfOff?
 }
 
 /** What Razorpay does in Forge is recorded under its own name, not a staff member's. */
-async function asGateway<T>(context: Context, b: Branch, run: () => Promise<T>): Promise<T> {
+export async function asGateway<T>(context: Context, b: Branch, run: () => Promise<T>): Promise<T> {
   const session = context.session;
   const cached = context.branchCache;
   context.session = {
@@ -70,10 +70,10 @@ async function asGateway<T>(context: Context, b: Branch, run: () => Promise<T>):
 
 // ---------- Settling a payment ----------
 
-interface Settled { paymentId: string; memberId: string }
+export interface Settled { paymentId: string; memberId: string }
 
 /** Saves a captured payment once. Returns null when it was already saved. Call it inside a transaction. */
-async function settle(context: Context, b: Branch, memberId: string, payment: RazorpayPayment, prepare: () => Promise<string | null>, note: string): Promise<Settled | null> {
+export async function settle(context: Context, b: Branch, memberId: string, payment: RazorpayPayment, prepare: () => Promise<string | null>, note: string): Promise<Settled | null> {
   // The student row is the queue: two messages about the same payment are handled one after the other.
   await context.db.rows("SELECT 1 FROM forge.members WHERE id=$1 AND branch_id=$2 FOR UPDATE", [memberId, b.id]);
   const saved = await context.db.one("SELECT 1 FROM forge.payments WHERE branch_id=$1 AND method=$2 AND external_reference=$3", [b.id, PROVIDER, payment.id]);
@@ -87,7 +87,7 @@ async function settle(context: Context, b: Branch, memberId: string, payment: Ra
   return { paymentId: result.payment.id, memberId };
 }
 
-const isCaptured = (payment: RazorpayPayment | null | undefined): payment is RazorpayPayment =>
+export const isCaptured = (payment: RazorpayPayment | null | undefined): payment is RazorpayPayment =>
   Boolean(payment && typeof payment.id === "string" && payment.status === "captured" && Number.isSafeInteger(payment.amount) && payment.amount > 0 && typeof payment.currency === "string");
 
 // ---------- Payment links ----------
@@ -148,7 +148,7 @@ async function closeLink(context: Context, b: Branch, keys: RazorpayKeys, link: 
 }
 
 /** Phone and email are passed on only when Razorpay would accept them. */
-function customer(m: { name: string; phone: string | null; email: string | null }) {
+export function customer(m: { name: string; phone: string | null; email: string | null }) {
   const contact = m.phone?.replace(/[\s()-]/g, "");
   return {
     name: m.name.slice(0, 50),
@@ -215,7 +215,7 @@ async function linkForInvoice(context: Context, b: Branch, keys: RazorpayKeys, i
 }
 
 /** Links are opened by students, so only an https address is ever stored. */
-function safeUrl(value: string | undefined): string {
+export function safeUrl(value: string | undefined): string {
   if (!value || value.length > 300 || !/^https:\/\/[^\s"'<>]+$/.test(value)) throw new RazorpayError(200, "Razorpay did not return a payment address. Try again.");
   return value;
 }
@@ -284,7 +284,7 @@ export async function closeStaleLinksBestEffort(context: Context, branchId: stri
   }
 }
 
-async function loadBranch(context: Context, branchId: string): Promise<Branch> {
+export async function loadBranch(context: Context, branchId: string): Promise<Branch> {
   if (context.branchCache?.id === branchId) return context.branchCache;
   const b = await context.db.one<Branch>(`SELECT ${branchProjection} FROM forge.branches b WHERE b.id=$1`, [branchId]);
   if (!b) missing("Branch not found.");
@@ -623,6 +623,11 @@ export async function receiveRazorpayEvent(context: Context, branchId: string, b
     if (row) {
       matched = true;
       settled = await applyLink(context, b, row.id, link.entity, body.event === "payment_link.paid" ? paid : null);
+    } else {
+      // A course bought in the student app has its own kind of link. Imported here because that file uses this one.
+      const order = await (await import("./course-sales")).applyCourseLink(context, b, link.entity, body.event === "payment_link.paid" ? paid : null);
+      matched = order.matched;
+      settled = order.settled;
     }
   } else if (body.event.startsWith("subscription.") && subscription?.entity?.id) {
     const row = await context.db.one<{ id: string }>("SELECT id FROM forge.autopay_mandates WHERE branch_id=$1 AND (provider_ref=$2 OR id=$3)", [branchId, subscription.entity.id, forgeReference(subscription.entity) ?? ""]);
