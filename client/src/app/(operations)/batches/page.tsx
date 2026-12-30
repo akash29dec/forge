@@ -1,5 +1,6 @@
 "use client";
 
+import { branchDay } from "@/lib/branch-day";
 import React, { useCallback, useEffect, useState } from "react";
 import { Plus, Users } from "lucide-react";
 import { BatchDetails } from "@/components/batches/batch-details";
@@ -19,7 +20,7 @@ interface PlanRow { id: string; name: string; active: boolean; versions: { id: s
 
 export default function BatchesPage() {
   const api = useDanceApi();
-  const { user, authenticated, apiFetch, branchCurrency } = useSession();
+  const { user, authenticated, apiFetch, branchCurrency, branchTimeZone } = useSession();
   const { state: demoState } = useDemoStore();
   const me = api.demo ? { role: demoState.activeRole } : user;
   const canManage = can(me, "batches.manage");
@@ -65,13 +66,14 @@ export default function BatchesPage() {
     }
     if (canSeeFees) {
       const { data } = await apiFetch<{ items: PlanRow[] }>("/api/v1/plans", { fresh: true });
-      const today = new Date().toLocaleDateString("en-CA");
+      // Prices start on the academy's date, which may be a day ahead of this computer's.
+      const today = branchDay(branchTimeZone);
       setServerFees(data.items.filter((p) => p.active).flatMap((p) => {
         const v = p.versions.filter((item) => item.effectiveFrom.slice(0, 10) <= today).at(-1);
         return v ? [{ id: p.id, name: p.name, versionId: v.id, priceMinor: v.priceMinor, days: v.durationDays, currency: v.currency }] : [];
       }));
     }
-  }, [api, apiFetch, canSeeFees, canSeeInstructors]);
+  }, [api, apiFetch, branchTimeZone, canSeeFees, canSeeInstructors]);
 
   useEffect(() => {
     if (!api.demo && !authenticated) return;

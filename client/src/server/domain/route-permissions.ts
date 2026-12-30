@@ -16,11 +16,11 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
     "POST /access/members/{id}/overrides", "GET /access/overrides", "POST /access/overrides/{id}/revoke",
   ],
   "access.rules": ["PUT /access/policy", "PUT /access/members/{id}/windows"],
-  "students.view": ["GET /members", "GET /members/{id}", "GET /members/{id}/consents", "GET /members/{id}/messaging-consent"],
+  "students.view": ["GET /members", "GET /members/{id}", "GET /members/{id}/files/{kind}", "GET /members/{id}/consents", "GET /members/{id}/messaging-consent"],
   "students.edit": [
     "POST /members", "PATCH /members/{id}", "GET /members/{id}/history", "PUT /members/{id}/date-of-birth", "GET /members/{id}/guardians",
     "POST /members/{id}/guardians", "PATCH /members/{id}/guardians/{guardianId}", "DELETE /members/{id}/guardians/{guardianId}",
-    "POST /members/{id}/trainer", "POST /members/{id}/app-login",
+    "POST /members/{id}/trainer", "POST /members/{id}/app-login", "POST /member-files",
   ],
   "students.enrol": [
     "POST /enrollments", "GET /renewals", "POST /memberships/{id}/renew", "POST /memberships/{id}/freeze", "POST /memberships/{id}/resume",

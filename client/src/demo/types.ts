@@ -17,6 +17,8 @@ export interface DemoBranch {
   financialYearStartMonth: number;
 }
 
+export type DemoMemberDetails = Partial<Pick<DemoMember, "gender" | "maritalStatus" | "dateOfBirth" | "address" | "emergencyContact" | "emergencyRelation" | "expiresOn" | "discountMinor" | "discountTimes">>;
+
 export interface DemoMember {
   id: string;
   branchId: string;
@@ -28,6 +30,15 @@ export interface DemoMember {
   notes: string | null;
   status: "active" | "anonymized";
   createdAt: string;
+  gender?: string | null;
+  maritalStatus?: string | null;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  emergencyContact?: string | null;
+  emergencyRelation?: string | null;
+  expiresOn?: string | null;
+  discountMinor?: number | null;
+  discountTimes?: number | null;
 }
 
 export interface DemoTrainer {

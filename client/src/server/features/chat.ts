@@ -55,7 +55,7 @@ async function findGroup(context: Context, groupId: string, settings?: AppExtras
   }
   const row = await context.db.one<{ name: string; joined: boolean; teaches: boolean }>(`
     SELECT b.name,EXISTS (SELECT 1 FROM forge.chat_members c WHERE c.batch_id=b.id AND c.member_id=$3) AS joined,
-      coalesce(b.instructor_id=$4,false) AS teaches
+      EXISTS(SELECT 1 FROM forge.batch_instructors bi WHERE bi.batch_id=b.id AND bi.trainer_id=$4) AS teaches
     FROM forge.batches b WHERE b.id=$1 AND b.branch_id=$2 AND b.status<>'archived'
   `, [groupId, a.branchId, isStudent ? a.memberId : null, a.trainerId]) ?? await context.db.one<{ name: string; joined: boolean; teaches: boolean }>(`
     SELECT g.name,EXISTS (SELECT 1 FROM forge.chat_members c WHERE c.batch_id=g.id AND c.member_id=$3) AS joined,false AS teaches
@@ -141,7 +141,7 @@ async function listGroups(context: Context) {
   const settings = await chatSettings(context);
   const batches = await context.db.rows<Group & { students: number }>(`
     SELECT b.id,b.name,(SELECT count(*)::int FROM forge.chat_members c WHERE c.batch_id=b.id) AS students
-    FROM forge.batches b WHERE b.branch_id=$1 AND b.status<>'archived' AND (NOT $2::bool OR b.instructor_id=$3)
+    FROM forge.batches b WHERE b.branch_id=$1 AND b.status<>'archived' AND (NOT $2::bool OR EXISTS (SELECT 1 FROM forge.batch_instructors bi WHERE bi.batch_id=b.id AND bi.trainer_id=$3))
     ORDER BY b.name,b.id LIMIT 300
   `, [a.branchId, a.role === "trainer", a.trainerId]);
   // Instructors see the batches they teach, so not the groups staff made.

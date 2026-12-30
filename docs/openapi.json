@@ -826,19 +826,71 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete a student. Personal details and files go; money records stay."
+      }
+    },
+    "/api/v1/member-files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get a link to upload a student's photo or ID document",
+        "operationId": "CreateStudentFileUpload",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeleteMemberRequest"
+                "$ref": "#/components/schemas/StudentFileUploadRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/files/{kind}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a student's photo or ID document",
+        "operationId": "GetStudentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "photo",
+                "document1",
+                "document2"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "A link to the file that lasts five minutes"
           }
         }
       }
@@ -7213,29 +7265,6 @@
         },
         "additionalProperties": false
       },
-      "DeleteMemberRequest": {
-        "required": [
-          "reason",
-          "confirmationText",
-          "currentPassword"
-        ],
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "confirmationText": {
-            "type": "string"
-          },
-          "currentPassword": {
-            "type": "string"
-          },
-          "totpCode": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "ApplyImportRequest": {
         "required": [
           "confirm",
@@ -7904,6 +7933,96 @@
               "type": "string"
             },
             "description": "Batch group chats to add the student to."
+          },
+          "gender": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "female",
+              "male",
+              "other",
+              null
+            ]
+          },
+          "maritalStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "married",
+              "unmarried",
+              "unspecified",
+              null
+            ]
+          },
+          "dateOfBirth": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyContact": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyRelation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "photoRef": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Key from POST /member-files."
+          },
+          "document1Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "document2Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date",
+            "description": "Membership valid till. Fees are still charged per plan period."
+          },
+          "discountMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Taken off the fee, in the smallest currency unit."
+          },
+          "discountTimes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many fee invoices get the discount. Empty means every one."
           }
         },
         "additionalProperties": false
@@ -8234,6 +8353,20 @@
               "type": "string"
             },
             "description": "Batch group chats to add the student to."
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Batch the student joins in the same step."
+          },
+          "admissionFeeMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "One-time admission fee added to the first invoice."
           }
         },
         "additionalProperties": false
@@ -8677,6 +8810,96 @@
               "null",
               "string"
             ]
+          },
+          "gender": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "female",
+              "male",
+              "other",
+              null
+            ]
+          },
+          "maritalStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "married",
+              "unmarried",
+              "unspecified",
+              null
+            ]
+          },
+          "dateOfBirth": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyContact": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyRelation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "photoRef": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Key from POST /member-files."
+          },
+          "document1Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "document2Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date",
+            "description": "Membership valid till. Fees are still charged per plan period."
+          },
+          "discountMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Taken off the fee, in the smallest currency unit."
+          },
+          "discountTimes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many fee invoices get the discount. Empty means every one."
           }
         },
         "additionalProperties": false
@@ -9442,6 +9665,14 @@
               "paused",
               "archived"
             ]
+          },
+          "instructorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "description": "Everyone who teaches the batch. The first takes the scheduled classes. Replaces instructorId."
           }
         },
         "additionalProperties": false
@@ -11274,6 +11505,27 @@
             }
           }
         }
+      },
+      "StudentFileUploadRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
       }
     }
   },

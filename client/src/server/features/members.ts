@@ -4,7 +4,7 @@ import { branch } from "./branches";
 import { deleteBiometricMappingsBestEffort, syncMemberBiometricsBestEffort } from "./biometrics";
 import { verifyOwnerStepUp } from "./identity/mfa";
 import { desk, owners, staff } from "../domain/access";
-import { choice, limit, queryKeys, json, optional, string, type Data } from "../api/input";
+import { choice, day, integer, limit, queryKeys, json, optional, string, type Data } from "../api/input";
 import { ilikePattern } from "../api/pagination";
 import { authAdmin } from "../platform/supabase-auth";
 import { audit } from "../services/audit";
@@ -16,16 +16,20 @@ import { insert } from "../platform/postgres";
 import { forgetStudent } from "./student-app-shared";
 import { chatGroupIds, joinChats, purgeStudentChats } from "./chat";
 import { createLoginRoute, createStudentLogin } from "./student-logins";
+import { deleteStudentFiles, studentFileRef } from "./student-files";
 import { can } from "../../lib/access/permissions";
 
 type Member = {
   id: string; firstName: string; lastName: string; memberCode: string; branchId: string; phone: string | null;
   email: string | null; notes: string | null; status: string; version: number; createdAt: Date;
   allowDuplicatePhone: boolean; duplicatePhoneReason: string | null;
-};
+} & Profile;
 const memberFields = `m.id,m.branch_id AS "branchId",m.member_code AS "memberCode",m.first_name AS "firstName",
   m.last_name AS "lastName",m.phone,m.email,m.notes,m.status,m.version,m.created_at AS "createdAt",
-  m.allow_duplicate_phone AS "allowDuplicatePhone",m.duplicate_phone_reason AS "duplicatePhoneReason"`;
+  m.allow_duplicate_phone AS "allowDuplicatePhone",m.duplicate_phone_reason AS "duplicatePhoneReason",
+  m.gender,m.marital_status AS "maritalStatus",m.date_of_birth::text AS "dateOfBirth",m.address,m.emergency_contact AS "emergencyContact",
+  m.emergency_relation AS "emergencyRelation",m.photo_ref AS "photoRef",m.document1_ref AS "document1Ref",m.document2_ref AS "document2Ref",
+  m.expires_on::text AS "expiresOn",m.discount_minor::float8 AS "discountMinor",m.discount_left AS "discountLeft"`;
 
 const memberAccessStatuses = ["active", "frozen", "scheduled", "expired", "none"] as const;
 
@@ -47,6 +51,60 @@ export function normalizePhone(raw: unknown, defaultCountryCode: string): string
   const parsed = parsePhoneNumberFromString(value, { defaultCountry: region, extract: false });
   if (!parsed?.isValid()) invalid("Phone number is not valid.");
   return parsed.number;
+}
+
+/** What the Add Student form asks beyond name and contact. */
+interface Profile {
+  gender: string | null; maritalStatus: string | null; dateOfBirth: string | null; address: string | null;
+  emergencyContact: string | null; emergencyRelation: string | null; photoRef: string | null;
+  document1Ref: string | null; document2Ref: string | null; expiresOn: string | null;
+  discountMinor: number | null; discountLeft: number | null;
+}
+const PROFILE_COLUMNS: Record<keyof Profile, string> = {
+  gender: "gender", maritalStatus: "marital_status", dateOfBirth: "date_of_birth", address: "address",
+  emergencyContact: "emergency_contact", emergencyRelation: "emergency_relation", photoRef: "photo_ref",
+  document1Ref: "document1_ref", document2Ref: "document2_ref", expiresOn: "expires_on",
+  discountMinor: "discount_minor", discountLeft: "discount_left",
+};
+
+/** The profile fields this request sends. One left out keeps its value; an empty one clears it. */
+function profileInput(context: Context, input: Data, today: string): Partial<Profile> {
+  const out: Partial<Profile> = {};
+  const text = (key: "address" | "emergencyRelation", max: number) => {
+    if (input[key] !== undefined) out[key] = optional(input[key], key, max)?.trim() || null;
+  };
+  const date = (key: "dateOfBirth" | "expiresOn") => {
+    if (input[key] !== undefined) out[key] = input[key] == null || input[key] === "" ? null : day(input[key], key);
+  };
+  if (input.gender !== undefined) out.gender = input.gender == null || input.gender === "" ? null : choice(input.gender, "gender", ["female", "male", "other"]);
+  if (input.maritalStatus !== undefined) out.maritalStatus = input.maritalStatus == null || input.maritalStatus === "" ? null
+    : choice(input.maritalStatus, "status", ["married", "unmarried", "unspecified"]);
+  if (input.emergencyContact !== undefined) {
+    const value = optional(input.emergencyContact, "emergencyContact", 32)?.trim() || null;
+    if (value && value.replace(/\D/g, "").length < 6) invalid("Enter a valid emergency contact number.");
+    out.emergencyContact = value;
+  }
+  text("address", 500);
+  text("emergencyRelation", 40);
+  date("dateOfBirth");
+  date("expiresOn");
+  if (out.dateOfBirth && out.dateOfBirth > today) invalid("Date of birth cannot be in the future.");
+  for (const key of ["photoRef", "document1Ref", "document2Ref"] as const) {
+    if (input[key] !== undefined) out[key] = studentFileRef(context, input[key]);
+  }
+  if (input.discountMinor !== undefined) {
+    out.discountMinor = input.discountMinor == null ? null : integer(input.discountMinor, "discountMinor", 0) || null;
+    // How many fee invoices get it; none given means every one.
+    out.discountLeft = !out.discountMinor || input.discountTimes == null ? null : integer(input.discountTimes, "discountTimes", 1, 1200);
+  }
+  return out;
+}
+
+async function saveProfile(context: Context, memberId: string, fields: Partial<Profile>) {
+  const keys = Object.keys(fields) as (keyof Profile)[];
+  if (!keys.length) return;
+  await context.db.rows(`UPDATE forge.members SET ${keys.map((key, i) => `${PROFILE_COLUMNS[key]}=$${i + 2}`).join(",")} WHERE id=$1`,
+    [memberId, ...keys.map((key) => fields[key])]);
 }
 
 export async function member(context: Context, memberId = context.params.id, options: { lock?: boolean; active?: boolean } = {}): Promise<Member> {
@@ -156,12 +214,16 @@ export async function createMemberRecord(context: Context, input: Data) {
     firstName, lastName, phone, email: optionalEmail(input.email), notes: optional(input.notes, "notes", 2000),
     status: "active", version: 1,
   };
+  const profile = profileInput(context, input, gymDay(b.timeZone));
   await insert(context.db, "members", {
     id: record.id, branch_id: b.id, member_code: record.memberCode, first_name: firstName, last_name: lastName,
     phone, email: record.email, notes: record.notes, allow_duplicate_phone: allowDuplicatePhone,
     duplicate_phone_reason: duplicatePhoneReason, legacy_reference: optional(input.legacyReference, "legacyReference", 120),
     status: record.status, version: record.version, created_at: new Date(),
   });
+  await saveProfile(context, record.id, profile);
+  // The database swaps the running number for the student's ID, such as BE-0001.
+  record.memberCode = (await context.db.one<{ code: string }>("SELECT member_code AS code FROM forge.members WHERE id=$1", [record.id]))?.code ?? record.memberCode;
   await audit(context, "member.created", "member", record.id, { memberCode: record.memberCode });
   return record;
 }
@@ -192,17 +254,24 @@ async function patchMember(context: Context) {
       UPDATE forge.members SET first_name=$2,last_name=$3,phone=$4,email=$5,notes=$6,
         allow_duplicate_phone=$7,duplicate_phone_reason=$8,version=version+1 WHERE id=$1
     `, [m.id, firstName, lastName, phone, email, notes, override, reason]);
+    const profile = profileInput(context, input, gymDay(b.timeZone));
+    await saveProfile(context, m.id, profile);
+    // Files that were replaced or removed are deleted once the change is saved.
+    const dropped = (["photoRef", "document1Ref", "document2Ref"] as const)
+      .flatMap((key) => (profile[key] !== undefined && m[key] && m[key] !== profile[key] ? [m[key]] : []));
     await audit(context, "member.updated", "member", m.id);
     etag(context, m.version + 1);
     return {
+      dropped,
       nameChanged: firstName !== m.firstName || lastName !== m.lastName,
       body: {
         id: m.id, memberCode: m.memberCode, firstName, lastName, phone, email, notes,
         status: m.status, allowDuplicatePhone: override, duplicatePhoneReason: reason,
-        version: m.version + 1,
+        version: m.version + 1, ...profile,
       },
     };
   });
+  await deleteStudentFiles(out.dropped);
   if (out.nameChanged) await syncMemberBiometricsBestEffort(context, out.body.id);
   return out.body;
 }
@@ -258,9 +327,13 @@ async function getMember(context: Context) {
   const { outstandingMinor, unallocatedMinor, ...nonFinancialResults } = (results ?? {}) as Record<string, unknown>;
   const safeFinancials = !can(actor, "billing.view") ? {} : { outstandingMinor, unallocatedMinor };
   etag(context, version);
+  const { gender, maritalStatus, dateOfBirth, address, emergencyContact, emergencyRelation, expiresOn, discountMinor, discountLeft } = m;
   return {
     id: memberId, memberCode, firstName, lastName, phone, email, notes, status, version,
     allowDuplicatePhone, duplicatePhoneReason, createdAt,
+    gender, maritalStatus, dateOfBirth, address, emergencyContact, emergencyRelation, expiresOn,
+    ...(can(actor, "billing.view") ? { discountMinor, discountLeft } : {}),
+    hasPhoto: Boolean(m.photoRef), hasDocument1: Boolean(m.document1Ref), hasDocument2: Boolean(m.document2Ref),
     ...nonFinancialResults, ...safeFinancials, currency: b.currency, memberships: await membershipRows(context, m),
   };
 }
@@ -284,14 +357,18 @@ async function exportMember(context: Context) {
     function* rows() {
       yield ["Category", "Id", "Detail", "Date"];
       yield ["Member", m.memberCode, `${m.firstName} ${m.lastName}`, m.createdAt];
+      const details = [["Gender", m.gender], ["Marital status", m.maritalStatus], ["Date of birth", m.dateOfBirth], ["Address", m.address],
+        ["Emergency contact", m.emergencyContact], ["Relation", m.emergencyRelation], ["Expires on", m.expiresOn]] as const;
+      for (const [label, value] of details) if (value) yield ["Detail", label, value, ""];
       for (const item of memberships) yield ["Membership", item.id, item.status, `${item.startDate}..${item.endDate}`];
       for (const item of invoices) yield ["Invoice", item.number, `${item.totalMinor} ${item.currency} (${item.status})`, item.issueDate];
       for (const item of attendance) yield ["Attendance", item.id, item.source, item.gymDay];
     }
     return csvDownload(context, `member-${m.memberCode}.csv`, rows());
   }
-  const { id: memberId, memberCode, firstName, lastName, phone, email, status } = m;
-  return { exportedAt: new Date(), member: { id: memberId, memberCode, firstName, lastName, phone, email, status },
+  const { id: memberId, memberCode, firstName, lastName, phone, email, status, createdAt, gender, maritalStatus, dateOfBirth, address, emergencyContact, emergencyRelation, expiresOn } = m;
+  return { exportedAt: new Date(), member: { id: memberId, memberCode, firstName, lastName, phone, email, status, registeredOn: createdAt,
+    gender, maritalStatus, dateOfBirth, address, emergencyContact, emergencyRelation, expiresOn },
     memberships, invoices: invoices.map(({ id, number, status, totalMinor, currency }) => ({ id, number, status, totalMinor, currency })), attendance };
 }
 
@@ -310,6 +387,63 @@ export async function assignTrainer(context: Context, memberId: string, trainerI
   return { id: assignmentId, trainerId, assignedFrom: today };
 }
 
+/** Removes everything that says who a student was, and keeps their money records. Call it inside a transaction. */
+async function scrub(context: Context, m: Member, action: "anonymize_member" | "delete_member", reason: string) {
+  const a = identify(context);
+  await context.db.rows(`
+    UPDATE forge.members SET first_name='Deleted',last_name='Student',phone=NULL,email=NULL,notes=NULL,
+      legacy_reference=NULL,allow_duplicate_phone=false,duplicate_phone_reason=NULL,gender=NULL,marital_status=NULL,date_of_birth=NULL,
+      address=NULL,emergency_contact=NULL,emergency_relation=NULL,photo_ref=NULL,document1_ref=NULL,document2_ref=NULL,expires_on=NULL,
+      discount_minor=NULL,discount_left=NULL,
+      status='anonymized',anonymized_at=now(),version=version+1 WHERE id=$1
+  `, [m.id]);
+  await context.db.rows(`
+    UPDATE forge.leads SET first_name='Anonymized',last_name='Lead',phone='',email=NULL,lost_reason=NULL
+    WHERE branch_id=$1 AND converted_member_id=$2
+  `, [a.branchId, m.id]);
+  const linked = await context.db.rows<{ id: string; auth_user_id: string | null }>(`
+    UPDATE forge.users SET status='disabled',email='anonymized+'||id||'@anonymized.invalid',
+      display_name='Deleted student',auth_change_pending=true,version=version+1 WHERE member_id=$1 RETURNING id,auth_user_id
+  `, [m.id]);
+  for (const account of linked) {
+    await context.db.rows("UPDATE forge.sessions SET revoked_at=now(),revoke_reason='member_anonymized' WHERE user_id=$1 AND revoked_at IS NULL", [account.id]);
+    if (account.auth_user_id) await context.db.rows(`
+      INSERT INTO forge.auth_erasure_tasks (auth_user_id,member_id) VALUES ($1,$2) ON CONFLICT DO NOTHING
+    `, [account.auth_user_id, m.id]);
+  }
+  await context.db.rows(`
+    UPDATE forge.batch_members SET left_on=greatest(joined_on,current_date) WHERE member_id=$1 AND branch_id=$2 AND left_on IS NULL
+  `, [m.id, a.branchId]);
+  await context.db.rows(`
+    DELETE FROM forge.guardians g WHERE g.branch_id=$2 AND EXISTS (SELECT 1 FROM forge.member_guardians x WHERE x.guardian_id=g.id AND x.member_id=$1)
+      AND NOT EXISTS (SELECT 1 FROM forge.member_guardians x WHERE x.guardian_id=g.id AND x.member_id<>$1)
+  `, [m.id, a.branchId]);
+  await context.db.rows(`
+    UPDATE forge.deletion_requests SET status='approved',reviewed_by_user_id=$2,reviewed_at=now()
+    WHERE member_id=$1 AND branch_id=$3 AND status='pending'
+  `, [m.id, a.userId, a.branchId]);
+  await context.db.rows("UPDATE forge.export_artifacts SET snapshot=NULL,deleted_at=now() WHERE branch_id=$1 AND member_id=$2 AND deleted_at IS NULL", [a.branchId, m.id]);
+  await forgetStudent(context, a.branchId, m.id);
+  await insert(context.db, "privacy_action_tombstones", {
+    id: id("pat"), branch_id: a.branchId, target_type: "member", target_id: m.id, action_type: action,
+    effective_at: new Date(), reason_code: reason, created_by: a.userId, created_at: new Date(),
+  });
+}
+
+async function finishErasure(context: Context, m: Pick<Member, "id" | "photoRef" | "document1Ref" | "document2Ref">) {
+  await purgeStudentChats(context, m.id);
+  await deleteStudentFiles([m.photoRef, m.document1Ref, m.document2Ref]);
+  const tasks = await context.db.rows<{ auth_user_id: string }>("SELECT auth_user_id FROM forge.auth_erasure_tasks WHERE member_id=$1", [m.id]);
+  for (const task of tasks) {
+    const deleted = await authAdmin().deleteUser(task.auth_user_id);
+    if (deleted.error && deleted.error.status !== 404) {
+      throw new Problem(503, "auth-unavailable", "The student's details were removed. Delete again to finish removing their app login.");
+    }
+    await context.db.rows("DELETE FROM forge.auth_erasure_tasks WHERE auth_user_id=$1 AND member_id=$2", [task.auth_user_id, m.id]);
+  }
+  await syncMemberBiometricsBestEffort(context, m.id);
+}
+
 async function anonymize(context: Context) {
   const a = identify(context);
   const input = await json(context);
@@ -325,48 +459,11 @@ async function anonymize(context: Context) {
     if (await context.db.one("SELECT 1 FROM forge.legal_holds WHERE branch_id=$1 AND member_id=$2 AND active LIMIT 1", [a.branchId, m.id])) {
       conflict("Cannot anonymize a student with an active legal hold.", "legal-hold-active");
     }
-    await context.db.rows(`
-      UPDATE forge.members SET first_name='Anonymized',last_name='Member',phone=NULL,email=NULL,notes=NULL,
-        legacy_reference=NULL,allow_duplicate_phone=false,duplicate_phone_reason=NULL,
-        status='anonymized',anonymized_at=now(),version=version+1 WHERE id=$1
-    `, [m.id]);
-    await context.db.rows(`
-      UPDATE forge.leads SET first_name='Anonymized',last_name='Lead',phone='',email=NULL,lost_reason=NULL
-      WHERE branch_id=$1 AND converted_member_id=$2
-    `, [a.branchId, m.id]);
-    const linked = await context.db.rows<{ id: string; auth_user_id: string | null }>(`
-      UPDATE forge.users SET status='disabled',email='anonymized+'||id||'@anonymized.invalid',
-        display_name='Anonymized Member',auth_change_pending=true,version=version+1 WHERE member_id=$1 RETURNING id,auth_user_id
-    `, [m.id]);
-    for (const account of linked) {
-      await context.db.rows("UPDATE forge.sessions SET revoked_at=now(),revoke_reason='member_anonymized' WHERE user_id=$1 AND revoked_at IS NULL", [account.id]);
-      if (account.auth_user_id) await context.db.rows(`
-        INSERT INTO forge.auth_erasure_tasks (auth_user_id,member_id) VALUES ($1,$2) ON CONFLICT DO NOTHING
-      `, [account.auth_user_id, m.id]);
-    }
-    await context.db.rows(`
-      UPDATE forge.deletion_requests SET status='approved',reviewed_by_user_id=$2,reviewed_at=now()
-      WHERE member_id=$1 AND branch_id=$3 AND status='pending'
-    `, [m.id, a.userId, a.branchId]);
-    await context.db.rows("UPDATE forge.export_artifacts SET snapshot=NULL,deleted_at=now() WHERE branch_id=$1 AND member_id=$2 AND deleted_at IS NULL", [a.branchId, m.id]);
-    await forgetStudent(context, a.branchId, m.id);
-    await insert(context.db, "privacy_action_tombstones", {
-      id: id("pat"), branch_id: a.branchId, target_type: "member", target_id: m.id, action_type: "anonymize_member",
-      effective_at: new Date(), reason_code: "owner_approved", created_by: a.userId, created_at: new Date(),
-    });
+    await scrub(context, m, "anonymize_member", "owner_approved");
     await audit(context, "member.anonymized", "member", m.id, { memberId: m.id });
     return m;
   });
-  await purgeStudentChats(context, result.id);
-  const tasks = await context.db.rows<{ auth_user_id: string }>("SELECT auth_user_id FROM forge.auth_erasure_tasks WHERE member_id=$1", [result.id]);
-  for (const task of tasks) {
-    const deleted = await authAdmin().deleteUser(task.auth_user_id);
-    if (deleted.error && deleted.error.status !== 404) {
-      throw new Problem(503, "auth-unavailable", "The Forge record was anonymized. Retry to finish removing the Supabase identity.");
-    }
-    await context.db.rows("DELETE FROM forge.auth_erasure_tasks WHERE auth_user_id=$1 AND member_id=$2", [task.auth_user_id, result.id]);
-  }
-  await syncMemberBiometricsBestEffort(context, result.id);
+  await finishErasure(context, result);
   return { id: result.id, status: "anonymized", memberCode: result.memberCode };
 }
 
@@ -451,33 +548,40 @@ async function deleteCheck(context: Context) {
   };
 }
 
+/**
+ * One button for the Super admin. A student who never had a fee, payment or visit is removed entirely.
+ * Otherwise their personal details, files and app login are removed and the money records stay.
+ */
 async function deleteMember(context: Context) {
   queryKeys(context, []);
   const a = identify(context);
-  const input = await json(context);
-  const reason = string(input.reason, "reason", 500);
-  if (reason.length < 10) invalid("Deletion reason must be at least 10 characters.");
-  const confirmationText = string(input.confirmationText, "confirmationText", 80);
   if (!context.request.headers.get("if-match")?.trim()) {
     throw new Problem(428, "precondition-required", "If-Match header is required.");
   }
-  await verifyOwnerStepUp(context, input, "member.delete");
+  const b = await branch(context);
+  const today = gymDay(b.timeZone);
 
   const out = await context.db.transaction(async () => {
     const m = await member(context, context.params.id, { lock: true });
     matchVersion(context, m.version);
-    if (confirmationText !== `DELETE ${m.memberCode}`) {
-      invalid(`Confirmation text must match DELETE ${m.memberCode}.`);
-    }
     const checks = await evaluateDeleteChecks(context, a.branchId, m.id, a.userId);
     if (checks.hasLegalHold) {
       conflict("Cannot delete a student with an active legal hold.", "legal-hold-active");
     }
-    if (checks.blockers.length > 0) {
-      conflict(
-        "Student has financial, enrolment, or attendance ledger history and cannot be permanently deleted. Use Anonymize Student PII instead.",
-        "member-has-ledger-history",
-      );
+    if (checks.membershipCount + checks.invoiceCount + checks.paymentCount + checks.refundCount + checks.attendanceCount > 0) {
+      // Money still owed on an untouched invoice goes with the student.
+      await context.db.rows(`
+        UPDATE forge.invoices i SET status='void',void_reason='Student deleted',voided_by=$3,voided_at=now(),version=version+1
+        WHERE i.branch_id=$1 AND i.member_id=$2 AND i.status='open'
+          AND coalesce((SELECT sum(amount_minor) FROM forge.payment_allocations WHERE invoice_id=i.id),0)=0
+      `, [a.branchId, m.id, a.userId]);
+      await context.db.rows(`
+        SELECT forge.cancel_membership($1,s.id,greatest($3::date,s.start_date),now(),$4)
+        FROM forge.memberships s WHERE s.branch_id=$1 AND s.member_id=$2 AND s.status IN ('active','frozen','scheduled')
+      `, [a.branchId, m.id, today, a.userId]);
+      if (m.status !== "anonymized") await scrub(context, m, "delete_member", "owner_deleted");
+      await audit(context, "member.deleted", "member", m.id, { memberCode: m.memberCode, kept: "money-records" });
+      return { m, biometrics: null };
     }
 
     const biometricMappings = await context.db.rows<{ deviceSerial: string; externalUserId: string }>(
@@ -532,25 +636,18 @@ async function deleteMember(context: Context) {
       action_type: "delete_member", effective_at: new Date(), reason_code: "owner_verified_delete",
       created_by: a.userId, created_at: new Date(),
     });
-    await audit(context, "member.deleted", "member", m.id, { memberCode: m.memberCode, reason });
+    await audit(context, "member.deleted", "member", m.id, { memberCode: m.memberCode });
     await context.db.rows("DELETE FROM forge.members WHERE id=$1 AND branch_id=$2", [m.id, a.branchId]);
-    return { id: m.id, memberCode: m.memberCode, biometrics: biometricMappings };
+    return { m, biometrics: biometricMappings };
   });
 
-  const tasks = await context.db.rows<{ auth_user_id: string }>(
-    "SELECT auth_user_id FROM forge.auth_erasure_tasks WHERE member_id=$1",
-    [out.id],
-  );
-  for (const task of tasks) {
-    const deleted = await authAdmin().deleteUser(task.auth_user_id);
-    if (deleted.error && deleted.error.status !== 404) {
-      throw new Problem(503, "auth-unavailable", "The student was deleted. Retry cleanup or remove the Supabase portal identity.");
-    }
-    await context.db.rows("DELETE FROM forge.auth_erasure_tasks WHERE auth_user_id=$1 AND member_id=$2", [task.auth_user_id, out.id]);
-  }
-  await purgeStudentChats(context, out.id);
-  await deleteBiometricMappingsBestEffort(context, out.biometrics);
-  return { id: out.id, memberCode: out.memberCode, deleted: true };
+  // Imported lazily: online payments use this module too.
+  const online = await import("./online-payments");
+  await online.stopAutopayBestEffort(context, b.id, out.m.id);
+  await online.closeStaleLinksBestEffort(context, b.id, out.m.id);
+  await finishErasure(context, out.m);
+  if (out.biometrics) await deleteBiometricMappingsBestEffort(context, out.biometrics);
+  return { id: out.m.id, memberCode: out.m.memberCode, deleted: true };
 }
 
 export const memberRoutes: Route[] = [

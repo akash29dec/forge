@@ -9,7 +9,7 @@ export default function NewMemberPage() {
     <div className="space-y-5">
       <PageHeader
         title="Add student"
-        subtitle="Create a student profile with live branch duplicate screening"
+        subtitle="Details, batch, fee and payment in one place"
         backHref="/members"
         backLabel="Students"
       />

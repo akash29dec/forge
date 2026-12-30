@@ -1,5 +1,6 @@
 "use client";
 
+import { PickOrType } from "@/components/ui/pick-or-type";
 import React, { useState } from "react";
 import { BackgroundField, Field, type FieldContext, hintClass, inputClass, PictureField } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
@@ -72,8 +73,8 @@ export function LessonForm({ api, lesson, sections, uploadsReady, busy, onSave, 
         <LessonVideoField api={api} ready={uploadsReady} current={video ?? lesson} onBusy={setUploading} onDone={setVideo} onName={(name) => setTitle((now) => now || name.slice(0, 120))} />
         <Field id="lesson-title" label="Lesson name"><input id="lesson-title" required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} /></Field>
         <Field id="lesson-section" label="Chapter (optional)">
-          <input id="lesson-section" maxLength={80} list="lesson-sections" placeholder="Week 1: Footwork" value={section} onChange={(e) => setSection(e.target.value)} className={inputClass} />
-          <datalist id="lesson-sections">{sections.map((s) => <option key={s} value={s} />)}</datalist>
+          <PickOrType id="lesson-section" value={section} onChange={setSection} options={sections} emptyLabel="No chapter" newLabel="+ New chapter"
+            newFieldLabel="New chapter name" maxLength={80} placeholder="Week 1: Footwork" className={inputClass} />
         </Field>
         <Field id="lesson-notes" label="Notes under the video (optional)" wide>
           <textarea id="lesson-notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputClass} py-2`} />

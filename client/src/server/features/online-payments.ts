@@ -449,6 +449,9 @@ async function startAutopay(context: Context, b: Branch, keys: RazorpayKeys, mem
     WHERE m.id=$1 AND m.branch_id=$2 AND m.status<>'anonymized'
   `, [memberId, b.id]);
   if (!target) missing("Student not found.");
+  if (await context.db.one("SELECT 1 FROM forge.members WHERE id=$1 AND discount_minor>0 AND coalesce(discount_left,1)>0", [memberId])) {
+    conflict("Autopay charges the full fee, so it can't be used for a student with a discount.", "autopay-discount");
+  }
   if (!target.planVersionId || target.priceMinor <= 0) conflict("Enrol the student in a fee plan first. Autopay renews that plan.", "autopay-needs-enrolment");
   const period = chargePeriod(target.days);
   if (!period) conflict("Autopay needs a fee plan of at least 7 days.", "autopay-plan-too-short");

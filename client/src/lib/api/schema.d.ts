@@ -497,10 +497,45 @@ export interface paths {
         get: operations["GetMember"];
         put?: never;
         post?: never;
+        /** Delete a student. Personal details and files go; money records stay. */
         delete: operations["DeleteMember"];
         options?: never;
         head?: never;
         patch: operations["UpdateMember"];
+        trace?: never;
+    };
+    "/api/v1/member-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get a link to upload a student's photo or ID document */
+        post: operations["CreateStudentFileUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/members/{id}/files/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open a student's photo or ID document */
+        get: operations["GetStudentFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/members/{id}/delete-check": {
@@ -4033,12 +4068,6 @@ export interface components {
             currentPassword: string;
             totpCode?: string;
         };
-        DeleteMemberRequest: {
-            reason: string;
-            confirmationText: string;
-            currentPassword: string;
-            totpCode?: string;
-        };
         ApplyImportRequest: {
             confirm: boolean;
             /** Format: int32 */
@@ -4189,6 +4218,28 @@ export interface components {
             createLogin?: boolean;
             /** @description Batch group chats to add the student to. */
             chatGroupIds?: string[];
+            /** @enum {null|string} */
+            gender?: "female" | "male" | "other" | null;
+            /** @enum {null|string} */
+            maritalStatus?: "married" | "unmarried" | "unspecified" | null;
+            /** Format: date */
+            dateOfBirth?: null | string;
+            address?: null | string;
+            emergencyContact?: null | string;
+            emergencyRelation?: null | string;
+            /** @description Key from POST /member-files. */
+            photoRef?: null | string;
+            document1Ref?: null | string;
+            document2Ref?: null | string;
+            /**
+             * Format: date
+             * @description Membership valid till. Fees are still charged per plan period.
+             */
+            expiresOn?: null | string;
+            /** @description Taken off the fee, in the smallest currency unit. */
+            discountMinor?: null | number;
+            /** @description How many fee invoices get the discount. Empty means every one. */
+            discountTimes?: null | number;
         };
         CreatePaymentRequest: {
             memberId: string;
@@ -4261,6 +4312,10 @@ export interface components {
             createLogin?: boolean;
             /** @description Batch group chats to add the student to. */
             chatGroupIds?: string[];
+            /** @description Batch the student joins in the same step. */
+            batchId?: null | string;
+            /** @description One-time admission fee added to the first invoice. */
+            admissionFeeMinor?: null | number;
         };
         FreezeMembershipRequest: {
             startDate: string;
@@ -4350,6 +4405,28 @@ export interface components {
             notes: null | string;
             allowDuplicatePhone: null | boolean;
             duplicatePhoneReason: null | string;
+            /** @enum {null|string} */
+            gender?: "female" | "male" | "other" | null;
+            /** @enum {null|string} */
+            maritalStatus?: "married" | "unmarried" | "unspecified" | null;
+            /** Format: date */
+            dateOfBirth?: null | string;
+            address?: null | string;
+            emergencyContact?: null | string;
+            emergencyRelation?: null | string;
+            /** @description Key from POST /member-files. */
+            photoRef?: null | string;
+            document1Ref?: null | string;
+            document2Ref?: null | string;
+            /**
+             * Format: date
+             * @description Membership valid till. Fees are still charged per plan period.
+             */
+            expiresOn?: null | string;
+            /** @description Taken off the fee, in the smallest currency unit. */
+            discountMinor?: null | number;
+            /** @description How many fee invoices get the discount. Empty means every one. */
+            discountTimes?: null | number;
         };
         PatchPlanRequest: {
             name: null | string;
@@ -4523,6 +4600,8 @@ export interface components {
             endsOn?: string | null;
             /** @enum {string} */
             status?: "active" | "paused" | "archived";
+            /** @description Everyone who teaches the batch. The first takes the scheduled classes. Replaces instructorId. */
+            instructorIds?: string[];
         };
         GenerateBatchSessionsRequest: {
             weeks?: number;
@@ -4974,6 +5053,11 @@ export interface components {
         };
         MeetingInviteRequest: {
             memberIds: string[];
+        };
+        StudentFileUploadRequest: {
+            /** @enum {string} */
+            contentType: "image/webp" | "image/jpeg" | "image/png";
+            size: number;
         };
     };
     responses: never;
@@ -5772,11 +5856,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeleteMemberRequest"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -5804,6 +5884,49 @@ export interface operations {
         responses: {
             /** @description OK */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    CreateStudentFileUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentFileUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    GetStudentFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                kind: "photo" | "document1" | "document2";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A link to the file that lasts five minutes */
+            302: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -23,6 +23,7 @@ import {
   type GeneratedInvoiceDocument,
   type GeneratedInvoiceLine,
 } from "@/components/billing/paid-invoice-receipt-card";
+import { MemberAddWorkspace } from "@/components/members/member-add-workspace";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { useDemoStore } from "@/demo/demo-store";
@@ -96,7 +97,7 @@ export function MemberEnrollReceiptPanel({
 
   const resolvedDefaultStep: "enroll" | "pay_now" = initialStep ?? (initialMemberId ? "pay_now" : "enroll");
   const [step, setStep] = useState<"enroll" | "pay_now" | "invoice">(resolvedDefaultStep);
-  const [mode, setMode] = useState<"existing" | "new">(initialMemberId ? "existing" : "new");
+  const [mode, setMode] = useState<"existing" | "new">("existing");
   const [selectedMemberId, setSelectedMemberId] = useState(initialMemberId);
   const [prevInitialMemberId, setPrevInitialMemberId] = useState(initialMemberId);
   if (prevInitialMemberId !== initialMemberId) {
@@ -111,11 +112,6 @@ export function MemberEnrollReceiptPanel({
     displayName: string;
     memberCode: string;
   } | null>(null);
-
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
 
   const [serverPlans, setServerPlans] = useState<ServerPlan[]>([]);
   const [serverTrainers, setServerTrainers] = useState<ServerTrainerOpt[]>([]);
@@ -244,7 +240,7 @@ export function MemberEnrollReceiptPanel({
     e.preventDefault();
     setError(null);
     setFeedback(null);
-    if (mode === "existing" && !selectedMemberId) {
+    if (!selectedMemberId) {
       setError("Select an existing student or switch to New student.");
       return;
     }
@@ -255,17 +251,7 @@ export function MemberEnrollReceiptPanel({
 
     if (demo) {
       const res = enrollMember({
-        memberId: mode === "existing" ? selectedMemberId : null,
-        newMember:
-          mode === "new"
-            ? {
-                firstName: firstName.trim(),
-                lastName: lastName.trim(),
-                phone: phone.trim() || null,
-                email: email.trim() || null,
-                notes: null,
-              }
-            : undefined,
+        memberId: selectedMemberId,
         planVersionId: effectivePlanVersionId,
         startDate: effectiveStartDate,
         trainerId: trainerId || null,
@@ -309,29 +295,14 @@ export function MemberEnrollReceiptPanel({
         method: "POST",
         idempotencyKey: crypto.randomUUID(),
         body: {
-          memberId: mode === "existing" ? selectedMemberId : null,
-          member:
-            mode === "new"
-              ? {
-                  firstName: firstName.trim(),
-                  lastName: lastName.trim(),
-                  phone: phone.trim() || null,
-                  email: email.trim() || null,
-                  notes: null,
-                  legacyReference: null,
-                  allowDuplicatePhone: false,
-                  duplicatePhoneReason: null,
-                }
-              : null,
+          memberId: selectedMemberId,
+          member: null,
           planVersionId: effectivePlanVersionId,
           startDate: effectiveStartDate,
           trainerId: trainerId || null,
         },
       });
-      const memberLabel =
-        mode === "new"
-          ? `${firstName.trim()} ${lastName.trim()}`.trim()
-          : effectiveMemberMeta?.displayName || data.member.memberCode;
+      const memberLabel = effectiveMemberMeta?.displayName || data.member.memberCode;
       setMode("existing");
       setSelectedMemberId(data.member.id);
       setSelectedMemberMeta({
@@ -531,13 +502,9 @@ export function MemberEnrollReceiptPanel({
 
   const resetForNextEnrollment = () => {
     setStep("enroll");
-    setMode("new");
+    setMode("existing");
     setSelectedMemberId("");
     setSelectedMemberMeta(null);
-    setFirstName("");
-    setLastName("");
-    setPhone("");
-    setEmail("");
     setTrainerId("");
     setEnrolledMeta(null);
     setGeneratedDoc(null);
@@ -620,8 +587,16 @@ export function MemberEnrollReceiptPanel({
         </p>
       ) : null}
 
+      {/* A new student is added with the same one-page form as everywhere else. */}
+      {step === "enroll" && mode === "new" ? (
+        <div className="space-y-3">
+          <Button type="button" size="sm" variant="secondary" onClick={() => setMode("existing")}>Existing student instead</Button>
+          <MemberAddWorkspace onCreated={(created) => onOpenAccount(created.id)} onCancel={() => setMode("existing")} />
+        </div>
+      ) : null}
+
       {/* STEP 1: ENROLL MEMBER & SELECT PLAN */}
-      {step === "enroll" ? (
+      {step === "enroll" && mode === "existing" ? (
         <div className="no-print grid gap-5 xl:grid-cols-12">
           <Card className="space-y-4 xl:col-span-8">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -636,28 +611,12 @@ export function MemberEnrollReceiptPanel({
                   </p>
                 </div>
               </div>
-              <div className="flex gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={mode === "new" ? "primary" : "secondary"}
-                  onClick={() => setMode("new")}
-                >
-                  New student
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={mode === "existing" ? "primary" : "secondary"}
-                  onClick={() => setMode("existing")}
-                >
-                  Existing student
-                </Button>
-              </div>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setMode("new")}>
+                New student
+              </Button>
             </div>
 
             <form onSubmit={handleEnrollSubmit} className="space-y-4">
-              {mode === "existing" ? (
                 <div className="space-y-2">
                   <MemberCombobox
                     id="hub-enroll-member"
@@ -705,61 +664,6 @@ export function MemberEnrollReceiptPanel({
                     </div>
                   ) : null}
                 </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="hub-enr-first" className="mb-1 block text-xs font-medium">
-                      First name (required)
-                    </label>
-                    <input
-                      id="hub-enr-first"
-                      required
-                      placeholder="First name"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="hub-enr-last" className="mb-1 block text-xs font-medium">
-                      Last name (required)
-                    </label>
-                    <input
-                      id="hub-enr-last"
-                      required
-                      placeholder="Last name"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="hub-enr-phone" className="mb-1 block text-xs font-medium">
-                      Phone
-                    </label>
-                    <input
-                      id="hub-enr-phone"
-                      placeholder="Phone (+91...)"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="hub-enr-email" className="mb-1 block text-xs font-medium">
-                      Email (optional)
-                    </label>
-                    <input
-                      id="hub-enr-email"
-                      type="email"
-                      placeholder="student@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                    />
-                  </div>
-                </div>
-              )}
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>

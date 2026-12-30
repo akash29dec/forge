@@ -191,7 +191,7 @@ function makeOwnerContext(
   return ctx;
 }
 
-describe("Security penetration, DDoS, CSRF & verified member deletion suite", () => {
+describe("Security penetration, DDoS, CSRF & student deletion suite", () => {
   const originalSecret = process.env.FORGE_APP_SECRET;
   const originalTrustProxy = process.env.FORGE_TRUST_PROXY;
 
@@ -299,93 +299,31 @@ describe("Security penetration, DDoS, CSRF & verified member deletion suite", ()
     expect(withDatabaseMock).not.toHaveBeenCalled();
   });
 
-  it("enforces owner role, If-Match, confirmation text, step-up password, and ledger/legal-hold blockers on DELETE /members/{id}", async () => {
+  it("lets only a Super admin delete, needs If-Match and respects a legal hold on DELETE /members/{id}", async () => {
     const delRoute = memberRoute("DELETE", "/members/{id}");
     expect(delRoute.access).toEqual(["owner"]);
+    const at = "https://forge.example/api/v1/members/mem_target_1";
 
     const { db } = makeFakeMemberDb();
+    await expect(delRoute.handler(makeOwnerContext("DELETE", at, db))).rejects.toMatchObject({ status: 428, code: "precondition-required" });
+    await expect(delRoute.handler(makeOwnerContext("DELETE", at, db, undefined, { ifMatch: '"2"' }))).rejects.toMatchObject({ status: 412 });
 
-    // Missing If-Match -> 428
-    await expect(
-      delRoute.handler(
-        makeOwnerContext("DELETE", "https://forge.example/api/v1/members/mem_target_1", db, {
-          reason: "Duplicate accidental test profile",
-          confirmationText: "DELETE M-000101",
-          currentPassword: "CorrectOwnerPassword123!",
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 428, code: "precondition-required" });
+    const { db: holdDb, executedSql } = makeFakeMemberDb({ legalHold: true });
+    await expect(delRoute.handler(makeOwnerContext("DELETE", at, holdDb, undefined, { ifMatch: '"3"' })))
+      .rejects.toMatchObject({ status: 409, code: "legal-hold-active" });
+    expect(executedSql.some((s) => s.includes("DELETE FROM forge.members"))).toBe(false);
+  });
 
-    // Wrong Owner password -> 403 invalid-credentials
-    await expect(
-      delRoute.handler(
-        makeOwnerContext(
-          "DELETE",
-          "https://forge.example/api/v1/members/mem_target_1",
-          db,
-          {
-            reason: "Duplicate accidental test profile",
-            confirmationText: "DELETE M-000101",
-            currentPassword: "WrongPassword!",
-          },
-          { ifMatch: '"3"' },
-        ),
-      ),
-    ).rejects.toMatchObject({ status: 403, code: "invalid-credentials" });
-
-    // Missing MFA code when Owner MFA is enabled -> 403 mfa-step-up-required
-    const { db: mfaDb } = makeFakeMemberDb({ mfaEnabled: true });
-    await expect(
-      delRoute.handler(
-        makeOwnerContext(
-          "DELETE",
-          "https://forge.example/api/v1/members/mem_target_1",
-          mfaDb,
-          {
-            reason: "Duplicate accidental test profile",
-            confirmationText: "DELETE M-000101",
-            currentPassword: "CorrectOwnerPassword123!",
-          },
-          { ifMatch: '"3"' },
-        ),
-      ),
-    ).rejects.toMatchObject({ status: 403, code: "mfa-step-up-required" });
-
-    // Ledger history (invoices > 0) -> 409 member-has-ledger-history
-    const { db: ledgerDb } = makeFakeMemberDb({ invoices: 1 });
-    await expect(
-      delRoute.handler(
-        makeOwnerContext(
-          "DELETE",
-          "https://forge.example/api/v1/members/mem_target_1",
-          ledgerDb,
-          {
-            reason: "Duplicate accidental test profile",
-            confirmationText: "DELETE M-000101",
-            currentPassword: "CorrectOwnerPassword123!",
-          },
-          { ifMatch: '"3"' },
-        ),
-      ),
-    ).rejects.toMatchObject({ status: 409, code: "member-has-ledger-history" });
-
-    // Legal hold -> 409 legal-hold-active
-    const { db: holdDb } = makeFakeMemberDb({ legalHold: true });
-    await expect(
-      delRoute.handler(
-        makeOwnerContext(
-          "DELETE",
-          "https://forge.example/api/v1/members/mem_target_1",
-          holdDb,
-          {
-            reason: "Duplicate accidental test profile",
-            confirmationText: "DELETE M-000101",
-            currentPassword: "CorrectOwnerPassword123!",
-          },
-          { ifMatch: '"3"' },
-        ),
-      ),
-    ).rejects.toMatchObject({ status: 409, code: "legal-hold-active" });
+  it("removes the personal details but keeps the money records of a student who has been billed", async () => {
+    const { db, executedSql } = makeFakeMemberDb({ invoices: 1, memberships: 1 });
+    const result = await memberRoute("DELETE", "/members/{id}").handler(
+      makeOwnerContext("DELETE", "https://forge.example/api/v1/members/mem_target_1", db, undefined, { ifMatch: '"3"' }),
+    );
+    expect(result).toEqual({ id: "mem_target_1", memberCode: "M-000101", deleted: true });
+    expect(executedSql.some((s) => s.includes("UPDATE forge.invoices i SET status='void'"))).toBe(true);
+    expect(executedSql.some((s) => s.includes("forge.cancel_membership"))).toBe(true);
+    expect(executedSql.some((s) => s.includes("first_name='Deleted'") && s.includes("photo_ref=NULL"))).toBe(true);
+    expect(executedSql.some((s) => s.includes("DELETE FROM forge.members"))).toBe(false);
   });
 
   it("permanently deletes verified clean member, writes tombstone + audit, and cleans portal auth & biometrics", async () => {
@@ -407,11 +345,7 @@ describe("Security penetration, DDoS, CSRF & verified member deletion suite", ()
         "DELETE",
         "https://forge.example/api/v1/members/mem_target_1",
         db,
-        {
-          reason: "Created twice by reception during onboarding",
-          confirmationText: "DELETE M-000101",
-          currentPassword: "CorrectOwnerPassword123!",
-        },
+        undefined,
         { ifMatch: '"3"' },
       ),
     );

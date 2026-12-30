@@ -12,8 +12,8 @@ import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { branchDay } from "@/lib/branch-day";
 import { MemberCombobox } from "@/components/members/member-combobox";
-import { NEW_STUDENT_CHOICES, NewStudentOptions, rememberLoginResult } from "@/components/members/new-student-options";
 import { can } from "@/lib/access/permissions";
+import { MemberAddWorkspace } from "@/components/members/member-add-workspace";
 
 interface ServerPlan {
   id: string;
@@ -38,17 +38,11 @@ function ServerEnrollContent() {
   const [plansLoaded, setPlansLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [trainers, setTrainers] = useState<ServerTrainerOpt[]>([]);
-  const [mode, setMode] = useState<"new" | "existing">(initialMemberId ? "existing" : "new");
   const [memberId, setMemberId] = useState(initialMemberId);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
   const [planVersionId, setPlanVersionId] = useState("");
   const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [trainerId, setTrainerId] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [choices, setChoices] = useState(NEW_STUDENT_CHOICES);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -88,37 +82,17 @@ function ServerEnrollContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (mode === "existing" && !memberId) {
+    if (!memberId) {
       setError("Select an existing student from the search list first.");
       return;
     }
     setSubmitting(true);
     try {
-      const { data } = await apiFetch<{ member: { id: string }; invoice?: { id: string }; appLogin?: { status: string; reason?: string } }>("/api/v1/enrollments", {
+      const { data } = await apiFetch<{ member: { id: string }; invoice?: { id: string } }>("/api/v1/enrollments", {
         method: "POST",
         idempotencyKey: crypto.randomUUID(),
-        body: {
-          memberId: mode === "existing" ? memberId : null,
-          member:
-            mode === "new"
-              ? {
-                  firstName: firstName.trim(),
-                  lastName: lastName.trim(),
-                  phone: phone.trim() || null,
-                  email: email.trim() || null,
-                  notes: null,
-                  legacyReference: null,
-                  allowDuplicatePhone: false,
-                  duplicatePhoneReason: null,
-                }
-              : null,
-          planVersionId,
-          startDate,
-          trainerId: trainerId || null,
-          ...(mode === "new" ? { createLogin: choices.createLogin, chatGroupIds: choices.chatGroupIds } : {}),
-        },
+        body: { memberId, member: null, planVersionId, startDate, trainerId: trainerId || null },
       });
-      rememberLoginResult(data.member.id, data.appLogin);
       router.push(
         data.invoice?.id
           ? `/members/${data.member.id}?enrolled=1&invoiceId=${encodeURIComponent(data.invoice.id)}`
@@ -133,7 +107,7 @@ function ServerEnrollContent() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Enrol student" subtitle="Atomic student, enrolment, and open invoice creation" backHref="/members" backLabel="Students" />
+      <PageHeader title="Enrol student" subtitle="Start a new membership for a student you already have" backHref="/members" backLabel="Students" />
 
       <div className="grid gap-5 xl:grid-cols-12">
         <Card className="xl:col-span-8">
@@ -150,7 +124,7 @@ function ServerEnrollContent() {
               <div>
                 <p className="font-semibold text-[var(--color-warning-text)]">No active fee plans found</p>
                 <p className="mt-0.5 text-[var(--color-text-secondary)]">
-                  Create a fee plan first to enrol with an invoice, or add a basic student profile now.
+                  Create a fee plan first, then enrol the student.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -166,96 +140,17 @@ function ServerEnrollContent() {
                     Ask a Super admin to create a plan
                   </span>
                 )}
-                <Link
-                  href="/members/new"
-                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)]"
-                >
-                  Add student only
-                </Link>
               </div>
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              aria-pressed={mode === "new"}
-              onClick={() => setMode("new")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
-            >
-              New student
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "existing"}
-              onClick={() => setMode("existing")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
-            >
-              Existing student
-            </button>
-          </div>
-
-          {mode === "existing" ? (
-            <MemberCombobox
-              id="existing-member"
-              label="Select student (required)"
-              required
-              value={memberId}
-              onChange={(nextId) => setMemberId(nextId)}
-              placeholder="Search existing student by name, code, or phone…"
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="enr-first" className="mb-1 block text-sm font-medium">
-                  First name (required)
-                </label>
-                <input
-                  id="enr-first"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-last" className="mb-1 block text-sm font-medium">
-                  Last name (required)
-                </label>
-                <input
-                  id="enr-last"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-phone" className="mb-1 block text-sm font-medium">
-                  Phone
-                </label>
-                <input
-                  id="enr-phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+919000000088"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-email" className="mb-1 block text-sm font-medium">
-                  Email
-                </label>
-                <input
-                  id="enr-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@example.com"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-            </div>
-          )}
+          <MemberCombobox
+            id="existing-member"
+            label="Select student (required)"
+            required
+            value={memberId}
+            onChange={(nextId) => setMemberId(nextId)}
+            placeholder="Search existing student by name, code, or phone…"
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -320,8 +215,6 @@ function ServerEnrollContent() {
             </select>
           </div>
 
-          {mode === "new" ? <NewStudentOptions value={choices} onChange={setChoices} /> : null}
-
           {error ? (
             <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
               {error}
@@ -358,7 +251,7 @@ function ServerEnrollContent() {
         <Card className="space-y-2.5 text-xs text-[var(--color-text-secondary)]">
           <CardTitle className="text-sm">Front-Desk Checklist</CardTitle>
           <ul className="list-disc space-y-1.5 pl-4">
-            <li>Phone numbers are unique per branch unless a Super admin grants an override.</li>
+            <li>For a new student, use Add student.</li>
             <li>Enrolment activation, instructor assignment, and invoice creation commit in one transaction.</li>
             <li>Record payment right after enrolment from the student profile or Billing tab.</li>
           </ul>
@@ -377,12 +270,7 @@ function DemoEnrollContent() {
   const { state, enrollMember } = useDemoStore();
   const activePlans = state.plans.filter((p) => p.active);
 
-  const [mode, setMode] = useState<"new" | "existing">(initialMemberId ? "existing" : "new");
   const [memberId, setMemberId] = useState(initialMemberId);
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
   const [planVersionId, setPlanVersionId] = useState(activePlans[0]?.currentVersionId ?? "");
   const [startDate, setStartDate] = useState(state.todayGymDay);
   const [trainerId, setTrainerId] = useState("");
@@ -394,16 +282,7 @@ function DemoEnrollContent() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const res = enrollMember({
-      memberId: mode === "existing" ? memberId : null,
-      newMember: mode === "new"
-        ? {
-            firstName: firstName.trim(),
-            lastName: lastName.trim(),
-            phone: phone.trim() || null,
-            email: email.trim() || null,
-            notes: null,
-          }
-        : undefined,
+      memberId,
       planVersionId,
       startDate,
       trainerId: trainerId || null,
@@ -417,7 +296,7 @@ function DemoEnrollContent() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Enrol student" subtitle="Atomic student, enrolment, and open invoice creation" backHref="/members" backLabel="Students" />
+      <PageHeader title="Enrol student" subtitle="Start a new membership for a student you already have" backHref="/members" backLabel="Students" />
 
       <div className="grid gap-5 xl:grid-cols-12">
         <Card className="xl:col-span-8">
@@ -430,7 +309,7 @@ function DemoEnrollContent() {
               <div>
                 <p className="font-semibold text-[var(--color-warning-text)]">No active fee plans found</p>
                 <p className="mt-0.5 text-[var(--color-text-secondary)]">
-                  Create a fee plan first to enrol with an invoice, or add a basic student profile now.
+                  Create a fee plan first, then enrol the student.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -446,105 +325,26 @@ function DemoEnrollContent() {
                     Ask a Super admin to create a plan
                   </span>
                 )}
-                <Link
-                  href="/members/new"
-                  className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-xs font-semibold text-[var(--color-text-primary)]"
-                >
-                  Add student only
-                </Link>
               </div>
             </div>
           ) : null}
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              aria-pressed={mode === "new"}
-              onClick={() => setMode("new")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "new" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
-            >
-              New student
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "existing"}
-              onClick={() => setMode("existing")}
-              className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${mode === "existing" ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"}`}
-            >
-              Existing student
-            </button>
-          </div>
-
-          {mode === "existing" ? (
-            <MemberCombobox
-              id="existing-member"
-              label="Select student (required)"
-              required
-              value={memberId}
-              onChange={(nextId) => setMemberId(nextId)}
-              placeholder="Search student by name, code, or phone…"
-              localOptions={state.members
-                .filter((m) => m.status !== "anonymized")
-                .map((m) => ({
-                  id: m.id,
-                  memberCode: m.memberCode,
-                  displayName: `${m.firstName} ${m.lastName}`,
-                  phone: m.phone,
-                  accessStatus: m.status,
-                }))}
-            />
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="enr-first" className="mb-1 block text-sm font-medium">
-                  First name (required)
-                </label>
-                <input
-                  id="enr-first"
-                  required
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-last" className="mb-1 block text-sm font-medium">
-                  Last name (required)
-                </label>
-                <input
-                  id="enr-last"
-                  required
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-phone" className="mb-1 block text-sm font-medium">
-                  Phone
-                </label>
-                <input
-                  id="enr-phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+919000000088"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="enr-email" className="mb-1 block text-sm font-medium">
-                  Email
-                </label>
-                <input
-                  id="enr-email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@example.com"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
-                />
-              </div>
-            </div>
-          )}
+          <MemberCombobox
+            id="existing-member"
+            label="Select student (required)"
+            required
+            value={memberId}
+            onChange={(nextId) => setMemberId(nextId)}
+            placeholder="Search student by name, code, or phone…"
+            localOptions={state.members
+              .filter((m) => m.status !== "anonymized")
+              .map((m) => ({
+                id: m.id,
+                memberCode: m.memberCode,
+                displayName: `${m.firstName} ${m.lastName}`,
+                phone: m.phone,
+                accessStatus: m.status,
+              }))}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -644,7 +444,7 @@ function DemoEnrollContent() {
         <Card className="space-y-2.5 text-xs text-[var(--color-text-secondary)]">
           <CardTitle className="text-sm">Front-Desk Checklist</CardTitle>
           <ul className="list-disc space-y-1.5 pl-4">
-            <li>Switch to Existing Student when adding a renewal or new plan cycle.</li>
+            <li>For a new student, use Add student.</li>
             <li>Every plan version locks price and duration at enrolment time.</li>
           </ul>
         </Card>
@@ -654,11 +454,24 @@ function DemoEnrollContent() {
   );
 }
 
+/** "Add student" opens the one-page form. A student already on file gets just the enrolment. */
+function EnrollRoute() {
+  const searchParams = useSearchParams();
+  if (!searchParams.get("memberId")) {
+    return (
+      <div className="space-y-5">
+        <PageHeader title="Add student" subtitle="Details, batch, fee and payment in one place" backHref="/members" backLabel="Students" />
+        <MemberAddWorkspace />
+      </div>
+    );
+  }
+  return isDemoMode() ? <DemoEnrollContent /> : <ServerEnrollContent />;
+}
+
 export default function EnrollPage() {
-  const demo = isDemoMode();
   return (
     <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading enrolment...</p>}>
-      {demo ? <DemoEnrollContent /> : <ServerEnrollContent />}
+      <EnrollRoute />
     </Suspense>
   );
 }

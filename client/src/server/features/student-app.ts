@@ -383,9 +383,10 @@ const syncSql = `
         FROM forge.invoices i WHERE i.branch_id=$1 AND i.member_id=$2 AND i.status<>'void' ORDER BY i.issue_date DESC,i.id LIMIT 24) t),'[]'),
       'batches',coalesce((SELECT jsonb_agg(t ORDER BY t.name) FROM (
         SELECT b.id,b.name,s.name AS style,s.color,l.name AS level,b.weekdays,to_char(b.start_time,'HH24:MI') AS "startTime",
-          b.duration_minutes AS "durationMinutes",b.room,tr.name AS instructor
+          b.duration_minutes AS "durationMinutes",b.room,(SELECT string_agg(tr.name, ', ' ORDER BY bi.position) FROM forge.batch_instructors bi
+            JOIN forge.trainers tr ON tr.id=bi.trainer_id WHERE bi.batch_id=b.id) AS instructor
         FROM mine JOIN forge.batches b ON b.id=mine.batch_id JOIN forge.dance_styles s ON s.id=b.style_id
-        LEFT JOIN forge.dance_levels l ON l.id=b.level_id LEFT JOIN forge.trainers tr ON tr.id=b.instructor_id) t),'[]'),
+        LEFT JOIN forge.dance_levels l ON l.id=b.level_id) t),'[]'),
       'chats',coalesce((SELECT jsonb_agg(t ORDER BY t.name,t.id) FROM (
         SELECT b.id,b.name FROM forge.chat_members cm JOIN forge.batches b ON b.id=cm.batch_id
         WHERE cm.member_id=$2 AND cm.branch_id=$1 AND b.status<>'archived'

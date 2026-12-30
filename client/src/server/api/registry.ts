@@ -16,6 +16,7 @@ import { importRoutes } from "../features/imports";
 import { integrationRoutes } from "../features/integrations";
 import { leadRoutes } from "../features/leads";
 import { memberRoutes } from "../features/members";
+import { studentFileRoutes } from "../features/student-files";
 import { meetingRoutes } from "../features/meetings";
 import { membershipRoutes } from "../features/memberships";
 import { operationRoutes } from "../features/operations";
@@ -47,6 +48,7 @@ export const routes: readonly Route[] = [
   ...danceRoutes,
   ...meetingRoutes,
   ...memberRoutes,
+  ...studentFileRoutes,
   ...leadRoutes,
   ...membershipRoutes,
   ...operationRoutes,

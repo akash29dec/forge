@@ -1,5 +1,6 @@
 "use client";
 
+import { PickOrType } from "@/components/ui/pick-or-type";
 import React from "react";
 import { Copy, Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { MemberCombobox } from "@/components/members/member-combobox";
@@ -163,8 +164,8 @@ export function ItemEditor({ value, editing, busy, onChange, onSave, onCancel, c
           <VideoField id="item-video" value={value.link} context={context}
             // The still from the video becomes its picture, unless one was chosen already.
             onChange={(link, posterRef) => set({ link, imageRef: value.imageRef ?? posterRef ?? null })} />
-          <Field id="item-group" label="List it under (optional)" hint="Videos with the same heading are shown together."><input id="item-group" list="item-groups" maxLength={40} placeholder="Kathak basics" value={value.data.group ?? ""} onChange={(e) => set({ data: { ...value.data, group: e.target.value || null } })} className={inputClass} />
-            <datalist id="item-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></Field>
+          <Field id="item-group" label="List it under (optional)" hint="Videos with the same heading are shown together."><PickOrType id="item-group" value={value.data.group ?? ""} onChange={(group) => set({ data: { ...value.data, group: group || null } })} options={groups}
+            emptyLabel="No heading" newLabel="+ New heading" newFieldLabel="New heading" maxLength={40} placeholder="Kathak basics" className={inputClass} /></Field>
         </> : null}
         <Field id="item-body" label={text.body} wide><textarea id="item-body" rows={value.kind === "notification" ? 3 : 2} maxLength={2000} value={value.body ?? ""} onChange={(e) => set({ body: e.target.value || null })} className={`${inputClass} py-2`} /></Field>
         {value.kind === "shoutout" ? <PeopleField {...part} students={students} onStudent={onStudent} /> : null}
