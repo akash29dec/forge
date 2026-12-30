@@ -40,7 +40,7 @@ const ICON_LABELS: Record<MenuIcon, string> = {
   home: "Home", megaphone: "Megaphone", calendar: "Calendar", trophy: "Trophy", wallet: "Wallet", attendance: "Check-in", user: "Person",
   link: "Website", whatsapp: "WhatsApp", phone: "Phone", instagram: "Instagram", youtube: "YouTube", map: "Map", mail: "Email",
   video: "Video", music: "Music", book: "Book", image: "Photo", gift: "Gift", star: "Star",
-  award: "Medal", dumbbell: "Dumbbell", food: "Food", clock: "Clock", users: "Group", chat: "Chat", leave: "Day off", bell: "Bell",
+  award: "Medal", dumbbell: "Dumbbell", food: "Food", clock: "Clock", users: "Group", chat: "Chat", leave: "Day off", bell: "Bell", live: "Live",
 };
 
 export function MenuDesigner({ value, onChange }: { value: AppMenuItem[]; onChange: (value: AppMenuItem[]) => void }) {

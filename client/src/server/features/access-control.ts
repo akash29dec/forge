@@ -20,6 +20,7 @@ import {
   loadAccessPolicy,
   type AccessBranch,
 } from "../services/member-access";
+import { runMeetings } from "./meetings";
 import { runNotifications } from "./notifications";
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -418,12 +419,17 @@ async function runScheduler(context: Context) {
     totals.deferred += sync.deferred;
   }
   context.session = null;
-  // Its own step: a problem with alerts must never stop door updates, or the other way round.
+  // Each is its own step: a problem with alerts or live classes must never stop door updates, or the other way round.
+  // Class reminders first, so the alerts step can send them in this run.
+  const meetings = await runMeetings(context).catch((error: unknown) => {
+    console.error("Live class run failed", { code: (error as { code?: unknown } | null)?.code ?? "unknown" });
+    return null;
+  });
   const notifications = await runNotifications(context).catch((error: unknown) => {
     console.error("Notification run failed", { code: (error as { code?: unknown } | null)?.code ?? "unknown" });
     return null;
   });
-  return { ...totals, notifications };
+  return { ...totals, notifications, meetings };
 }
 
 function systemSession(branchId: string): Session {

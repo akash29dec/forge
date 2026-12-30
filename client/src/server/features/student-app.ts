@@ -15,6 +15,7 @@ import { itemSyncSql } from "./student-app-items";
 import { studentAppMediaRoutes } from "./student-app-media";
 import { bookingSyncSql, leaveSyncSql, slotSyncSql } from "./student-app-slots";
 import { courseSyncSql, myCourseSyncSql } from "./course-sales";
+import { meetingSyncSql } from "./meetings";
 import { aimSql, ownMedia, ref, student } from "./student-app-shared";
 import {
   ACADEMY_GROUP, APP_SCREENS, BACKGROUND_KEYS, GROUP_ID, MAX_GROUP_RULES, CARD_STYLES, CARD_TYPES, CHAT_MEDIA, ENTRANCES, FONTS, LINK_ICONS, MAX_MENU_ITEMS, MENU_ICONS, SECTION_TYPES, SPEEDS, TEXT_SIZES, THEMES, UPI_ID,
@@ -413,7 +414,8 @@ const syncSql = `
         WHERE a.branch_id=$1 AND a.member_id=$2 AND a.status IN ('created','active','pending','halted','paused')),
       'bookings',${bookingSyncSql},
       'leave',${leaveSyncSql},
-      'courses',${myCourseSyncSql}
+      'courses',${myCourseSyncSql},
+      'meetings',${meetingSyncSql}
     ) AS body
   ), hashes AS (SELECT md5((SELECT body FROM content)::text) AS content,md5((SELECT body FROM me)::text) AS me)
   SELECT h.content AS "contentHash",CASE WHEN h.content IS DISTINCT FROM $5 THEN (SELECT body FROM content) END AS content,

@@ -13,9 +13,15 @@
     "binding": "ASSETS"
   },
   "durable_objects": {
-    "bindings": [{ "name": "CHAT", "class_name": "ChatRoom" }]
+    "bindings": [
+      { "name": "CHAT", "class_name": "ChatRoom" },
+      { "name": "MEETINGS", "class_name": "MeetingRoom" }
+    ]
   },
-  "migrations": [{ "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom"] }],
+  "migrations": [
+    { "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom"] },
+    { "tag": "meetings-v1", "new_sqlite_classes": ["MeetingRoom"] }
+  ],
   "triggers": {
     "crons": ["*/2 * * * *"]
   },

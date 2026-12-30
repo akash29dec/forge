@@ -34,6 +34,17 @@ export function buildFeed(content: AppContent, me: AppPersonal, now: number): Fe
       }
     }),
     ...content.courses.filter((c) => c.onSale).map((c) => inside({ key: `c-${c.id}`, at: Date.parse(c.createdAt), icon: "book", title: `New course: ${c.title}`, body: null, href: hrefFor("courses", c.id) })),
+    ...me.meetings.flatMap((m): FeedItem[] => {
+      const start = Date.parse(m.startsAt);
+      const live = { icon: "live" as const, href: hrefFor("live", m.id) };
+      const day = `${dayName(m.startsAt, zone, now)}, ${time(m.startsAt, zone)}`;
+      if (m.status === "cancelled") return [inside({ ...live, key: `mc-${m.id}`, at: Date.parse(m.cancelledAt ?? m.createdAt), title: `Cancelled: ${m.title}`, body: `It was planned for: ${day}.` })];
+      return [
+        inside({ ...live, key: `mi-${m.id}`, at: Date.parse(m.createdAt), title: `Live class: ${m.title}`, body: `You're invited. ${day}${m.host ? ` with ${m.host}` : ""}.` }),
+        ...(m.status === "live" ? [inside({ ...live, key: `ml-${m.id}`, at: Math.min(now, start), title: `${m.title} is live now`, body: "Tap to join." })]
+          : m.remindMinutes ? [inside({ ...live, key: `mr-${m.id}`, at: start - m.remindMinutes * 60_000, title: `${m.title} starts soon`, body: day })] : []),
+      ];
+    }),
     ...me.bookings.filter((b) => b.status === "cancelled").map((b) => inside({
       key: `b-${b.id}`, at: Date.parse(b.updatedAt), icon: "clock", title: `${b.name} is cancelled`, href: hrefFor("slots"),
       body: `The academy cancelled your booking for ${dayName(b.startsAt, zone, now)}, ${time(b.startsAt, zone)}.`,

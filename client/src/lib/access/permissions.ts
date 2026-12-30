@@ -53,6 +53,9 @@ export const PERMISSION_GROUPS = [
     { key: "batches.manage", label: "Create and edit batches, styles and levels", roles: management },
     { key: "chat.view", label: "Read and write in group chats", roles: all, hrefs: ["/chat"] },
     { key: "chat.manage", label: "Add or remove students from group chats and delete messages", roles: desk },
+    { key: "live.host", label: "Run the live classes they are host or co-host of", roles: all, hrefs: ["/live"] },
+    { key: "live.manage", label: "Schedule live classes, invite students and run every live class", roles: desk },
+    { key: "live.record", label: "Save live class recordings on their own computer", roles: management, sensitive: true },
   ] },
   { key: "money", label: "Fees and money", permissions: [
     { key: "billing.view", label: "See invoices, payments and autopay", roles: desk, hrefs: ["/billing"] },
@@ -116,6 +119,7 @@ const NEEDS: Partial<Record<Permission, readonly Permission[]>> = {
   "students.view": ["instructors.view"], "students.edit": ["students.view"],
   "students.enrol": ["students.view", "plans.view"], "students.cancel_enrolment": ["students.view"], "students.import_apply": ["students.import"],
   "classes.view": ["instructors.view"], "classes.manage": ["classes.view", "students.view"], "batches.manage": ["classes.view"], "chat.manage": ["chat.view", "students.view"],
+  "live.manage": ["live.host", "classes.view", "students.view"], "live.record": ["live.host"],
   "billing.collect": ["billing.view", "students.view"], "billing.void": ["billing.view"], "billing.refund": ["billing.view"],
   "plans.manage": ["plans.view"], "instructors.manage": ["instructors.view"], "inventory.manage": ["inventory.view"],
   "equipment.manage": ["equipment.view"], "messages.send": ["messages.manage"], "practice.manage": ["students.view"], "courses.manage": ["students.view"],

@@ -15,6 +15,7 @@ import { payInvoice, problemText, startAutopay, stopAutopay } from "./lib/reques
 import { hrefFor } from "./lib/route";
 import { TodayPlans, todayPlans, VideoGrid } from "./plans";
 import { CourseList, homeCourses } from "./courses";
+import { LiveList, nextMeetings } from "./live";
 import { ShoutCard } from "./shoutouts";
 import { Bookings, upcoming } from "./slots";
 import { askForDeletion, changePassword, markNoticesSeen, reply, replyFor, signOut, type AppData } from "./lib/store";
@@ -30,6 +31,7 @@ export function Home({ data, me, content, now }: ScreenProps) {
   const shouts = content.items.filter((item) => item.kind === "shoutout");
   const videos = content.items.filter((item) => item.kind === "video");
   const more = (href: string, label: string) => <a className="more" href={href}>{label}</a>;
+  const coming = nextMeetings(me, now).filter((m) => m.status !== "cancelled");
   // A null block has nothing to show, so its heading is left out too.
   const blocks: Record<SectionType, () => { body: ReactNode; action?: ReactNode } | null> = {
     banners: () => banners.some((b) => isLive(b, now)) ? { body: <Banners banners={banners} motion={settings.motion} now={now} /> } : null,
@@ -48,6 +50,7 @@ export function Home({ data, me, content, now }: ScreenProps) {
     announcements: () => announcements.length ? { body: <NoticeList items={announcements} zone={zone} limit={2} />, action: more(hrefFor("notices"), "All") } : null,
     attendance: () => ({ body: <AttendanceCalendar days={me.attendance} today={today} /> }),
     batches: () => ({ body: <Batches me={me} today={today} /> }),
+    live: () => coming.length ? { body: <LiveList items={coming.slice(0, 2)} zone={zone} now={now} />, action: more(hrefFor("live"), "All live classes") } : null,
     links: () => settings.links.length ? { body: <Links links={settings.links} /> } : null,
   };
   return (

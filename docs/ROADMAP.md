@@ -165,6 +165,8 @@ Gated on DLT and Meta approval (start in step 1).
 
 ### Phase 8: Live classes (goal 4)
 
+> Built in December 2026 on Cloudflare Realtime: classes, meetings and broadcasts, invitations and reminders, a waiting room, host controls, attendance and recording to a folder on the computer. See [LIVE_CLASSES.md](LIVE_CLASSES.md). Differences from the plan below: recording uses WebCodecs and writes straight into the chosen folder, and recording is for computers, not the Android app. Transcription is not built.
+
 - **Recommended: Cloudflare Realtime SFU + TURN** (1,000 GB/month free) with signalling through a Durable Object. Supports 1:1 and many-to-many; for big classes use a teacher-broadcast layout where students subscribe to the teacher at high quality and to each other at thumbnail quality (adaptive subscriptions).
 - Keep the existing Google Meet / Zoom delivery modes as a fallback.
 - **Alternative**: self-host LiveKit on a small VPS (roughly $5–10/month **(guess)**) if you want LiveKit's SDKs and recording features.

@@ -11,6 +11,7 @@
 export const SECTION_TYPES = [
   { type: "banners", label: "Banners", hint: "The sliding banners you publish", title: "", start: true },
   { type: "shortcuts", label: "Shortcuts", hint: "Round buttons for the first eight screens in the side menu", title: "", start: true },
+  { type: "live", label: "Live classes", hint: "The next live classes the student is invited to", title: "Live classes", start: true },
   { type: "cards", label: "Summary cards", hint: "Plans, end date, balance and attendance at a glance", title: "", start: true },
   { type: "bookings", label: "Booked slots", hint: "Slots the student has booked", title: "My bookings", start: true },
   { type: "shoutouts", label: "Shout outs", hint: "Top students and praise you publish", title: "Shout outs", start: true },
@@ -75,7 +76,7 @@ export interface AppLink { label: string; icon: (typeof LINK_ICONS)[number]; url
 
 export const MENU_ICONS = [
   "home", "megaphone", "calendar", "trophy", "wallet", "attendance", "user", ...LINK_ICONS, "video", "music", "book", "image", "gift", "star",
-  "award", "dumbbell", "food", "clock", "users", "chat", "leave", "bell",
+  "award", "dumbbell", "food", "clock", "users", "chat", "leave", "bell", "live",
 ] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 /** One line in the side menu: an app screen, or a link the academy added. */
@@ -118,6 +119,7 @@ export const APP_SCREENS = [
   { key: "videos", label: "Videos", icon: "video", start: true },
   { key: "courses", label: "Courses", icon: "book", start: true },
   { key: "chat", label: "Group chat", icon: "chat", start: true },
+  { key: "live", label: "Live classes", icon: "live", start: true },
   { key: "fees", label: "Payments", icon: "wallet", start: true },
   { key: "attendance", label: "Attendance", icon: "attendance", start: true },
   { key: "leave", label: "Leave", icon: "leave", start: true },
@@ -289,8 +291,8 @@ function normalizeMenu(value: unknown): AppMenuItem[] {
   for (const item of defaultMenu()) {
     if (menu.some((m) => m.target === item.target)) continue;
     if (item.target === "screen:home") menu.unshift(item);
-    // Courses came later than most saved menus, and a course nobody can find is no use, so it shows until staff hide it.
-    else menu.push({ ...item, visible: item.target === "screen:courses" });
+    // These came later than most saved menus, and a course or live class nobody can find is no use, so they show until staff hide them.
+    else menu.push({ ...item, visible: item.target === "screen:courses" || item.target === "screen:live" });
   }
   return menu;
 }
@@ -422,6 +424,12 @@ export interface AppMyCourses {
   waiting: string[];
 }
 
+/** A live class the student is invited to. */
+export interface AppMeeting {
+  id: string; title: string; details: string | null; format: "class" | "meeting" | "broadcast"; startsAt: string; endsAt: string; remindMinutes: number;
+  status: "scheduled" | "live" | "cancelled"; createdAt: string; cancelledAt?: string | null; host: string | null;
+}
+
 export interface AppBrand { name: string; shortName: string; tagline: string; logoDataUrl: string | null; palette: string[] }
 export interface AppContent {
   settings: AppSettings; banners: AppBanner[]; events: AppEvent[];
@@ -450,12 +458,13 @@ export interface AppPersonal {
   online: { pay: boolean; autopay: boolean } | null;
   autopay: { status: string; url: string | null; amountMinor: number; currency: string; nextChargeAt: string | null; updatedAt: string } | null;
   courses: AppMyCourses;
+  meetings: AppMeeting[];
 }
 /** Fills in what a copy saved by an older version of the app does not have. */
 export const readContent = (value: AppContent): AppContent =>
   ({ ...value, settings: normalizeSettings(value.settings), items: value.items ?? [], slots: value.slots ?? [], courses: value.courses ?? [] });
 export const readPersonal = (value: AppPersonal): AppPersonal => ({ ...value, bookings: value.bookings ?? [], leave: value.leave ?? [],
-  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null, courses: value.courses ?? { owned: [], done: [], waiting: [] },
+  payments: value.payments ?? [], online: value.online ?? null, autopay: value.autopay ?? null, courses: value.courses ?? { owned: [], done: [], waiting: [] }, meetings: value.meetings ?? [],
   chats: value.chats ?? (value.batches ?? []).map(({ id, name }) => ({ id, name })) });
 
 export interface SyncPart<T> { hash: string; data: T }

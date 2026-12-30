@@ -21,7 +21,7 @@ const me: AppPersonal = {
     { id: "i1", number: "INV-1", status: "issued", issueDate: "2026-12-01", dueDate: "2026-12-25", totalMinor: 150000, dueMinor: 100000, currency: "INR" },
     { id: "i2", number: "INV-2", status: "issued", issueDate: "2026-12-01", dueDate: "2027-01-25", totalMinor: 150000, dueMinor: 150000, currency: "INR" },
   ],
-  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] },
+  bookings: [], leave: [{ id: "l1", fromDate: "2026-12-28", toDate: "2026-12-29", reason: "Trip", status: "approved", staffNote: "Enjoy", decidedAt: "2026-12-18T06:00:00Z" }], payments: [], online: null, autopay: null, courses: { owned: [], done: [], waiting: [] }, meetings: [],
 };
 
 describe("Notifications under the bell", () => {

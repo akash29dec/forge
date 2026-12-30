@@ -34,8 +34,8 @@ describe("Student app design", () => {
     const menu = [{ target: "screen:fees", label: "Payment", icon: "wallet", visible: true }, { target: "https://youtube.com/@academy", label: "Videos", icon: "video", visible: true }];
     const saved = settingsInput({ ...design, menu, cards: [{ key: "balance", label: "Dues", visible: true }], look: { theme: "dark", cards: "academy", font: "friendly", size: "small" } });
     expect(saved.menu[0]).toMatchObject({ target: "screen:home", visible: true });
-    // Courses show up in menus saved before they existed, until staff hide them.
-    expect(saved.menu.filter((m) => m.visible).map((m) => m.label)).toEqual(["Home", "Payment", "Videos", "Courses"]);
+    // Courses and live classes show up in menus saved before they existed, until staff hide them.
+    expect(saved.menu.filter((m) => m.visible).map((m) => m.label)).toEqual(["Home", "Payment", "Videos", "Courses", "Live classes"]);
     expect(saved.cards.filter((c) => c.visible)).toEqual([{ key: "balance", label: "Dues", visible: true }]);
     expect(saved.look).toEqual({ theme: "dark", cards: "academy", font: "friendly", size: "small" });
     expect(settingsInput({ ...design, menu: [{ ...design.menu[0]!, visible: false }] }).menu[0]!.visible).toBe(true);

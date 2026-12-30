@@ -5,6 +5,7 @@ import { Animation, SPEED } from "./components";
 import { isPreview } from "./lib/mode";
 import { hideSplash, isNative, matchStatusBar, onBackButton, onResume } from "./lib/native";
 import { buildFeed, unreadCount } from "./lib/feed";
+import { onReminderTap, setReminders } from "./lib/reminders";
 import { goBack, hrefFor, parseRoute, useHash } from "./lib/route";
 import { setState, syncIfStale, syncOnUse, useApp, type AppData } from "./lib/store";
 import { applyTheme, useStill } from "./lib/theme";
@@ -12,6 +13,7 @@ import { useAppUpdate } from "./lib/update";
 import { SideMenu } from "./menu";
 import { Chats, ChatThread } from "./chat";
 import { CourseDetail, Courses } from "./courses";
+import { isAttending, LiveClass, LiveClasses, LiveStrip } from "./live";
 import { Plans, Videos } from "./plans";
 import { Attendance, Batch, Classes, EventDetail, Events, Fees, Home, Notices, Profile, type ScreenProps } from "./screens";
 import { ShoutOuts } from "./shoutouts";
@@ -89,7 +91,12 @@ export function App() {
 
   useEffect(() => { if (data.brand) document.title = data.brand.name; }, [data.brand]);
   useEffect(() => { if (data.phase !== "starting") hideSplash(); }, [data.phase]);
+  const meetings = data.me?.meetings;
+  useEffect(() => { if (data.phase === "ready" || data.phase === "signed-out") void setReminders(meetings ?? []).catch(() => undefined); }, [data.phase, meetings]);
+  useEffect(onReminderTap, []);
   useEffect(() => onBackButton(() => {
+    // Back puts the app behind the others and leaves the class running, as in a phone call.
+    if (isAttending()) return false;
     if (!menuOpen) return goBack();
     setMenuOpen(false);
     return true;
@@ -134,13 +141,14 @@ export function App() {
   const name = menu.find((m) => m.target === `screen:${route.screen}`)?.label ?? APP_SCREENS.find((s) => s.key === route.screen)!.label;
   const { screen, id } = route;
   // Screens with a second level: the back arrow leads to their list.
-  const nested = id && (screen === "events" || screen === "slots" || screen === "chat" || screen === "courses");
+  const nested = id && (screen === "events" || screen === "slots" || screen === "chat" || screen === "courses" || screen === "live");
   const body = screen === "home" ? <Home {...props} />
     : screen === "classes" ? <Classes {...props} />
       : screen === "batch" ? <Batch {...props} />
         : screen === "events" ? (id ? <EventDetail key={id} {...props} id={id} /> : <Events {...props} />)
           : screen === "slots" ? (id ? <SlotDetail {...props} id={id} /> : <Slots {...props} />)
             : screen === "chat" ? (id ? <ChatThread key={id} {...props} id={id} /> : <Chats {...props} />)
+              : screen === "live" ? (id ? <LiveClass key={id} {...props} id={id} /> : <LiveClasses {...props} />)
               : screen === "practice" || screen === "diet" ? <Plans key={screen} kind={screen} {...props} />
                 : screen === "shoutouts" ? <ShoutOuts {...props} />
                   : screen === "videos" ? <Videos {...props} />
@@ -166,6 +174,7 @@ export function App() {
         {data.needsSignIn ? <p className="strip"><span>Sign in again to get updates.</span><button type="button" onClick={() => setSigningIn(true)}>Sign in</button></p> : null}
         {update ? <p className="strip"><span>A new version is ready.</span><button type="button" onClick={update}>Update</button></p> : null}
         {data.notice ? <p className="strip" role="status"><span>{data.notice}</span><button type="button" onClick={() => setState({ notice: null })}>OK</button></p> : null}
+        {screen === "live" ? null : <LiveStrip me={me} now={now} />}
         {body}
       </main>
       <SideMenu open={menuOpen || previewMenu} data={data} items={menu} screen={screen} theme={theme}
