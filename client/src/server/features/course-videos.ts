@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { boolean as bool, integer, json, queryKeys, string } from "../api/input";
+import { boolean as bool, choice, integer, json, queryKeys, string } from "../api/input";
 import { conflict, invalid, missing } from "../api/problem";
 import { created, identify, type Context } from "../api/context";
 import { id } from "../platform/crypto";
@@ -10,6 +10,7 @@ import { deleteObjects, listObjects, mediaStore, presign, type MediaStore } from
 import { audit } from "../services/audit";
 import { roomFor, STORAGE_LIMIT_BYTES } from "./student-app-media";
 import { fileSize } from "../../lib/media/plan";
+import { FILE_LIMITS } from "../../lib/courses/terms";
 import { LINKS_PER_REQUEST, MAX_LESSON_BYTES, MAX_PIECE_BYTES, MAX_PIECES, pieceKey, SEAL_BYTES, type Piece } from "../../lib/courses/shared";
 
 /*
@@ -34,18 +35,24 @@ function requireStore(): MediaStore {
 
 const prefix = (branchId: string, videoId: string) => `course/${branchId}/${videoId}/`;
 
+/** True while a subchapter shows the video `v`, or holds it as a PDF, zip file or picture. */
+export const fileInUse = `EXISTS (SELECT 1 FROM forge.course_lessons l WHERE l.video_id=v.id OR l.items @> jsonb_build_array(jsonb_build_object('fileId',v.id)))`;
+
 async function startVideo(context: Context) {
   const a = identify(context);
   const body = await json(context, 2_048);
   const store = requireStore();
-  const hd = bool(body.hd, "HD");
+  // A "file" is a PDF, zip file or picture, cut and encrypted the same way.
+  const kind = body.kind === undefined ? "video" : choice(body.kind, "kind", ["video", "file"]);
+  const hd = kind === "video" ? bool(body.hd, "HD") : false;
   const bytes = integer(body.size, "size", 1);
+  if (kind === "file" && bytes > FILE_LIMITS.zip.bytes) invalid(`Keep one file under ${fileSize(FILE_LIMITS.zip.bytes)}.`);
   if (bytes > MAX_LESSON_BYTES) invalid(`This video would be about ${fileSize(bytes)}. Keep one lesson under ${fileSize(MAX_LESSON_BYTES)}: split it${hd ? ", or turn HD off" : ""}.`);
   const usedBytes = await roomFor(context, store, bytes);
   const videoId = id("cv");
   const key = randomBytes(32).toString("base64");
   await insert(context.db, "course_videos", {
-    id: videoId, branch_id: a.branchId, hd, bytes, key_ciphertext: encryptProviderSecret(key, KEY_CONTEXT(videoId)), created_by: a.userId, created_at: new Date(),
+    id: videoId, branch_id: a.branchId, kind, hd, bytes, key_ciphertext: encryptProviderSecret(key, KEY_CONTEXT(videoId)), created_by: a.userId, created_at: new Date(),
   });
   await audit(context, "course_video.upload_started", "course_video", videoId, { hd, bytes });
   return created(context, `/courses/videos/${videoId}`, { videoId, key, storage: { usedBytes, limitBytes: STORAGE_LIMIT_BYTES } });
@@ -84,12 +91,18 @@ async function finishVideo(context: Context) {
   // Sent as text: a long lesson has more pieces than the reader's limit on JSON parts allows.
   const pieces = piecesInput(parsePieces(string(body.pieces, "pieces", 120_000)));
   const mime = string(body.mime, "mime", 120);
-  if (!/^video\/mp4; ?codecs="[A-Za-z0-9., ]+"$/.test(mime)) invalid("This kind of video cannot be used.");
-  const init = string(body.init, "init", 40_000);
-  if (!/^[A-Za-z0-9+/]+=*$/.test(init)) invalid("Invalid video header.");
-  const seconds = integer(body.seconds, "seconds", 1, 86_400);
-  const row = await context.db.one<{ status: string }>("SELECT status FROM forge.course_videos WHERE id=$1 AND branch_id=$2", [videoId, a.branchId]);
+  const row = await context.db.one<{ status: string; kind: string }>("SELECT status,kind FROM forge.course_videos WHERE id=$1 AND branch_id=$2", [videoId, a.branchId]);
   if (row?.status !== "uploading") missing("This upload was stopped. Start it again.");
+  let init = "";
+  let seconds = 0;
+  if (row.kind === "file") {
+    if (!Object.values(FILE_LIMITS).some((limit) => limit.mimes.includes(mime))) invalid("This kind of file cannot be used.");
+  } else {
+    if (!/^video\/mp4; ?codecs="[A-Za-z0-9., ]+"$/.test(mime)) invalid("This kind of video cannot be used.");
+    init = string(body.init, "init", 40_000);
+    if (!/^[A-Za-z0-9+/]+=*$/.test(init)) invalid("Invalid video header.");
+    seconds = integer(body.seconds, "seconds", 1, 86_400);
+  }
   const stored = new Map((await listObjects(store, prefix(a.branchId, videoId))).map((file) => [file.key, file.bytes]));
   if (pieces.some(([, bytes], i) => stored.get(pieceKey(a.branchId, videoId, i)) !== bytes)) {
     conflict("Some of the video did not arrive. Upload it again.", "upload-incomplete");
@@ -114,7 +127,7 @@ function parsePieces(text: string): unknown {
 async function dropVideo(context: Context) {
   const a = identify(context);
   const row = await context.db.one(`
-    UPDATE forge.course_videos v SET status='removed' WHERE id=$1 AND branch_id=$2 AND NOT EXISTS (SELECT 1 FROM forge.course_lessons l WHERE l.video_id=v.id) RETURNING id
+    UPDATE forge.course_videos v SET status='removed' WHERE id=$1 AND branch_id=$2 AND NOT ${fileInUse} RETURNING id
   `, [context.params.id, a.branchId]);
   if (!row) missing("Video not found.");
   await purgeVideos(context, [{ id: context.params.id!, branchId: a.branchId }]);
@@ -140,7 +153,7 @@ export async function tidyCourseVideos(context: Context, store: MediaStore): Pro
   const old = await context.db.rows<{ id: string; branchId: string }>(`
     UPDATE forge.course_videos SET status='removed' WHERE id IN (
       SELECT v.id FROM forge.course_videos v WHERE v.status='removed' OR (v.created_at<now()-interval '48 hours'
-        AND NOT EXISTS (SELECT 1 FROM forge.course_lessons l WHERE l.video_id=v.id)) ORDER BY v.created_at LIMIT ${TIDY_AT_ONCE})
+        AND NOT ${fileInUse}) ORDER BY v.created_at LIMIT ${TIDY_AT_ONCE})
     RETURNING id,branch_id AS "branchId"
   `);
   if (old.length) await purgeVideos(context, old, store);

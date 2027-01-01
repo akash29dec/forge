@@ -406,7 +406,10 @@ export async function runMeetings(context: Context): Promise<{ reminders: number
 type StudentMeeting = Meeting & { invited: boolean; hostName: string };
 async function findForStudent(context: Context): Promise<{ meeting: StudentMeeting; memberId: string; branchId: string }> {
   const { branchId, memberId } = student(context);
-  const meeting = await context.db.one<StudentMeeting>(`SELECT ${fields},(m.access='everyone' OR forge.targets_reach(m.targets,$3)) AS invited FROM forge.meetings m WHERE m.id=$1 AND m.branch_id=$2`,
+  const meeting = await context.db.one<StudentMeeting>(`SELECT ${fields},(m.access='everyone' OR forge.targets_reach(m.targets,$3)
+    -- A live class inside a course the student has.
+    OR EXISTS (SELECT 1 FROM forge.course_lessons l JOIN forge.course_access x ON x.course_id=l.course_id AND x.member_id=$3 AND (x.ends_at IS NULL OR x.ends_at>now())
+      WHERE l.branch_id=m.branch_id AND l.items @> jsonb_build_array(jsonb_build_object('meetingId',m.id)))) AS invited FROM forge.meetings m WHERE m.id=$1 AND m.branch_id=$2`,
     [context.params.id, branchId, memberId]);
   if (!meeting) missing("This live class does not exist, or it belongs to another branch.");
   return { meeting, branchId, memberId };

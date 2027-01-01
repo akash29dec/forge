@@ -6,6 +6,7 @@
  * student app itself (to draw), so all three always agree. No framework or
  * server imports in here: the app bundle includes this file.
  */
+import type { CategoryPair, CourseOptions, LessonItem, Plan, PriceMode } from "../courses/terms";
 
 /** In the order a new academy starts with. `start` marks the ones switched on at first, to keep the home screen short. */
 export const SECTION_TYPES = [
@@ -76,7 +77,7 @@ export interface AppLink { label: string; icon: (typeof LINK_ICONS)[number]; url
 
 export const MENU_ICONS = [
   "home", "megaphone", "calendar", "trophy", "wallet", "attendance", "user", ...LINK_ICONS, "video", "music", "book", "image", "gift", "star",
-  "award", "dumbbell", "food", "clock", "users", "chat", "leave", "bell", "live",
+  "award", "dumbbell", "food", "clock", "users", "chat", "leave", "bell", "live", "download",
 ] as const;
 export type MenuIcon = (typeof MENU_ICONS)[number];
 /** One line in the side menu: an app screen, or a link the academy added. */
@@ -118,6 +119,7 @@ export const APP_SCREENS = [
   { key: "batch", label: "My batch", icon: "users", start: true },
   { key: "videos", label: "Videos", icon: "video", start: true },
   { key: "courses", label: "Courses", icon: "book", start: true },
+  { key: "downloads", label: "Offline downloads", icon: "download", start: true },
   { key: "chat", label: "Group chat", icon: "chat", start: true },
   { key: "live", label: "Live classes", icon: "live", start: true },
   { key: "fees", label: "Payments", icon: "wallet", start: true },
@@ -292,7 +294,7 @@ function normalizeMenu(value: unknown): AppMenuItem[] {
     if (menu.some((m) => m.target === item.target)) continue;
     if (item.target === "screen:home") menu.unshift(item);
     // These came later than most saved menus, and a course or live class nobody can find is no use, so they show until staff hide them.
-    else menu.push({ ...item, visible: item.target === "screen:courses" || item.target === "screen:live" });
+    else menu.push({ ...item, visible: item.target === "screen:courses" || item.target === "screen:live" || item.target === "screen:downloads" });
   }
   return menu;
 }
@@ -405,9 +407,12 @@ export interface AppLesson {
   id: string; section: string | null; title: string; notes: string | null;
   /** Anyone may watch it before buying. */
   preview: boolean;
-  /** Changes when the video is replaced. */
-  videoId: string; seconds: number; bytes: number;
+  /** Changes when the video is replaced. Null for a subchapter without one. */
+  videoId: string | null; seconds: number; bytes: number;
+  /** Notes, PDFs, quizzes and so on. Without the course only their names are sent. */
+  items?: AppLessonItem[];
 }
+export type AppLessonItem = Omit<LessonItem, "questions"> & { questionCount?: number };
 export interface AppCourse {
   id: string; title: string; summary: string | null; imageRef: string | null; background: string; priceMinor: number; currency: string;
   /** How long a buyer can watch; null means for good. */
@@ -415,13 +420,20 @@ export interface AppCourse {
   /** False for a hidden course the student already has. */
   onSale: boolean;
   createdAt: string; lessons: AppLesson[];
+  /** These are missing in copies saved by older versions of the app. */
+  priceMode?: PriceMode | null; plans?: Plan[]; expiresOn?: string | null; options?: CourseOptions;
+  featured?: boolean; isNew?: boolean; categories?: CategoryPair[]; faculty?: string[]; offers?: AppOffer[];
 }
+/** A coupon the academy shows to students. */
+export interface AppOffer { code: string; name: string | null; percentOff: number | null; amountOffMinor: number | null; minPriceMinor: number; endsAt: string | null }
 export interface AppMyCourses {
   owned: { courseId: string; endsAt: string | null }[];
   /** Lessons watched to the end. */
   done: string[];
   /** Courses with an open payment page. */
   waiting: string[];
+  /** Lessons of courses with a view limit. */
+  views?: Record<string, { views: number; seconds: number }>;
 }
 
 /** A live class the student is invited to. */

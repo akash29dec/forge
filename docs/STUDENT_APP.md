@@ -132,16 +132,37 @@ A mobile number is easy to guess for anyone who knows the student. Sign-in attem
 
 ## Courses
 
-Staff make courses on the **Courses** page (Studio in the sidebar; permission `courses.manage`). A course has a price (0 is free), an optional number of days to watch, and lessons grouped in chapters. A lesson can be a free preview. Students see published courses on their home screen and under Courses in the menu.
+Staff make courses on the **Courses** page (Studio in the sidebar; permission `courses.manage`), which has two parts: **My Courses** and **Manage Coupons**.
 
-**Turning it on:** apply `supabase/migrations/20261230000300_courses.sql` before deploying, set up [uploads](#uploads-optional), and install a new APK (it holds the part that locks lessons on the phone). Selling online also needs [Razorpay](PAYMENTS.md) with "students can pay" on.
+**Turning it on:** apply `supabase/migrations/20261230000300_courses.sql` and `20270101000100_course_builder.sql` before deploying, set up [uploads](#uploads-optional), and install a new APK (it holds the part that locks lessons on the phone and saves files). Selling online also needs [Razorpay](PAYMENTS.md) with "students can pay" on.
 
-### Uploading a lesson
+### The four steps
 
-- **HD is on by default** for lessons: 1080p at about 5 Mbps, about 38 MB a minute. With HD off it is 720p, about 13 MB a minute. This differs from chat, where HD is off and sends the original.
-- The video is converted and encrypted on the uploader's own computer. Keep the page open until it is done. Chrome or Edge on a computer works best; a browser that cannot convert a video says so.
-- One lesson may be up to 2 GB, about 50 minutes in HD or 2.5 hours without. The free 9 GB hold about 4 hours in HD or 12 hours without, shared with chat and other uploads.
-- Replacing a video makes new pieces with a new key; the old ones are removed from storage.
+1. **Basic information**: name, description, picture (link or upload), categories and subcategories (type a new one once, pick it afterwards), and who sees the course: **Public**, **only some students or batches**, or **Private** (nobody, until you give it to a student).
+2. **Edit price**: single validity, several plans, lifetime, or a fixed expiry date, each with price and discount. Advanced settings hold the handling charge, tax, printed material to post (the student gives an address), offline videos, what students may do with PDFs in the app and on the web, live classes, featured and new tags, videos on the web, and view or watch-time limits.
+3. **Add content**: chapters and subchapters. A subchapter has up to one video and up to 20 other things: notes, PDFs, links, pictures, zip files, quizzes, tests and live classes.
+4. **Review**: how students will see it, then **Publish**.
+
+Opening a published course gives Edit, Unpublish, Share, Featured, Manage coupons and Delete, with Students (give at the desk, mark material as sent), Attendance, Certificate and Faculty below. A course somebody has bought cannot be deleted, only unpublished.
+
+### Uploading
+
+Every file is made smaller and encrypted on the uploader's own computer before it leaves it.
+
+- **Videos**: **HD is on by default** (1080p at about 5 Mbps, about 38 MB a minute). With HD off it is 720p, about 13 MB a minute. This differs from chat, where HD is off and sends the original. One lesson may be up to 2 GB.
+- **Pictures** are shrunk unless **Compress** is unticked.
+- **PDFs**: **Compress** redraws each page as a picture, so the text can no longer be selected or searched. It is used only when the file gets smaller. Untick it to keep the text. Up to 50 MB.
+- **Zip files** are already compressed and go as they are, up to 100 MB.
+- Keep the page open until uploads finish. Chrome or Edge on a computer works best. The free 9 GB are shared with chat and other uploads (about 4 hours of HD video or 12 without).
+
+### What students get
+
+- A price for each plan with the tax and charges shown before paying, public coupons to tap, and an address form when material is posted.
+- PDFs are read inside the app. Depending on the course they can also keep a copy inside the app (listed under **Offline downloads** in the side menu) or save it to the phone (Android 10 or newer; on iPhone through the share sheet).
+- Quizzes show the right answers and can be repeated. Tests can have a time limit and a number of attempts, and are marked on the server.
+- A certificate, drawn on the phone, once the chosen share of lessons is finished.
+- A limit on views or watch time stops that course being saved offline. The app reports the watch time, so treat it as a deterrent, not a lock.
+- "View only" PDFs and "no videos on web" stop ordinary students, but no website can stop a determined one from copying what is on their screen.
 
 ### How lessons are protected
 
@@ -168,13 +189,13 @@ Google Play requires its own billing for digital courses sold inside the app. In
 - **Website and iPhone app** (`https://<your address>/app/`): price, coupon and Buy. The student pays on Razorpay's page and the course appears by itself; it is then also in the Android app after its next update.
 - **At the desk**: open the course, then Students, and give it for free or with an invoice.
 
-**Coupons** take a percentage or an amount off, for one course or all, with start and end dates and an optional number of uses. Each student can use a coupon once. A coupon that makes the course free skips the payment.
+**Coupons** take a percentage or an amount off, with a start and an end (or no end), for all courses (optionally only above a minimum order value) or for chosen ones. They have an offer name and code, a total number of uses (or unlimited), uses per student, and can be limited to batches. A **public** coupon is listed on the course page; a **private** one works only when typed. The coupon's page shows who used it and when. A coupon that makes the course free skips the payment.
 
 ### What it costs
 
 No new service. A saved lesson is downloaded from R2 once (R2 does not charge for downloads) and played from the phone after that. The course list travels in the app's normal update. Opening a lesson online costs one API request, and one more for each 100 pieces (about 13 minutes) after that.
 
-**Not built:** certificates, quizzes, PDF lessons, reviews, referral codes, a watermark with the student's name, and Google Play billing.
+**Not built:** reviews, referral codes, a watermark with the student's name, and Google Play billing.
 
 ## Not built
 

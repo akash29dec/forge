@@ -166,7 +166,7 @@ describe.skipIf(!url)("Courses on a real database", () => {
   it("publishes only a course with a video, and hides drafts from students", async () => {
     const memberId = await student();
     const { id } = await call<{ id: string }>("POST", "/courses", { body: { title: "Empty", priceMinor: 0 } });
-    await expect(call("PATCH", "/courses/{id}", { id, version: 1, body: { status: "published" } })).rejects.toThrow(/at least one lesson/);
+    await expect(call("PATCH", "/courses/{id}", { id, version: 1, body: { status: "published" } })).rejects.toThrow(/at least one subchapter/);
     const draft = await course({}, false);
     expect((await sync(memberId)).courses.map((c) => c.id)).not.toContain(draft.id);
     await expect(buy(draft.id, memberId)).rejects.toThrow(/not on sale/);
@@ -272,7 +272,7 @@ describe.skipIf(!url)("Courses on a real database", () => {
     expect(items.map((i) => i.source).sort()).toEqual(["desk", "free"]);
     await call("POST", "/courses/{id}/students/{memberId}/remove", { params: { id: c.id, memberId: a } });
     await expect(watch(c.lessonId, a)).rejects.toThrow(/don't have/);
-    await expect(call("DELETE", "/courses/{id}", { id: c.id })).rejects.toThrow(/Hide it/);
+    await expect(call("DELETE", "/courses/{id}", { id: c.id })).rejects.toThrow(/Unpublish it/);
   });
 
   it("keeps a hidden course open for those who have it, ends timed access, and saves progress", async () => {
@@ -320,5 +320,191 @@ describe.skipIf(!url)("Courses on a real database", () => {
     await call("PUT", "/courses/{id}/order", { id: c.id, body: { ids: [second, c.lessonId] } });
     expect((await call<{ lessons: { id: string }[] }>("GET", "/courses/{id}", { id: c.id })).lessons.map((l) => l.id)).toEqual([second, c.lessonId]);
     await expect(call("PUT", "/courses/{id}/order", { id: c.id, body: { ids: [second, "les_other"] } })).rejects.toThrow(/changed/);
+  });
+
+  // ---------- The course builder ----------
+
+  const lessonItems = (lessonId: string, version: number, items: object[]) => call<{ items: { id: string; type: string }[] }>("PATCH", "/courses/lessons/{id}", { id: lessonId, version, body: { items } });
+  const give = (id: string, memberId: string, extra: object = {}) => call("POST", "/courses/{id}/students", { id, body: { memberId, how: "free", ...extra } });
+  async function file(bytes = "%PDF-1.4 footwork chart") {
+    const { videoId, key } = await call<{ videoId: string; key: string }>("POST", "/courses/videos", { body: { kind: "file", size: 100 } });
+    const { urls } = await call<{ urls: string[] }>("POST", "/courses/videos/{id}/links", { id: videoId, body: { from: 0 } });
+    const sealed = await sealPiece(await importKey(fromBase64(key), "encrypt"), videoId, 0, new TextEncoder().encode(bytes));
+    await fakeFetch(urls[0]!, { method: "PUT", body: sealed });
+    await call("POST", "/courses/videos/{id}/finish", { id: videoId, body: { mime: "application/pdf", pieces: JSON.stringify([[0, sealed.byteLength]]) } });
+    return videoId;
+  }
+
+  it("sells the chosen plan with its discount, coupon, tax and handling charge, on one invoice", async () => {
+    const memberId = await student();
+    const c = await course({
+      priceMode: "multiple", plans: [{ count: 3, unit: "month", priceMinor: 300000, discountMinor: 50000 }, { count: 6, unit: "month", priceMinor: 500000 }],
+      options: { tax: { on: true, percent: 18, inclusive: false }, handling: { academyPays: false, percent: 2 } },
+    });
+    const read = await call<{ plans: { id: string }[]; priceMinor: number }>("GET", "/courses/{id}", { id: c.id });
+    expect(read.priceMinor).toBe(250000);
+    const planId = read.plans[0]!.id;
+    const ask = (body: object) => call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(memberId), body });
+    await expect(ask({})).rejects.toThrow(/Choose a plan/);
+    await coupon({ code: `plan${run}`, percentOff: 20, scope: "specific", courseIds: [c.id] });
+    const quote = await call("POST", "/app/courses/{id}/price", { id: c.id, as: studentLogin(memberId), body: { planId, couponCode: `plan${run}` } });
+    // 2500 less 20% is 2000, 18% tax makes 2360, and 2% on that is 47.20.
+    expect(quote).toMatchObject({ listMinor: 250000, discountMinor: 50000, baseMinor: 200000, taxMinor: 36000, feeMinor: 4720, totalMinor: 240720 });
+    await ask({ planId, couponCode: `plan${run}` });
+    expect(newestLink().amount).toBe(240720);
+    await pay(newestLink());
+    const { me } = await sync(memberId);
+    expect(me.invoices).toMatchObject([{ status: "paid", dueMinor: 0, totalMinor: 240720 }]);
+    const lines = await sql<{ amount: string }>("SELECT l.amount_minor AS amount FROM forge.invoice_lines l JOIN forge.invoices i ON i.id=l.invoice_id WHERE i.member_id=$1 ORDER BY l.amount_minor DESC", [memberId]);
+    expect(lines.map((l) => Number(l.amount))).toEqual([200000, 36000, 4720]);
+    const days = (Date.parse(me.courses.owned[0]!.endsAt!) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(87);
+    expect(days).toBeLessThan(93);
+  });
+
+  it("ends everyone's access on the course expiry date, and stops selling after it", async () => {
+    const memberId = await student();
+    const soon = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10);
+    await expect(course({ priceMode: "expiry", expiresOn: "2020-01-01", plans: [{ priceMinor: 0 }] })).rejects.toThrow(/has not passed/);
+    const c = await course({ priceMode: "expiry", expiresOn: soon, plans: [{ priceMinor: 0 }] });
+    await call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(memberId), body: {} });
+    const { me } = await sync(memberId);
+    const ends = Date.parse(me.courses.owned[0]!.endsAt!);
+    // Midnight after the chosen day in Kolkata.
+    expect(new Date(ends).toISOString()).toBe(`${soon}T18:30:00.000Z`);
+    await sql("UPDATE forge.courses SET expires_on=current_date-2 WHERE id=$1", [c.id]);
+    const other = await student();
+    expect((await sync(other)).courses.map((x) => x.id)).not.toContain(c.id);
+    await expect(call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(other), body: {} })).rejects.toThrow(/not on sale/);
+  });
+
+  it("shows an exclusive course only to the chosen students and batches, and a private one to nobody", async () => {
+    const [inBatch, chosen, outside] = [await student(), await student(), await student()];
+    const batchId = `bat_${run}`;
+    await sql("INSERT INTO forge.dance_styles (id,branch_id,name) VALUES ($1,$2,'Kathak')", [`sty_${run}`, B]);
+    await sql("INSERT INTO forge.batches (id,branch_id,name,style_id,weekdays,start_time,duration_minutes,capacity,starts_on,created_by) VALUES ($1,$2,'Evening',$3,'{1}','17:00',60,30,current_date,'x')", [batchId, B, `sty_${run}`]);
+    await sql("INSERT INTO forge.batch_members (batch_id,member_id,branch_id,joined_on,created_by) VALUES ($1,$2,$3,current_date,'x')", [batchId, inBatch, B]);
+    const c = await course({ priceMinor: 0, visibility: "selected", audience: { batches: [batchId], members: [chosen] } });
+    const sees = async (memberId: string) => (await sync(memberId)).courses.some((x) => x.id === c.id);
+    expect([await sees(inBatch), await sees(chosen), await sees(outside)]).toEqual([true, true, false]);
+    await expect(call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(outside), body: {} })).rejects.toThrow(/not on sale/);
+    expect(await call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(inBatch), body: {} })).toEqual({ owned: true });
+
+    await call("PATCH", "/courses/{id}", { id: c.id, version: 2, body: { visibility: "private" } });
+    expect(await sees(chosen)).toBe(false);
+    await give(c.id, chosen);
+    expect(await sees(chosen)).toBe(true);
+    await expect(call("PATCH", "/courses/{id}", { id: c.id, version: 3, body: { visibility: "selected", audience: { batches: [], members: [] } } })).rejects.toThrow(/Choose the students/);
+  });
+
+  it("opens PDFs only as the course allows, and never sends contents to someone without the course", async () => {
+    const [owner, stranger] = [await student(), await student()];
+    const c = await course();
+    const fileId = await file();
+    const saved = await lessonItems(c.lessonId, 1, [{ type: "pdf", title: "Chart", fileId }, { type: "link", title: "Music", url: "https://example.com/song" }]);
+    const pdf = saved.items[0]!.id;
+    const open = (memberId: string, query = "") => call<VideoTicket>("GET", "/app/lessons/{id}/files/{itemId}", { params: { id: c.lessonId, itemId: pdf }, as: studentLogin(memberId), query });
+    await expect(open(stranger)).rejects.toThrow(/don't have/);
+    const locked = (await sync(stranger)).courses.find((x) => x.id === c.id)!.lessons[0]!;
+    expect(JSON.stringify(locked.items)).not.toMatch(/example\.com|fileId/);
+    await give(c.id, owner);
+    expect((await sync(owner)).courses.find((x) => x.id === c.id)!.lessons[0]!.items).toMatchObject([{ fileId }, { url: "https://example.com/song" }]);
+    expect((await open(owner, "?on=app")).urls).toHaveLength(1);
+    await expect(open(owner, "?on=web")).rejects.toThrow(/academy's app/);
+    await expect(open(owner, "?on=app&save=1")).rejects.toThrow(/not saved|read but not saved/);
+    await call("PATCH", "/courses/{id}", { id: c.id, version: 2, body: { options: { pdfApp: "device", pdfWeb: "view" } } });
+    expect((await open(owner, "?on=app&save=1")).urls).toHaveLength(1);
+    await expect(open(owner, "?on=web&save=1")).rejects.toThrow(/not saved|read but not saved/);
+
+    // The same file cannot be put in two places, and a removed one leaves storage.
+    const { id: second } = await call<{ id: string }>("POST", "/courses/{id}/lessons", { id: c.id, body: { title: "Two" } });
+    await expect(lessonItems(second, 1, [{ type: "pdf", title: "Again", fileId }])).rejects.toThrow(/not ready/);
+    await lessonItems(c.lessonId, 2, []);
+    expect([...bucket.keys()].filter((k) => k.includes(fileId))).toHaveLength(0);
+  });
+
+  it("marks quizzes on the server, keeps the answers back and counts test attempts", async () => {
+    const memberId = await student();
+    const c = await course();
+    const questions = [{ q: "Taal with 16 beats?", options: ["Teentaal", "Dadra"], answer: 0 }, { q: "Dadra has", options: ["6", "8"], answer: 0 }];
+    const saved = await lessonItems(c.lessonId, 1, [{ type: "quiz", title: "Practice", questions }, { type: "test", title: "Level 1", questions, attempts: 1, minutes: 5, passPercent: 100 }]);
+    const [quiz, test] = saved.items;
+    await give(c.id, memberId);
+    expect(JSON.stringify((await sync(memberId)).courses)).not.toContain("Teentaal");
+    const at = (itemId: string) => ({ params: { id: c.lessonId, itemId }, as: studentLogin(memberId) });
+    const opened = await call("GET", "/app/lessons/{id}/quiz/{itemId}", at(quiz!.id));
+    expect(JSON.stringify(opened)).not.toContain("answer");
+    expect(await call("POST", "/app/lessons/{id}/quiz/{itemId}", { ...at(quiz!.id), body: { answers: [0, 1] } })).toMatchObject({ score: 1, total: 2, passed: false, correct: [0, 0] });
+    await expect(call("POST", "/app/lessons/{id}/quiz/{itemId}", { ...at(test!.id), body: { answers: [0, 0] } })).rejects.toThrow(/time/);
+    await call("GET", "/app/lessons/{id}/quiz/{itemId}", at(test!.id));
+    // Reopening keeps the running attempt.
+    await call("GET", "/app/lessons/{id}/quiz/{itemId}", at(test!.id));
+    expect(await call("POST", "/app/lessons/{id}/quiz/{itemId}", { ...at(test!.id), body: { answers: [0, 0] } })).toMatchObject({ score: 2, passed: true, correct: null });
+    await expect(call("GET", "/app/lessons/{id}/quiz/{itemId}", at(test!.id))).rejects.toThrow(/attempts/);
+    const { items } = await call<{ items: { attempts: number; passed: number }[] }>("GET", "/courses/{id}/students", { id: c.id });
+    expect(items[0]).toMatchObject({ attempts: 2, passed: 1 });
+  });
+
+  it("stops after the allowed views, refuses saving, and gives a certificate when enough is finished", async () => {
+    const memberId = await student();
+    const c = await course({ options: { restrict: { on: true, maxViews: 2 }, certificate: { on: true, percent: 100, signer: "Asha" } } });
+    await give(c.id, memberId);
+    const open = (query = "") => call("GET", "/app/lessons/{id}/video", { id: c.lessonId, as: studentLogin(memberId), query });
+    await expect(open("?save=1")).rejects.toThrow(/cannot be saved/);
+    await open();
+    await open("?from=1");
+    await open();
+    await expect(open()).rejects.toThrow(/as often as/);
+    const certificate = () => call<{ number: string; student: string }>("POST", "/app/courses/{id}/certificate", { id: c.id, as: studentLogin(memberId) });
+    await expect(certificate()).rejects.toThrow(/Finish 100%/);
+    await call("PUT", "/app/lessons/done", { as: studentLogin(memberId), body: { lessonIds: [c.lessonId] } });
+    const first = await certificate();
+    expect(first.student).toBe("Meera Nair");
+    expect((await certificate()).number).toBe(first.number);
+    expect((await call<{ items: unknown[] }>("GET", "/courses/{id}/certificates", { id: c.id })).items).toHaveLength(1);
+  });
+
+  it("offers public coupons to the right students and reports who used them", async () => {
+    const memberId = await student();
+    const c = await course({ categories: [{ category: "Kathak", subcategory: "Footwork" }] });
+    const cheap = await course({ priceMinor: 20000 });
+    const made = await coupon({ code: `offer${run}`, name: "Diwali offer", percentOff: 10, minPriceMinor: 50000, perStudent: 1, visible: true });
+    await coupon({ code: `hidden${run}`, percentOff: 30, visible: false });
+    const offers = async (courseId: string) => ((await sync(memberId)).courses.find((x) => x.id === courseId)!.offers ?? []).map((o) => o.code);
+    expect(await offers(c.id)).toContain(`OFFER${run}`.toUpperCase());
+    expect(await offers(c.id)).not.toContain(`HIDDEN${run}`.toUpperCase());
+    await expect(buy(cheap.id, memberId, `offer${run}`)).rejects.toThrow(/below/);
+    await buy(c.id, memberId, `offer${run}`);
+    await pay(newestLink());
+    const detail = await call<{ usage: { name: string; paidMinor: number }[]; assigned: { id: string }[] }>("GET", "/courses/coupons/{id}", { id: made.id });
+    expect(detail.usage).toMatchObject([{ name: "Meera Nair", paidMinor: 90000 }]);
+    expect(detail.assigned.map((a) => a.id)).toContain(c.id);
+    expect(detail.assigned.map((a) => a.id)).not.toContain(cheap.id);
+    const listed = await call<{ categories: { category: string; subcategory: string }[] }>("GET", "/courses");
+    expect(listed.categories).toEqual(expect.arrayContaining([{ category: "Kathak", subcategory: "" }, { category: "Kathak", subcategory: "Footwork" }]));
+  });
+
+  it("asks for an address when the course sends printed material, and lets staff mark it sent", async () => {
+    const memberId = await student();
+    const c = await course({ options: { shipping: { on: true, days: 10 } } });
+    const body = { address: { name: "Meera", phone: "+91 98765 43210", line1: "12 MG Road", city: "Pune", state: "Maharashtra", pincode: "411001" } };
+    await expect(call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(memberId), body: {} })).rejects.toThrow(/Enter the name/);
+    await call("POST", "/app/courses/{id}/buy", { id: c.id, as: studentLogin(memberId), body });
+    await pay(newestLink());
+    await call("POST", "/courses/{id}/students/{memberId}/shipped", { params: { id: c.id, memberId }, body: { shipped: true } });
+    const { items } = await call<{ items: { address: { city: string }; shippedAt: string | null }[] }>("GET", "/courses/{id}/students", { id: c.id });
+    expect(items[0]!.address.city).toBe("Pune");
+    expect(items[0]!.shippedAt).toBeTruthy();
+  });
+
+  it("renames a chapter and adds a subchapter at the end of its own chapter", async () => {
+    const c = await course();
+    const add = (title: string, section: string) => call<{ id: string }>("POST", "/courses/{id}/lessons", { id: c.id, body: { title, section } });
+    const other = await add("Mudras", "Week 2");
+    const late = await add("More adavus", "Week 1");
+    const read = async () => (await call<{ lessons: { id: string; section: string }[] }>("GET", "/courses/{id}", { id: c.id })).lessons;
+    expect((await read()).map((l) => l.id)).toEqual([c.lessonId, late.id, other.id]);
+    await call("PUT", "/courses/{id}/chapters", { id: c.id, body: { from: "Week 1", to: "Footwork" } });
+    expect((await read()).map((l) => l.section)).toEqual(["Footwork", "Footwork", "Week 2"]);
   });
 });

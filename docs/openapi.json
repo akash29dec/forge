@@ -6632,6 +6632,28 @@
             "description": "OK"
           }
         }
+      },
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One coupon and who used it (management)",
+        "operationId": "GetCourseCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/v1/courses/{id}/students": {
@@ -7289,6 +7311,282 @@
           },
           "required": true
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/options": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Batches, instructors and live classes offered on the course screens (management)",
+        "operationId": "GetCourseOptions",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/chapters": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Rename a chapter (management)",
+        "operationId": "RenameCourseChapter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/students/{memberId}/shipped": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Mark printed course material as sent (management)",
+        "operationId": "MarkCourseMaterialSent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/certificates": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Certificates issued for a course (management)",
+        "operationId": "ListCourseCertificates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/lessons/{id}/files/{itemId}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A PDF, zip file or picture of a lesson, as encrypted pieces (student)",
+        "operationId": "OpenLessonFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/lessons/{id}/quiz/{itemId}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Quiz or test questions (student)",
+        "operationId": "OpenLessonQuiz",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Send quiz or test answers (student)",
+        "operationId": "SubmitLessonQuiz",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/lessons/{id}/watched": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Report time watched on a lesson with a watch limit (student)",
+        "operationId": "ReportLessonWatched",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/courses/{id}/certificate": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get the certificate for a finished course (student)",
+        "operationId": "IssueCourseCertificate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"

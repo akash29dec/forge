@@ -1,12 +1,13 @@
 import { importKey, sealPiece } from "./cipher";
 import { prepareLesson } from "./prepare";
 import { fromBase64, type Piece, type PieceLinks } from "./shared";
+import { FILE_PIECE_BYTES } from "./terms";
 
 /** What the upload needs from the server. */
 export interface UploadApi {
-  start: (input: { hd: boolean; size: number }) => Promise<{ videoId: string; key: string }>;
+  start: (input: { hd?: boolean; size: number; kind?: "video" | "file" }) => Promise<{ videoId: string; key: string }>;
   links: (videoId: string, from: number) => Promise<PieceLinks>;
-  finish: (videoId: string, input: { mime: string; init: string; seconds: number; pieces: string }) => Promise<UploadedVideo>;
+  finish: (videoId: string, input: { mime: string; init?: string; seconds?: number; pieces: string }) => Promise<UploadedVideo>;
   drop: (videoId: string) => Promise<unknown>;
 }
 export interface UploadedVideo { videoId: string; seconds: number; bytes: number }
@@ -90,6 +91,42 @@ export async function uploadLesson(file: File, { hd, signal, onState, api }: { h
     throw failure ?? error;
   } finally {
     signal.removeEventListener("abort", cancel);
+  }
+}
+
+/**
+ * Encrypts and sends a PDF, zip file or picture the same way as a video: nothing
+ * readable leaves this device, and the server keeps the key.
+ */
+export async function uploadFile(file: Blob, { mime, signal, onProgress, api }: { mime: string; signal: AbortSignal; onProgress: (done: number) => void; api: UploadApi }): Promise<{ fileId: string; bytes: number }> {
+  signal.throwIfAborted();
+  const { videoId, key } = await api.start({ kind: "file", size: file.size });
+  try {
+    const cipher = await importKey(fromBase64(key), "encrypt");
+    const pieces: Piece[] = [];
+    let urls: string[] = [];
+    let from = 0;
+    for (let index = 0, at = 0; at < file.size; index++, at += FILE_PIECE_BYTES) {
+      if (index >= from + urls.length) ({ urls, from } = await api.links(videoId, index));
+      const sealed = await sealPiece(cipher, videoId, index, await file.slice(at, at + FILE_PIECE_BYTES).arrayBuffer());
+      for (let attempt = 0; ; attempt++) {
+        signal.throwIfAborted();
+        const status = await fetch(urls[index - from]!, { method: "PUT", body: sealed, signal }).then((r) => r.status, () => 0);
+        signal.throwIfAborted();
+        if (status >= 200 && status < 300) break;
+        const wait = RETRY_AFTER[attempt];
+        if (wait === undefined) throw new Error(status ? `The storage refused the upload (${status}). Check the R2 settings in docs/STUDENT_APP.md.` : "The connection was lost. Try the upload again when it is back.");
+        await pause(wait, signal);
+      }
+      pieces.push([index, sealed.byteLength]);
+      onProgress(Math.min(1, (at + FILE_PIECE_BYTES) / file.size));
+    }
+    const done = await api.finish(videoId, { mime, pieces: JSON.stringify(pieces) });
+    return { fileId: done.videoId, bytes: done.bytes };
+  } catch (error) {
+    void api.drop(videoId).catch(() => undefined);
+    signal.throwIfAborted();
+    throw error;
   }
 }
 

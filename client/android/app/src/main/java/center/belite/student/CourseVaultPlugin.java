@@ -1,5 +1,11 @@
 package center.belite.student;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -9,9 +15,13 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -21,7 +31,8 @@ import javax.crypto.spec.GCMParameterSpec;
  * Locks the keys of saved course videos with a key that lives in the phone's own
  * key store. That key cannot be copied off the phone, so a saved lesson is of no
  * use anywhere else. Also keeps screenshots and screen recorders out while a
- * lesson plays.
+ * lesson plays, and saves the course files an academy lets students keep into the
+ * Download folder.
  */
 @CapacitorPlugin(name = "CourseVault")
 public class CourseVaultPlugin extends Plugin {
@@ -81,6 +92,73 @@ public class CourseVaultPlugin extends Plugin {
             else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
             call.resolve();
         });
+    }
+
+    private static class Saving {
+        Uri uri;
+        OutputStream out;
+    }
+
+    private final Map<String, Saving> saving = new HashMap<>();
+
+    /** Starts a file in the Download folder. It stays hidden until it is complete. */
+    @PluginMethod
+    public void saveStart(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.reject("Saving files to the phone needs Android 10 or newer.");
+            return;
+        }
+        try {
+            ContentResolver files = getContext().getContentResolver();
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.DISPLAY_NAME, call.getString("name", "file"));
+            values.put(MediaStore.Downloads.MIME_TYPE, call.getString("mime", "application/octet-stream"));
+            values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+            values.put(MediaStore.Downloads.IS_PENDING, 1);
+            Saving file = new Saving();
+            file.uri = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+            file.out = files.openOutputStream(file.uri);
+            String id = UUID.randomUUID().toString();
+            saving.put(id, file);
+            answer(call, id);
+        } catch (Exception error) {
+            call.reject("The file could not be saved to this phone.");
+        }
+    }
+
+    @PluginMethod
+    public void saveAppend(PluginCall call) {
+        Saving file = saving.get(call.getString("id", ""));
+        try {
+            file.out.write(Base64.decode(call.getString("data", ""), Base64.NO_WRAP));
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("The file could not be saved. Check that the phone has room.");
+        }
+    }
+
+    /** Shows the finished file, or removes a half-written one. */
+    @PluginMethod
+    public void saveEnd(PluginCall call) {
+        Saving file = saving.remove(call.getString("id", ""));
+        if (file == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            call.resolve();
+            return;
+        }
+        try {
+            file.out.close();
+            ContentResolver files = getContext().getContentResolver();
+            if (Boolean.TRUE.equals(call.getBoolean("ok", false))) {
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.Downloads.IS_PENDING, 0);
+                files.update(file.uri, done, null, null);
+            } else {
+                files.delete(file.uri, null, null);
+            }
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("The file could not be saved to this phone.");
+        }
     }
 
     private static void answer(PluginCall call, String value) {

@@ -46,7 +46,12 @@ export function Home({ data, me, content, now }: ScreenProps) {
     events: () => events.some((e) => Date.parse(e.endsAt) > now)
       ? { body: <EventList events={events} me={me} now={now} replies={(id) => replyFor(id, data)} limit={3} />, action: more(hrefFor("events"), "All events") } : null,
     fees: () => ({ body: <FeeSummary me={me} today={today} /> }),
-    courses: () => homeCourses(content, me).length ? { body: <CourseList courses={homeCourses(content, me).slice(0, 2)} me={me} data={data} />, action: more(hrefFor("courses"), "All courses") } : null,
+    courses: () => {
+      const list = homeCourses(content, me);
+      // Every featured course, up to four; otherwise the first two.
+      const shown = list.slice(0, Math.max(2, Math.min(4, list.filter((c) => c.featured).length)));
+      return list.length ? { body: <CourseList courses={shown} me={me} data={data} />, action: more(hrefFor("courses"), "All courses") } : null;
+    },
     announcements: () => announcements.length ? { body: <NoticeList items={announcements} zone={zone} limit={2} />, action: more(hrefFor("notices"), "All") } : null,
     attendance: () => ({ body: <AttendanceCalendar days={me.attendance} today={today} /> }),
     batches: () => ({ body: <Batches me={me} today={today} /> }),

@@ -6,17 +6,19 @@ import { Field, inputClass, labelClass } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { AdminCourse, CoursesApi, CourseStudent } from "@/lib/courses/admin-api";
+import type { CoursesApi, CourseStudent, FullCourse } from "@/lib/courses/admin-api";
+import { addressText, planPrice, planValidity, validityText } from "@/lib/courses/terms";
 import { formatMoneyMinor } from "@/lib/format";
 
 /** Who has the course, and giving it to someone who pays at the desk or gets it free. */
 export function CourseStudents({ api, course, zone, busy, run, onError, onChange }: {
-  api: CoursesApi; course: AdminCourse; zone: string; busy: boolean; run: (task: () => Promise<string | null>) => Promise<void>; onError: (message: string) => void; onChange: () => Promise<unknown>;
+  api: CoursesApi; course: FullCourse; zone: string; busy: boolean; run: (task: () => Promise<string | null>) => Promise<void>; onError: (message: string) => void; onChange: () => Promise<unknown>;
 }) {
   const [students, setStudents] = useState<CourseStudent[] | null>(null);
   const [chosen, setChosen] = useState({ id: "", name: "" });
-  const [how, setHow] = useState<"free" | "invoice">(course.priceMinor ? "invoice" : "free");
+  const [how, setHow] = useState<"free" | "invoice">(course.plans.some((p) => planPrice(p)) ? "invoice" : "free");
   const [coupon, setCoupon] = useState("");
+  const [planId, setPlanId] = useState(course.plans[0]?.id ?? "");
   const [removing, setRemoving] = useState<CourseStudent | null>(null);
   const [now] = useState(() => Date.now());
   const load = useCallback(() => api.students(course.id).then(setStudents, (problem: unknown) => onError(problem instanceof Error ? problem.message : "Could not load the students.")), [api, course.id, onError]);
@@ -35,7 +37,7 @@ export function CourseStudents({ api, course, zone, busy, run, onError, onChange
           e.preventDefault();
           if (!chosen.id) return onError("Choose a student first.");
           void run(async () => {
-            const result = await api.give(course.id, { memberId: chosen.id, how, couponCode: how === "invoice" ? coupon.trim() || null : null, ...(api.demo ? { name: chosen.name } : {}) });
+            const result = await api.give(course.id, { memberId: chosen.id, how, planId: planId || null, couponCode: how === "invoice" ? coupon.trim() || null : null, ...(api.demo ? { name: chosen.name } : {}) });
             const name = chosen.name;
             setChosen({ id: "", name: "" });
             setCoupon("");
@@ -44,7 +46,14 @@ export function CourseStudents({ api, course, zone, busy, run, onError, onChange
           });
         }}>
           <MemberCombobox id="course-student" label="Student" placeholder="Name, code or phone" value={chosen.id} onChange={(id, option) => setChosen({ id, name: option?.displayName ?? "The student" })} />
-          {course.priceMinor ? (
+          {course.plans.length > 1 ? (
+            <Field id="course-plan" label="Plan">
+              <select id="course-plan" className={inputClass} value={planId} onChange={(e) => setPlanId(e.target.value)}>
+                {course.plans.map((p) => <option key={p.id} value={p.id}>{validityText(planValidity(p, course.expiresOn))} · {formatMoneyMinor(planPrice(p), course.currency)}</option>)}
+              </select>
+            </Field>
+          ) : null}
+          {course.priceMinor || course.plans.some((p) => planPrice(p)) ? (
             <fieldset>
               <legend className={labelClass}>Payment</legend>
               <div className="flex flex-wrap gap-x-6 text-sm">
@@ -69,7 +78,15 @@ export function CourseStudents({ api, course, zone, busy, run, onError, onChange
                     {paid(s)} · since {day(s.startsAt)}{s.endsAt ? ` · ${Date.parse(s.endsAt) <= now ? "ended" : "until"} ${day(s.endsAt)}` : ""}
                   </span>
                 </span>
-                <span className="text-xs">{s.lessonsDone} of {course.lessonCount} lessons watched</span>
+                <span className="text-xs">{s.lessonsDone} of {course.lessonCount} lessons finished</span>
+                {s.address ? (
+                  <span className="flex w-full flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+                    <span>Send to: {addressText(s.address)}</span>
+                    <label className="flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" className="size-5" checked={Boolean(s.shippedAt)} disabled={busy}
+                      onChange={(e) => { const shipped = e.target.checked; void run(async () => { await api.shipped(course.id, s.memberId, shipped); await load(); return shipped ? `Marked as sent to ${s.name}.` : "Marked as not sent."; }); }} />
+                      Material sent{s.shippedAt ? ` on ${day(s.shippedAt)}` : ""}</label>
+                  </span>
+                ) : null}
                 <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(s)}>Take away</Button>
               </li>
             ))}
