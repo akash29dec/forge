@@ -91,7 +91,7 @@ async function upsertProvider(context: Context) {
   const rawSecret = optional(input.secret, "secret", 400);
   const isRazorpay = category === "payment" && provider === "razorpay";
   const rawConfig = input.config == null ? {} : object(input.config);
-  const configObj = isRazorpay ? { studentPay: rawConfig.studentPay === true, autopay: rawConfig.autopay === true } : rawConfig;
+  const configObj = isRazorpay ? { studentPay: rawConfig.studentPay === true, autopay: rawConfig.autopay === true, androidSales: rawConfig.androidSales !== false } : rawConfig;
   const keyId = isRazorpay ? optional(input.keyId, "Key ID", 64) : null;
   const keySecret = isRazorpay ? optional(input.keySecret, "Key secret", 128) : null;
   if (keyId && !RAZORPAY_KEY_ID.test(keyId)) invalid("The Razorpay key ID looks like rzp_live_ or rzp_test_ followed by letters and numbers.");

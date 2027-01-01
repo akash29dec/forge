@@ -9,7 +9,7 @@ import { ICONS } from "./icons";
 import { ago, dayKey, dayName, longDate, money, plainDate, time } from "./lib/dates";
 import type { FeedItem } from "./lib/feed";
 import { isPreview } from "./lib/mode";
-import { isNative } from "./lib/native";
+import { isNative, sellsCourses } from "./lib/native";
 import { APP_SCOPE, push } from "./lib/push";
 import { payInvoice, problemText, startAutopay, stopAutopay } from "./lib/requests";
 import { hrefFor } from "./lib/route";
@@ -140,8 +140,8 @@ export function EventDetail({ data, me, content, now, id }: ScreenProps & { id: 
 
 /** What is owed and, when the academy added its UPI ID, a button that opens the student's UPI app with the amount filled in. */
 function PayPanel({ me: everything, content, today }: { me: AppPersonal; content: AppContent; today: string }) {
-  // Google Play does not allow paying for a video course from inside the Android app, so this panel is about fees only.
-  const me = isNative ? { ...everything, invoices: everything.invoices.filter((i) => !i.course) } : everything;
+  // The academy can stop course sales in the Android app (Google Play rules); the panel is then about fees only.
+  const me = !sellsCourses(everything) ? { ...everything, invoices: everything.invoices.filter((i) => !i.course) } : everything;
   const { upiId, payee, note } = content.settings.extras.pay;
   const [copied, setCopied] = useState(false);
   const { due, nextDue, late } = owed(me, today);

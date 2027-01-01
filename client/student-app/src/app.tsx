@@ -33,6 +33,10 @@ function useClock(): number {
   return now;
 }
 
+// Razorpay sends a browser back with ?bought=<course>: open that course.
+const bought = new URLSearchParams(location.search).get("bought");
+if (bought) history.replaceState(null, "", `${location.pathname}#/courses/${encodeURIComponent(bought)}`);
+
 /** The admin's opening animation, once per launch and never longer than two seconds. */
 function Opening({ data, settings, onDone }: { data: AppData; settings: AppSettings; onDone: () => void }) {
   useEffect(() => {

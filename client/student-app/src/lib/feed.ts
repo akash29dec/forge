@@ -53,6 +53,14 @@ export function buildFeed(content: AppContent, me: AppPersonal, now: number): Fe
       key: `l-${l.id}`, at: Date.parse(l.decidedAt!), icon: "leave", title: l.status === "approved" ? "Leave approved" : "Leave not approved", href: hrefFor("leave"),
       body: [l.fromDate === l.toDate ? shortDate(l.fromDate) : `${shortDate(l.fromDate)} to ${shortDate(l.toDate)}`, l.staffNote].filter(Boolean).join(". "),
     })),
+    ...me.courses.owned.flatMap((owned): FeedItem[] => {
+      const course = content.courses.find((c) => c.id === owned.courseId);
+      if (!course || !owned.since) return [];
+      return [inside({
+        key: `o-${owned.courseId}`, at: Math.min(now, Date.parse(owned.since)), icon: "book", title: `${owned.paidMinor ? "Course bought" : "Course added"}: ${course.title}`, href: hrefFor("courses", course.id),
+        body: owned.paidMinor ? `Payment of ${money(owned.paidMinor, owned.currency ?? course.currency)} received. Start learning now.` : "Start learning now.",
+      })];
+    }),
     ...me.payments.map((p) => inside({
       key: `p-${p.id}`, at: Date.parse(p.paidAt), icon: "wallet", title: `Payment received: ${money(p.amountMinor, p.currency)}`, href: hrefFor("fees"),
       body: p.refundedMinor > 0 ? `${money(p.refundedMinor, p.currency)} was refunded.` : `${paymentMethodLabel(p.method, p.gatewayMethod)}. Thank you!`,

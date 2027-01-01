@@ -10,7 +10,7 @@ import { isDemoMode } from "@/lib/data/mode";
 
 export interface PaymentProvider {
   provider: string; keyId: string | null; keySecretMask: string | null; secretMask: string | null;
-  config: { studentPay?: boolean; autopay?: boolean }; enabled: boolean; lastVerifiedAt: string | null; lastError: string | null;
+  config: { studentPay?: boolean; autopay?: boolean; androidSales?: boolean }; enabled: boolean; lastVerifiedAt: string | null; lastError: string | null;
 }
 
 const EVENTS = [
@@ -43,6 +43,7 @@ export function RazorpayPanel({ saved, onSaved }: { saved: PaymentProvider | nul
   const [secret, setSecret] = useState("");
   const [studentPay, setStudentPay] = useState(saved ? saved.config.studentPay === true : true);
   const [autopay, setAutopay] = useState(saved?.config.autopay === true);
+  const [androidSales, setAndroidSales] = useState(saved?.config.androidSales !== false);
   const [enabled, setEnabled] = useState(saved?.enabled ?? false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; bad: boolean } | null>(null);
@@ -58,7 +59,7 @@ export function RazorpayPanel({ saved, onSaved }: { saved: PaymentProvider | nul
         const { data } = await apiFetch<{ item: PaymentProvider }>("/api/v1/integrations/providers/payment", {
           method: "PUT",
           body: {
-            provider: "razorpay", enabled, config: { studentPay, autopay },
+            provider: "razorpay", enabled, config: { studentPay, autopay, androidSales },
             ...(keyId.trim() ? { keyId: keyId.trim() } : {}), ...(keySecret.trim() ? { keySecret: keySecret.trim() } : {}), ...(secret.trim() ? { secret: secret.trim() } : {}),
           },
         });
@@ -129,6 +130,7 @@ export function RazorpayPanel({ saved, onSaved }: { saved: PaymentProvider | nul
             <h3 className="text-xs font-semibold">3. Switch it on</h3>
             <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /><span>Accept online payments in this branch</span></label>
             <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={studentPay} disabled={!enabled} onChange={(e) => setStudentPay(e.target.checked)} /><span>Students can pay their fees in the student app</span></label>
+            <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={androidSales} disabled={!enabled} onChange={(e) => setAndroidSales(e.target.checked)} /><span>Students can buy courses inside the Android app. Turn this off before publishing on Google Play, which requires its own billing for courses.</span></label>
             <label className="flex items-start gap-2 text-xs"><input type="checkbox" className="mt-0.5" checked={autopay} disabled={!enabled} onChange={(e) => setAutopay(e.target.checked)} /><span>Students can turn on autopay. Ask Razorpay to enable Subscriptions with UPI Autopay on your account first.</span></label>
           </section>
           {canEdit ? <Button type="submit" size="sm" loading={busy}>Save online payments</Button> : <p className="text-xs text-[var(--color-text-secondary)]">Only a Super admin can change this.</p>}

@@ -184,10 +184,10 @@ No app can do more than make copying hard: someone can film the screen with a se
 
 ### Selling and Google Play
 
-Google Play requires its own billing for digital courses sold inside the app. In India another payment method may be offered [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en). Forge does what is allowed without it: it sells on the website and lets the app play what was bought, with [no payment link in the app](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en). So:
+Google Play requires its own billing for digital courses sold inside an app ([its rules](https://support.google.com/googleplay/android-developer/answer/10281818?hl=en); in India another payment method is allowed [only alongside Google's](https://support.google.com/googleplay/android-developer/answer/13306652?hl=en)). Forge does not use Google Play billing, so **Settings > Integrations > Razorpay** has the switch **Students can buy courses inside the Android app**. It is on by default, for the app installed from your own APK. **Turn it off before publishing on Google Play**, or the app is likely to be rejected.
 
-- **Android app**: no price, no Buy button, no coupon and no payment link for courses. A course that is not the student's says so. Do not add prices or "buy on our website" to the texts of courses, banners or shout outs.
-- **Website and iPhone app** (`https://<your address>/app/`): price, coupon and Buy. The student pays on Razorpay's page and the course appears by itself; it is then also in the Android app after its next update.
+- **Switch on, and the website and iPhone app** (`https://<your address>/app/`): the course page shows what is inside, free previews, the price and **Buy now**. Checkout takes a plan and a coupon, then opens Razorpay's page. The course appears by itself, staff get "<name> bought <course>" with the amount, and the student gets "Course bought".
+- **Switch off, Android app only**: no price, Buy button, coupon or payment link for courses. Do not add prices or "buy on our website" to the texts of courses, banners or shout outs.
 - **At the desk**: open the course, then Students, and give it for free or with an invoice.
 
 **Coupons** take a percentage or an amount off, with a start and an end (or no end), for all courses (optionally only above a minimum order value) or for chosen ones. They have an offer name and code, each used by one coupon only, a total number of uses (or unlimited), uses per student, and can be limited to batches. A **public** coupon is listed on the course page; a **private** one works only when typed. The coupon's page shows who used it and when. A coupon that makes the course free skips the payment.

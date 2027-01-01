@@ -1,6 +1,7 @@
 import type { Address, Charges } from "@/lib/courses/terms";
 import { api, isOffline } from "./api";
 import { isPreview } from "./mode";
+import { isNative } from "./native";
 import { expectPayment, setState, sync } from "./store";
 
 /** Things a student asks the academy for. Each needs a connection, then fetches what changed. */
@@ -31,13 +32,13 @@ async function openPayment(path: string, body?: unknown): Promise<void> {
 }
 export const payInvoice = (invoiceId: string) => openPayment("/app/pay", { invoiceId });
 export const startAutopay = () => openPayment("/app/autopay");
-/** Buys a course on the academy's site. The Android app never calls this: see docs/STUDENT_APP.md#selling-and-google-play. */
+/** Buys a course. On Android only while the academy allows it: see docs/STUDENT_APP.md#selling-and-google-play. */
 export async function buyCourse(courseId: string, choice: CourseChoice): Promise<void> {
   if (isPreview()) {
     setState({ notice: "This is a preview, so nothing was bought." });
     return;
   }
-  const { url } = await api<{ url?: string }>("POST", `/app/courses/${encodeURIComponent(courseId)}/buy`, choice);
+  const { url } = await api<{ url?: string }>("POST", `/app/courses/${encodeURIComponent(courseId)}/buy`, { ...choice, web: !isNative });
   if (!url) return sync();
   expectPayment();
   location.assign(url);

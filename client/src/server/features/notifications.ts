@@ -107,7 +107,7 @@ async function putSettings(context: Context) {
 
 /** Puts one line in the staff bell and sends it to their devices. Call it in the transaction it reports on. */
 export async function notifyStaff(context: Context, branchId: string, note: {
-  kind: "refund" | "autopay"; title: string; body: string; href: string; memberId: string; tag: string;
+  kind: "payment" | "refund" | "autopay"; title: string; body: string; href: string; memberId: string; tag: string;
 }) {
   await context.db.rows(`
     INSERT INTO forge.staff_notifications (id,branch_id,kind,title,body,href,member_id) VALUES ($1,$2,$3,left($4,160),left($5,400),$6,$7)

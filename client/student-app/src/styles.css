@@ -399,6 +399,22 @@ button { cursor: pointer; }
 .course-progress { margin-top: 8px; }
 .course-progress .beats i { height: 7px; }
 .course-chat { margin-bottom: 22px; }
+.chapter summary { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; list-style: none; cursor: pointer; }
+.chapter summary::-webkit-details-marker { display: none; }
+.chapter summary b { flex: 1; }
+.chapter summary small { color: var(--ink-2); }
+.chapter[open] summary svg { transform: rotate(180deg); }
+.lesson-holds span { display: block; }
+.includes { list-style: none; margin: 0; padding: 14px; display: grid; gap: 8px; }
+.includes li { display: flex; align-items: center; gap: 10px; }
+.buy-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 16px; border-radius: 18px; background: var(--bg-surface); box-shadow: 0 -4px 24px rgb(0 0 0 / 0.18); }
+.buy-bar span { display: grid; }
+.buy-bar b { font-size: 1.25rem; }
+.buy-bar .button { width: auto; flex: none; }
+.sheet-body { padding: 16px; overflow-y: auto; }
+.checkout-course { display: flex; align-items: center; gap: 14px; }
+.sum-total { font-weight: 700; }
+.welcome { text-align: center; justify-items: center; }
 .course-price { margin-top: 4px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .lessons { padding-block: 4px; }
 .lessons .row { padding: 4px 0; gap: 4px; }

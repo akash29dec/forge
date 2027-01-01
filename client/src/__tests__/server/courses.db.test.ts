@@ -216,6 +216,19 @@ describe.skipIf(!url)("Courses on a real database", () => {
     expect(links.size).toBe(1);
   });
 
+  it("tells staff who bought which course, and shows the student what was paid", async () => {
+    const memberId = await student();
+    const c = await course();
+    await buy(c.id, memberId);
+    await pay(newestLink());
+    const note = (await sql("SELECT title,body FROM forge.staff_notifications WHERE member_id=$1 AND kind='payment'", [memberId]))[0]!;
+    expect(note.title).toContain(" bought ");
+    expect(note.body).toContain("paid for the course");
+    const { me } = await sync(memberId);
+    expect(me.courses.owned[0]).toMatchObject({ courseId: c.id, paidMinor: expect.any(Number), since: expect.any(String) });
+    expect(me.online).toMatchObject({ android: true });
+  });
+
   it("keeps the money as credit when a course is paid twice", async () => {
     const memberId = await student();
     const c = await course();
