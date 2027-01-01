@@ -204,10 +204,31 @@ async function applyOrder(context: Context, b: Branch, orderId: string, remote: 
         kind: "refund", title: `Paid twice for the course ${order.title}`, body: "The student already had this course, so the money is kept as their credit. Refund it or use it for fees.",
         href: `/members/${order.memberId}`, memberId: order.memberId, tag: `course-twice-${orderId}`,
       });
-    } else await grant(context, b, order.courseId, validity, order.memberId, orderId);
+    } else {
+      await grant(context, b, order.courseId, validity, order.memberId, orderId);
+      await announceSale(context, settled.paymentId, order.courseId, order.title);
+    }
     await audit(context, "course.bought", "course", order.courseId, { orderId, memberId: order.memberId, amountMinor: payment.amount });
     return settled;
   }));
+}
+
+/**
+ * The payment has already told staff and the student that money arrived. This words the same
+ * notice and alerts around the course: who bought what, and where the student can start.
+ */
+async function announceSale(context: Context, paymentId: string, courseId: string, title: string): Promise<void> {
+  const paid = await context.db.one<{ name: string; amount: string }>(`SELECT trim(m.first_name||' '||m.last_name) AS name,forge.money_text(p.amount_minor,p.currency) AS amount
+    FROM forge.payments p JOIN forge.members m ON m.id=p.member_id WHERE p.id=$1`, [paymentId]);
+  if (!paid) return;
+  const staffTitle = `${paid.name} bought ${title}`;
+  await context.db.rows(`UPDATE forge.staff_notifications SET title=left($2,160),body=left($3||coalesce('. '||body,''),400)
+    WHERE kind='payment' AND data->>'paymentId'=$1`, [paymentId, staffTitle, `${paid.amount} paid for the course`]);
+  await context.db.rows(`UPDATE forge.push_outbox o SET
+      title=left(CASE WHEN s.app='staff' THEN $2 ELSE $4 END,160),body=left(CASE WHEN s.app='staff' THEN $3 ELSE $5 END,400),
+      href=CASE WHEN s.app='staff' THEN o.href ELSE $6 END
+    FROM forge.push_subscriptions s WHERE s.id=o.subscription_id AND o.tag=left('payment-'||$1,64)`,
+  [paymentId, staffTitle, `${paid.amount} paid for the course`, `Course bought: ${title}`, `Payment of ${paid.amount} received. Start learning now.`, `/app/#/courses/${courseId}`]);
 }
 
 /** From the webhook: the link may belong to a course order. */
@@ -243,7 +264,7 @@ async function closeOrder(context: Context, b: Branch, keys: RazorpayKeys, order
 /** What the student chose: a plan, a coupon and, for courses with material, an address. */
 const choiceInput = async (context: Context) => {
   const body: Data = await json(context, 4_096);
-  return { code: optional(body.couponCode, "Coupon", 40), planId: optional(body.planId, "Plan", 40), address: body.address };
+  return { code: optional(body.couponCode, "Coupon", 40), planId: optional(body.planId, "Plan", 40), address: body.address, web: body.web === true };
 };
 
 /** What the course costs this student with a plan and a coupon. */
@@ -299,6 +320,10 @@ export async function buyCourse(context: Context) {
     if (money.totalMinor === 0) {
       await grant(context, b, course.id, planValidity(plan, course.expiresOn), memberId, await insertOrder(context, branchId, { ...order, source: "free", status: "completed" }));
       await audit(context, "course.taken_free", "course", course.id, { memberId, coupon: coupon?.code ?? null });
+      await notifyStaff(context, branchId, {
+        kind: "payment", title: `${person.name} joined ${course.title}`, body: coupon ? `Free with coupon ${coupon.code}` : "Free course",
+        href: `/members/${memberId}`, memberId, tag: `course-free-${course.id}-${memberId}`,
+      });
       return null;
     }
     const online = await gateway(context, b.id);
@@ -309,11 +334,14 @@ export async function buyCourse(context: Context) {
   if (!placed) return { owned: true };
 
   const { orderId, amountMinor, person } = placed;
+  const origin = context.request.nextUrl.origin;
   try {
     const remote = await razorpay<RazorpayLink>(keys!, "POST", "/payment_links", {
       amount: amountMinor, currency: course.currency, reference_id: orderId, description: `${b.name}: ${course.title}`.slice(0, 200),
       expire_by: Math.floor(Date.now() / 1000) + ORDER_MINUTES * 60, customer: customer(person), notify: { sms: false, email: false },
       reminder_enable: false, notes: { forge_ref: orderId, course: course.title.slice(0, 200) },
+      // A browser comes straight back to the course. The Android app pays in the phone's browser, so it gets no address.
+      ...(input.web && origin.startsWith("https://") ? { callback_url: `${origin}/app/?bought=${course.id}`, callback_method: "get" } : {}),
     });
     const url = safeUrl(remote.short_url);
     await context.db.rows(`UPDATE forge.course_orders SET status=CASE WHEN status='creating' THEN 'created' ELSE status END,provider_ref=$2,short_url=$3,updated_at=now() WHERE id=$1`, [orderId, remote.id, url]);
@@ -494,7 +522,8 @@ export const courseSyncSql = `coalesce((SELECT jsonb_agg(jsonb_build_object('id'
   FROM forge.courses c WHERE c.branch_id=$1 AND (${onSaleSql} OR ${ownedSql})),'[]')`;
 
 export const myCourseSyncSql = `jsonb_build_object(
-    'owned',coalesce((SELECT jsonb_agg(jsonb_build_object('courseId',x.course_id,'endsAt',x.ends_at) ORDER BY x.course_id) FROM forge.course_access x WHERE x.member_id=$2 AND x.branch_id=$1 AND ${activeAccess("x")}),'[]'),
+    'owned',coalesce((SELECT jsonb_agg(jsonb_build_object('courseId',x.course_id,'endsAt',x.ends_at,'since',x.starts_at,'paidMinor',o.amount_minor,'currency',o.currency) ORDER BY x.course_id)
+      FROM forge.course_access x LEFT JOIN forge.course_orders o ON o.id=x.order_id WHERE x.member_id=$2 AND x.branch_id=$1 AND ${activeAccess("x")}),'[]'),
     'done',coalesce((SELECT jsonb_agg(p.lesson_id ORDER BY p.lesson_id) FROM forge.course_progress p WHERE p.member_id=$2 AND p.branch_id=$1),'[]'),
     'views',coalesce((SELECT jsonb_object_agg(w.lesson_id,jsonb_build_object('views',w.views,'seconds',w.seconds)) FROM forge.course_views w WHERE w.member_id=$2 AND w.branch_id=$1),'{}'),
     'waiting',coalesce((SELECT jsonb_agg(o.course_id ORDER BY o.course_id) FROM forge.course_orders o WHERE o.member_id=$2 AND o.branch_id=$1 AND o.status='created'

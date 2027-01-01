@@ -411,7 +411,8 @@ const syncSql = `
         SELECT p.id,p.amount_minor::float8 AS "amountMinor",p.currency,p.method,p.gateway_method AS "gatewayMethod",p.received_at AS "paidAt",
           coalesce((SELECT sum(amount_minor)::float8 FROM forge.refunds WHERE payment_id=p.id),0) AS "refundedMinor"
         FROM forge.payments p WHERE p.branch_id=$1 AND p.member_id=$2 ORDER BY p.received_at DESC,p.id LIMIT 10) t),'[]'),
-      'online',(SELECT jsonb_build_object('pay',coalesce((config_json->>'studentPay')::bool,false),'autopay',coalesce((config_json->>'autopay')::bool,false))
+      'online',(SELECT jsonb_build_object('pay',coalesce((config_json->>'studentPay')::bool,false),'autopay',coalesce((config_json->>'autopay')::bool,false),
+        'android',coalesce((config_json->>'androidSales')::bool,true))
         FROM forge.provider_connectors WHERE branch_id=$1 AND category='payment' AND provider='razorpay' AND enabled AND key_secret_ciphertext IS NOT NULL),
       'autopay',(SELECT jsonb_build_object('status',a.status,'url',CASE WHEN a.status='created' THEN a.short_url END,'amountMinor',a.amount_minor,
           'currency',a.currency,'nextChargeAt',a.next_charge_at,'updatedAt',a.updated_at) FROM forge.autopay_mandates a

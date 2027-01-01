@@ -430,7 +430,7 @@ export interface AppCourse {
 /** A coupon the academy shows to students. */
 export interface AppOffer { code: string; name: string | null; percentOff: number | null; amountOffMinor: number | null; minPriceMinor: number; endsAt: string | null }
 export interface AppMyCourses {
-  owned: { courseId: string; endsAt: string | null }[];
+  owned: { courseId: string; endsAt: string | null; since?: string; paidMinor?: number | null; currency?: string | null }[];
   /** Lessons watched to the end. */
   done: string[];
   /** Courses with an open payment page. */
@@ -470,7 +470,7 @@ export interface AppPersonal {
   /** The last payments, newest first. */
   payments: { id: string; amountMinor: number; currency: string; method: string; gatewayMethod: string | null; paidAt: string; refundedMinor: number }[];
   /** What the academy lets students do online; null when online payments are off. */
-  online: { pay: boolean; autopay: boolean } | null;
+  online: { pay: boolean; autopay: boolean; android?: boolean } | null;
   autopay: { status: string; url: string | null; amountMinor: number; currency: string; nextChargeAt: string | null; updatedAt: string } | null;
   courses: AppMyCourses;
   meetings: AppMeeting[];

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Download, GraduationCap, LoaderCircle, Lock, Maximize2, MessagesSquare, Minimize2, Play, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Check, ChevronDown, CircleCheck, Download, GraduationCap, LoaderCircle, Lock, Maximize2, MessagesSquare, Minimize2, Play, Trash2, X } from "lucide-react";
 import { play } from "@/lib/courses/player";
 import { lengthText, MAX_LESSONS } from "@/lib/courses/shared";
 import { canSaveVideos, charges, DEFAULT_OPTIONS, planPrice, plansOf, planValidity, validityText, categoryText, type Address } from "@/lib/courses/terms";
@@ -12,7 +12,7 @@ import { api } from "./lib/api";
 import { dayKey, money, plainDate } from "./lib/dates";
 import { canSave, keepPosition, offlineProblem, onlineVideo, positionOf, removeLesson, savedFilm, saveLesson, useDownloads, type DownloadState } from "./lib/downloads";
 import { isPreview } from "./lib/mode";
-import { isNative } from "./lib/native";
+import { onResume, sellsCourses } from "./lib/native";
 import { buyCourse, checkCourse, coursePrice, problemText, type CoursePrice } from "./lib/requests";
 import { hrefFor } from "./lib/route";
 import { finishLesson, lessonDone, type AppData } from "./lib/store";
@@ -53,8 +53,7 @@ export function CourseList({ courses, me, data }: { courses: AppCourse[]; me: Ap
               <b>{course.title}</b>
               <small>{countText(course)}</small>
               {mine ? <span className="course-progress"><Beats value={done / count} label={`${done} of ${count} lessons done`} /></span>
-                // The Android app may not sell or price courses (Google Play rules).
-                : isNative ? null : <span className="course-price">{priceText(course)}</span>}
+                : sellsCourses(me) ? <span className="course-price">{priceText(course)}</span> : null}
             </span>
           </a>
         );
@@ -88,8 +87,27 @@ export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id:
   useEffect(() => { wanted = null; }, []);
   const downloads = useDownloads();
   const course = content.courses.find((c) => c.id === id);
-  if (!course) return <Empty>This course is no longer listed.</Empty>;
   const mine = ownership(me, id, now);
+  const [buying, setBuying] = useState(false);
+  // A payment made on another page is looked up when the student comes back, without pressing anything.
+  const waiting = me.courses.waiting.includes(id) && !mine;
+  useEffect(() => {
+    if (!waiting || isPreview()) return;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const look = () => {
+      clearTimeout(again);
+      void checkCourse(id).then((owned) => { if (!owned) again = setTimeout(() => void checkCourse(id).catch(() => undefined), 13_000); }).catch(() => undefined);
+    };
+    look();
+    const stop = onResume(look);
+    return () => { clearTimeout(again); stop(); };
+  }, [id, waiting]);
+  const [, setSeen] = useState(0);
+  const welcome = Boolean(mine) && boughtCourse() === id;
+  const greeted = () => { rememberBought(null); setSeen((n) => n + 1); };
+  if (!course) return <Empty>This course is no longer listed.</Empty>;
+  const sells = sellsCourses(me) && course.onSale;
+  const prices = plansOf({ priceMode: course.priceMode ?? null, plans: course.plans ?? null, priceMinor: course.priceMinor, accessDays: course.accessDays }).plans.map(planPrice);
   const lesson = course.lessons.find((l) => l.id === watching);
   const next = lesson ? course.lessons[course.lessons.indexOf(lesson) + 1] : undefined;
   const open = (l: AppLesson) => Boolean(mine) || l.preview;
@@ -108,22 +126,89 @@ export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id:
       )}
       {lesson ? null : <About course={course} />}
       {mine ? <p className="venue owned"><Check size={18} aria-hidden="true" />{mine.endsAt ? `Yours until ${plainDate(dayKey(mine.endsAt, me.branch.timeZone))}` : "Yours to keep"}</p>
-        : isNative ? <p className="alert">This course is not in your account yet.</p> : course.onSale ? <BuyPanel course={course} me={me} now={now} /> : null}
+        : sells ? <Includes course={course} /> : course.onSale ? <p className="alert">Ask the front desk to add this course to your account.</p> : null}
       {mine && me.chats.some((chat) => chat.id === course.id) ? <a className="button quiet course-chat" href={hrefFor("chat", course.id)}><MessagesSquare size={18} aria-hidden="true" />Open the group chat</a> : null}
-      {groups.map((group, index) => (
-        <section key={index} className="section">
-          {group.name ? <div className="section-head"><h2>{group.name}</h2></div> : null}
+      {mine ? null : <div className="section-head"><h2>Course content</h2><small>{groups.length} {groups.length === 1 ? "chapter" : "chapters"}, {countText(course)}</small></div>}
+      {groups.map((group, index) => {
+        const list = (
           <ul className="card lessons">
             {group.lessons.map((l) => (
               <LessonRow key={l.id} course={course} lesson={l} me={me} number={course.lessons.indexOf(l) + 1} playing={l.id === watching} done={lessonDone(l.id, data)}
                 open={open(l)} owned={Boolean(mine)} saved={downloads.get(l.id)} onOpen={() => setWatching(l.id)} />
             ))}
           </ul>
-        </section>
-      ))}
+        );
+        if (mine || !group.name) return <section key={index} className="section">{group.name ? <div className="section-head"><h2>{group.name}</h2></div> : null}{list}</section>;
+        return (
+          <details key={index} className="section chapter" open={index === 0 || group.lessons.some((l) => l.preview)}>
+            <summary><b>{group.name}</b><small>{group.lessons.length} {group.lessons.length === 1 ? "lesson" : "lessons"}</small><ChevronDown size={18} aria-hidden="true" /></summary>
+            {list}
+          </details>
+        );
+      })}
+      {!mine && sells ? (
+        <div className="buy-bar">
+          <span>{waiting ? <small role="status">Waiting for your payment</small> : <><b>{Math.min(...prices) ? `${prices.length > 1 ? "From " : ""}${money(Math.min(...prices), course.currency)}` : "Free"}</b>{course.offers?.length ? <small>Offers available</small> : null}</>}</span>
+          <button type="button" className="button" onClick={() => setBuying(true)}>{waiting ? "Continue" : Math.min(...prices) ? "Buy now" : "Enrol now"}</button>
+        </div>
+      ) : null}
+      {buying && !mine && sells ? (
+        <Sheet title="Checkout" onClose={() => setBuying(false)}>
+          <div className="checkout-course">
+            <span className={`course-cover bg-${course.background}`}>{course.imageRef ? <Picture source={course.imageRef} /> : <GraduationCap size={28} strokeWidth={1.6} aria-hidden="true" />}</span>
+            <span className="row-main"><b>{course.title}</b><small>{countText(course)}</small></span>
+          </div>
+          <BuyPanel course={course} me={me} now={now} />
+        </Sheet>
+      ) : null}
+      {welcome ? (
+        <Sheet title="You're in!" onClose={greeted}>
+          <div className="stack welcome">
+            <CircleCheck size={56} aria-hidden="true" />
+            <p><b>{course.title}</b> is yours now.</p>
+            <p className="chat-note">{mine?.paidMinor ? `Payment of ${money(mine.paidMinor, mine.currency ?? course.currency)} received.` : "Added to My courses."}</p>
+            <button type="button" className="button" onClick={() => { greeted(); if (course.lessons[0]) setWatching(course.lessons[0].id); }}>Start learning</button>
+          </div>
+        </Sheet>
+      ) : null}
       {mine ? <SaveAll course={course} me={me} saved={downloads} /> : null}
       {mine && course.options?.certificate.on ? <CertificatePanel course={course} data={data} /> : null}
     </>
+  );
+}
+
+const BOUGHT = "forge.student.bought";
+/** The course just paid for, so its welcome shows once, also after the app was reloaded. */
+const boughtCourse = () => { try { return localStorage.getItem(BOUGHT); } catch { return null; } };
+const rememberBought = (id: string | null) => { try { if (id) localStorage.setItem(BOUGHT, id); else localStorage.removeItem(BOUGHT); } catch { /* no welcome, nothing else is lost */ } };
+
+function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
+  return (
+    <dialog ref={dialog} className="player reader" aria-label={title} onClose={onClose}>
+      <header><h2>{title}</h2><button type="button" className="icon-button" aria-label="Close" onClick={() => dialog.current?.close()}><X size={24} aria-hidden="true" /></button></header>
+      <div className="sheet-body stack">{children}</div>
+    </dialog>
+  );
+}
+
+/** What the money buys, counted from the lessons. */
+function Includes({ course }: { course: AppCourse }) {
+  const items = course.lessons.flatMap((l) => l.items ?? []);
+  const count = (types: string[]) => items.filter((item) => types.includes(item.type)).length;
+  const seconds = course.lessons.reduce((sum, l) => sum + l.seconds, 0);
+  const many = (n: number, one: string, more: string) => (n ? `${n} ${n === 1 ? one : more}` : null);
+  const lines = [
+    seconds ? `${lengthText(seconds)} of video` : null, many(count(["pdf"]), "PDF", "PDFs"), many(count(["image"]), "picture", "pictures"), many(count(["zip"]), "file to download", "files to download"),
+    many(count(["quiz", "test"]), "quiz or test", "quizzes and tests"), many(count(["live"]), "live class", "live classes"),
+    course.options?.certificate.on ? "Certificate when you finish" : null, course.options?.chat ? "Group chat with the class" : null,
+  ].filter(Boolean);
+  if (!lines.length) return null;
+  return (
+    <section className="section"><div className="section-head"><h2>This course includes</h2></div>
+      <ul className="card includes">{lines.map((line) => <li key={line}><Check size={16} aria-hidden="true" />{line}</li>)}</ul>
+    </section>
   );
 }
 
@@ -145,14 +230,16 @@ function LessonRow({ course, lesson, me, number, playing, done, open, owned, sav
   const [asking, setAsking] = useState(false);
   const percent = Math.round((saved?.done ?? 0) * 100);
   const holds = [...new Set((lesson.items ?? []).map((item) => ITEM_NAMES[item.type]))];
-  const facts = [lesson.videoId ? lengthText(lesson.seconds) : null, ...holds, !owned && lesson.preview ? "Free to watch" : null,
+  const facts = [lesson.videoId ? lengthText(lesson.seconds) : null, ...holds,
     saved?.status === "saved" ? "Saved on this phone" : saved?.status === "saving" ? `Saving ${percent}%` : saved?.status === "waiting" ? "Waiting to save" : saved?.status === "paused" ? saved.problem ?? `Stopped at ${percent}%` : null,
   ].filter(Boolean).join(", ");
   return (
     <li className={`row${playing ? " playing" : ""}`}>
       <button type="button" className="lesson-open" disabled={!open} aria-current={playing || undefined} onClick={onOpen}>
         <span className={`lesson-mark${done ? " done" : ""}`} aria-hidden="true">{!open ? <Lock size={17} /> : done ? <Check size={19} /> : playing ? <Play size={17} /> : number}</span>
-        <span className="row-main"><b>{lesson.title}{done ? <span className="sr"> (watched)</span> : null}</b><small>{facts}</small></span>
+        <span className="row-main"><b>{lesson.title}{done ? <span className="sr"> (watched)</span> : null}</b><small>{facts}</small>
+          {!owned && lesson.items?.length ? <small className="lesson-holds">{lesson.items.map((item) => <span key={item.id}>{ITEM_NAMES[item.type]}: {item.title}</span>)}</small> : null}</span>
+        {!owned && lesson.preview ? <span className="tag good">Preview</span> : null}
       </button>
       {!owned || !lesson.videoId || !canSaveVideos(course.options ?? DEFAULT_OPTIONS) || !(canSave() || isPreview()) ? null : asking ? (
         <span className="lesson-ask">
@@ -315,7 +402,6 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
   const [planId, setPlanId] = useState(plans[0]!.id);
   const plan = plans.find((p) => p.id === planId) ?? plans[0]!;
   const [code, setCode] = useState("");
-  const [typing, setTyping] = useState(false);
   const [quote, setQuote] = useState<CoursePrice | null>(null);
   const [address, setAddress] = useState<Address>(() => ({ ...NO_ADDRESS, name: `${me.student.firstName} ${me.student.lastName}`.trim(), phone: me.student.phone ?? "" }));
   const [busy, setBusy] = useState(false);
@@ -336,7 +422,6 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
     setQuote(null);
     setQuote(await coursePrice(course.id, { couponCode, planId: forPlan }));
     setCode(couponCode);
-    setTyping(false);
   });
   const choose = (next: string) => {
     setPlanId(next);
@@ -349,6 +434,7 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
   };
   const buy = (e: FormEvent) => {
     e.preventDefault();
+    rememberBought(course.id);
     void run(() => buyCourse(course.id, { couponCode: price?.couponCode ?? null, planId: plan.id, ...(options.shipping.on ? { address } : {}) }));
   };
   return (
@@ -370,12 +456,13 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
         {plan.discountMinor || sum.discountMinor ? <s>{show(plan.priceMinor)}</s> : null}
         <small>{course.expiresOn ? validityText({ until: course.expiresOn }) : plan.count ? `Watch for ${validityText(planValidity(plan, null))}` : "Yours to keep"}</small>
       </div>
-      {total && (sum.discountMinor || sum.taxMinor || sum.feeMinor) ? (
+      {total ? (
         <dl className="sum">
           <div><dt>Course</dt><dd>{show(sum.listMinor)}</dd></div>
           {sum.discountMinor ? <div><dt>Coupon</dt><dd>- {show(sum.discountMinor)}</dd></div> : null}
           {sum.taxMinor ? <div><dt>{sum.taxInclusive ? `Includes tax ${sum.taxPercent}%` : `Tax ${sum.taxPercent}%`}</dt><dd>{show(sum.taxMinor)}</dd></div> : null}
           {sum.feeMinor ? <div><dt>Internet handling charge</dt><dd>{show(sum.feeMinor)}</dd></div> : null}
+          <div className="sum-total"><dt>Total</dt><dd>{show(total)}</dd></div>
         </dl>
       ) : null}
       {price?.couponCode ? <p className="tag good buy-coupon">Coupon {price.couponCode} used<button type="button" aria-label="Remove coupon" onClick={() => { setQuote(null); setCode(""); }}><X size={15} aria-hidden="true" /></button></p> : null}
@@ -389,9 +476,9 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
           ))}
         </ul>
       ) : null}
-      {typing ? (
+      {!price?.couponCode && planPrice(plan) ? (
         <form className="buy-code" onSubmit={apply}>
-          <label className="field"><span className="sr">Coupon code</span><input autoFocus autoCapitalize="characters" autoComplete="off" placeholder="Coupon code" maxLength={40} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label>
+          <label className="field"><span className="sr">Coupon code</span><input autoCapitalize="characters" autoComplete="off" placeholder="Coupon code" maxLength={40} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label>
           <button className="button quiet" disabled={busy || !code.trim()}>Apply</button>
         </form>
       ) : null}
@@ -411,14 +498,14 @@ function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now
             </fieldset>
           ) : null}
           <button className="button" disabled={busy}>
-            {busy ? "One moment..." : total ? waiting ? "Continue payment" : `Buy for ${show(total)}` : "Get this course"}
+            {busy ? "One moment..." : total ? waiting ? "Continue payment" : `Pay ${show(total)}` : "Enrol for free"}
           </button>
         </form>
       ) : <p className="alert">Ask the front desk to buy this course.</p>}
       {waiting ? <button type="button" className="button quiet" disabled={busy} onClick={() => void run(async () => {
         if (!await checkCourse(course.id)) setProblem("The payment has not arrived yet. It can take a minute.");
       })}>I have paid</button> : null}
-      {!typing && !price?.couponCode && planPrice(plan) ? <button type="button" className="text-button" onClick={() => setTyping(true)}>I have a coupon</button> : null}
+      {canPay && total ? <p className="chat-note">Secure payment by Razorpay: UPI, cards and net banking.</p> : null}
     </div>
   );
 }

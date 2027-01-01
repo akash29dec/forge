@@ -6,6 +6,9 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 /** Android-only behaviour. In a browser every call here does nothing. */
 export const isNative = Capacitor.isNativePlatform();
 
+/** Courses are priced and sold everywhere, unless the academy switched that off for the Android app. */
+export const sellsCourses = (me: { online: { android?: boolean } | null }) => !isNative || me.online?.android === true;
+
 export function hideSplash() {
   if (isNative) void SplashScreen.hide().catch(() => undefined);
 }
