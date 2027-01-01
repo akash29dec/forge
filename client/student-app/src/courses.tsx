@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, Download, GraduationCap, LoaderCircle, Lock, Maximize2, Minimize2, Play, Trash2, X } from "lucide-react";
-import { onlineFilm, play } from "@/lib/courses/player";
-import { lengthText, MAX_LESSONS, type PieceLinks, type VideoTicket } from "@/lib/courses/shared";
+import { play } from "@/lib/courses/player";
+import { lengthText, MAX_LESSONS } from "@/lib/courses/shared";
+import { canSaveVideos, charges, DEFAULT_OPTIONS, planPrice, plansOf, planValidity, validityText, categoryText, type Address } from "@/lib/courses/terms";
 import { fileSize } from "@/lib/media/plan";
 import type { AppContent, AppCourse, AppLesson, AppPersonal } from "@/lib/student-app/config";
+import { CertificatePanel } from "./certificate";
 import { Beats, Empty, EmptyScreen, Picture } from "./components";
-import { api, downloadPiece } from "./lib/api";
+import { ITEM_NAMES, LessonItems } from "./lesson-items";
+import { api } from "./lib/api";
 import { dayKey, money, plainDate } from "./lib/dates";
-import { canSave, keepPosition, offlineProblem, positionOf, removeLesson, savedFilm, saveLesson, useDownloads, type DownloadState } from "./lib/downloads";
+import { canSave, keepPosition, offlineProblem, onlineVideo, positionOf, removeLesson, savedFilm, saveLesson, useDownloads, type DownloadState } from "./lib/downloads";
 import { isPreview } from "./lib/mode";
 import { isNative } from "./lib/native";
 import { buyCourse, checkCourse, coursePrice, problemText, type CoursePrice } from "./lib/requests";
@@ -16,14 +19,24 @@ import { finishLesson, lessonDone, type AppData } from "./lib/store";
 import { guardScreen } from "./lib/vault";
 import type { ScreenProps } from "./screens";
 
-/** The student's own courses first. Courses without a watchable lesson are not worth showing. */
+/** Featured courses first, then the student's own. A course with nothing in it is not worth showing. */
 export function homeCourses(content: AppContent, me: AppPersonal): AppCourse[] {
   const owned = new Set(me.courses.owned.map((c) => c.courseId));
-  return content.courses.filter((c) => c.lessons.length).sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)));
+  const rank = (c: AppCourse) => (c.featured ? 2 : 0) + (owned.has(c.id) ? 1 : 0);
+  return content.courses.filter((c) => c.lessons.length).sort((a, b) => rank(b) - rank(a));
 }
 const ownership = (me: AppPersonal, courseId: string, now = Date.now()) => me.courses.owned.find((c) => c.courseId === courseId && !(c.endsAt && Date.parse(c.endsAt) <= now));
-const minutes = (course: AppCourse) => lengthText(course.lessons.reduce((sum, l) => sum + l.seconds, 0));
-const priceText = (course: AppCourse) => (course.priceMinor ? money(course.priceMinor, course.currency) : "Free");
+const countText = (course: AppCourse) => {
+  const seconds = course.lessons.reduce((sum, l) => sum + l.seconds, 0);
+  return `${course.lessons.length} ${course.lessons.length === 1 ? "lesson" : "lessons"}${seconds ? `, ${lengthText(seconds)}` : ""}`;
+};
+const priceText = (course: AppCourse) => {
+  if (!course.priceMinor) return "Free";
+  return `${(course.plans?.length ?? 0) > 1 ? "From " : ""}${money(course.priceMinor, course.currency)}`;
+};
+const Badges = ({ course }: { course: AppCourse }) => (course.isNew || course.featured ? (
+  <span className="badges">{course.isNew ? <span className="tag good">New</span> : null}{course.featured ? <span className="tag">Featured</span> : null}</span>
+) : null);
 
 export function CourseList({ courses, me, data }: { courses: AppCourse[]; me: AppPersonal; data: AppData }) {
   return (
@@ -36,9 +49,10 @@ export function CourseList({ courses, me, data }: { courses: AppCourse[]; me: Ap
           <a key={course.id} className="card course" href={hrefFor("courses", course.id)}>
             <span className={`course-cover bg-${course.background}`}>{course.imageRef ? <Picture source={course.imageRef} /> : <GraduationCap size={28} strokeWidth={1.6} aria-hidden="true" />}</span>
             <span className="row-main">
+              <Badges course={course} />
               <b>{course.title}</b>
-              <small>{count} {count === 1 ? "lesson" : "lessons"}, {minutes(course)}</small>
-              {mine ? <span className="course-progress"><Beats value={done / count} label={`${done} of ${count} lessons watched`} /></span>
+              <small>{countText(course)}</small>
+              {mine ? <span className="course-progress"><Beats value={done / count} label={`${done} of ${count} lessons done`} /></span>
                 // The Android app may not sell or price courses (Google Play rules).
                 : isNative ? null : <span className="course-price">{priceText(course)}</span>}
             </span>
@@ -51,7 +65,7 @@ export function CourseList({ courses, me, data }: { courses: AppCourse[]; me: Ap
 
 export function Courses({ content, me, data }: ScreenProps) {
   const all = homeCourses(content, me);
-  if (!all.length) return <EmptyScreen icon={GraduationCap} title="No courses yet">Video courses from the academy will be here.</EmptyScreen>;
+  if (!all.length) return <EmptyScreen icon={GraduationCap} title="No courses yet">Courses from the academy will be here.</EmptyScreen>;
   const mine = all.filter((c) => ownership(me, c.id));
   const others = all.filter((c) => !ownership(me, c.id));
   return (
@@ -62,8 +76,16 @@ export function Courses({ content, me, data }: ScreenProps) {
   );
 }
 
+/** A lesson another page asked to open, such as from Offline downloads. */
+let wanted: string | null = null;
+export const openLesson = (courseId: string, lessonId: string) => {
+  wanted = lessonId;
+  location.hash = hrefFor("courses", courseId);
+};
+
 export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id: string }) {
-  const [watching, setWatching] = useState<string | null>(null);
+  const [watching, setWatching] = useState<string | null>(() => wanted);
+  useEffect(() => { wanted = null; }, []);
   const downloads = useDownloads();
   const course = content.courses.find((c) => c.id === id);
   if (!course) return <Empty>This course is no longer listed.</Empty>;
@@ -78,15 +100,15 @@ export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id:
   }
   return (
     <>
-      {lesson ? <LessonView key={lesson.id} course={course} lesson={lesson} data={data} me={me} onClose={() => setWatching(null)} onNext={next && open(next) ? () => setWatching(next.id) : undefined} /> : (
+      {lesson ? <LessonView key={lesson.id} course={course} lesson={lesson} data={data} me={me} now={now} owned={Boolean(mine)} onClose={() => setWatching(null)} onNext={next && open(next) ? () => setWatching(next.id) : undefined} /> : (
         <div className={`banner event-hero bg-${course.background}${course.imageRef ? " with-picture" : ""}`}>
           {course.imageRef ? <Picture source={course.imageRef} className="banner-picture" /> : null}
-          <div className="banner-text"><h3>{course.title}</h3><p>{course.lessons.length} {course.lessons.length === 1 ? "lesson" : "lessons"}, {minutes(course)}</p></div>
+          <div className="banner-text"><h3>{course.title}</h3><p>{countText(course)}</p></div>
         </div>
       )}
-      {lesson ? null : course.summary ? <p className="prose">{course.summary}</p> : null}
+      {lesson ? null : <About course={course} />}
       {mine ? <p className="venue owned"><Check size={18} aria-hidden="true" />{mine.endsAt ? `Yours until ${plainDate(dayKey(mine.endsAt, me.branch.timeZone))}` : "Yours to keep"}</p>
-        : isNative ? <p className="alert">This course is not in your account yet.</p> : course.onSale ? <BuyPanel course={course} me={me} /> : null}
+        : isNative ? <p className="alert">This course is not in your account yet.</p> : course.onSale ? <BuyPanel course={course} me={me} now={now} /> : null}
       {groups.map((group, index) => (
         <section key={index} className="section">
           {group.name ? <div className="section-head"><h2>{group.name}</h2></div> : null}
@@ -99,6 +121,19 @@ export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id:
         </section>
       ))}
       {mine ? <SaveAll course={course} me={me} saved={downloads} /> : null}
+      {mine && course.options?.certificate.on ? <CertificatePanel course={course} data={data} /> : null}
+    </>
+  );
+}
+
+function About({ course }: { course: AppCourse }) {
+  return (
+    <>
+      {course.categories?.length || course.isNew || course.featured ? (
+        <div className="badges about-tags"><Badges course={course} />{course.categories?.map((pair) => <span key={categoryText(pair)} className="tag">{categoryText(pair)}</span>)}</div>
+      ) : null}
+      {course.faculty?.length ? <p className="venue">With {course.faculty.join(", ")}</p> : null}
+      {course.summary ? <p className="prose">{course.summary}</p> : null}
     </>
   );
 }
@@ -108,7 +143,8 @@ function LessonRow({ course, lesson, me, number, playing, done, open, owned, sav
 }) {
   const [asking, setAsking] = useState(false);
   const percent = Math.round((saved?.done ?? 0) * 100);
-  const facts = [lengthText(lesson.seconds), !owned && lesson.preview ? "Free to watch" : null,
+  const holds = [...new Set((lesson.items ?? []).map((item) => ITEM_NAMES[item.type]))];
+  const facts = [lesson.videoId ? lengthText(lesson.seconds) : null, ...holds, !owned && lesson.preview ? "Free to watch" : null,
     saved?.status === "saved" ? "Saved on this phone" : saved?.status === "saving" ? `Saving ${percent}%` : saved?.status === "waiting" ? "Waiting to save" : saved?.status === "paused" ? saved.problem ?? `Stopped at ${percent}%` : null,
   ].filter(Boolean).join(", ");
   return (
@@ -117,7 +153,7 @@ function LessonRow({ course, lesson, me, number, playing, done, open, owned, sav
         <span className={`lesson-mark${done ? " done" : ""}`} aria-hidden="true">{!open ? <Lock size={17} /> : done ? <Check size={19} /> : playing ? <Play size={17} /> : number}</span>
         <span className="row-main"><b>{lesson.title}{done ? <span className="sr"> (watched)</span> : null}</b><small>{facts}</small></span>
       </button>
-      {!owned || !(canSave() || isPreview()) ? null : asking ? (
+      {!owned || !lesson.videoId || !canSaveVideos(course.options ?? DEFAULT_OPTIONS) || !(canSave() || isPreview()) ? null : asking ? (
         <span className="lesson-ask">
           <button type="button" className="chip quiet" onClick={() => { setAsking(false); void removeLesson(lesson.id); }}>Remove</button>
           <button type="button" className="icon-button" aria-label="Keep it" onClick={() => setAsking(false)}><X size={20} aria-hidden="true" /></button>
@@ -130,40 +166,71 @@ function LessonRow({ course, lesson, me, number, playing, done, open, owned, sav
 }
 
 function SaveAll({ course, me, saved }: { course: AppCourse; me: AppPersonal; saved: ReadonlyMap<string, DownloadState> }) {
+  const videos = course.lessons.filter((l) => l.videoId);
+  if (!videos.length || !canSaveVideos(course.options ?? DEFAULT_OPTIONS)) return null;
   if (!canSave() && !isPreview()) {
     return <p className="alert">To watch without internet, {/iPhone|iPad/.test(navigator.userAgent) ? "add this app to your Home Screen: tap Share, then “Add to Home Screen”. Then open it from there." : "install this app on your phone and open it from there."}</p>;
   }
-  const states = course.lessons.map((l) => saved.get(l.id)?.status);
-  const left = course.lessons.filter((_, i) => states[i] !== "saved");
+  const states = videos.map((l) => saved.get(l.id)?.status);
+  const left = videos.filter((_, i) => states[i] !== "saved");
   const busy = states.some((s) => s === "saving" || s === "waiting");
-  if (!left.length) return <p className="chat-note">All lessons are saved. They play only in this app, also without internet.</p>;
+  if (!left.length) return <p className="chat-note">All videos are saved. They play only in this app, also without internet.</p>;
   return (
     <div className="stack">
-      {busy ? <p className="chat-note" role="status">Keep the app open until the lessons are saved.</p> : (
+      {busy ? <p className="chat-note" role="status">Keep the app open until the videos are saved.</p> : (
         <button type="button" className="button quiet" onClick={() => { for (const l of left.slice(0, MAX_LESSONS)) void saveLesson(course.id, me.student.id, l); }}>
-          <Download size={19} aria-hidden="true" />Save {left.length === course.lessons.length ? "all lessons" : `the other ${left.length}`} ({fileSize(left.reduce((sum, l) => sum + l.bytes, 0))})
+          <Download size={19} aria-hidden="true" />Save {left.length === videos.length ? "all videos" : `the other ${left.length}`} ({fileSize(left.reduce((sum, l) => sum + l.bytes, 0))})
         </button>
       )}
-      <p className="chat-note">Saved lessons play only in this app, also without internet. Use Wi-Fi to save mobile data.</p>
+      <p className="chat-note">Saved videos play only in this app, also without internet. Use Wi-Fi to save mobile data.</p>
     </div>
   );
 }
 
 // ---------- Watching ----------
 
-function LessonView({ course, lesson, data, me, onClose, onNext }: { course: AppCourse; lesson: AppLesson; data: AppData; me: AppPersonal; onClose: () => void; onNext?: () => void }) {
+function LessonView({ course, lesson, data, me, now, owned, onClose, onNext }: { course: AppCourse; lesson: AppLesson; data: AppData; me: AppPersonal; now: number; owned: boolean; onClose: () => void; onNext?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
+  const done = lessonDone(lesson.id, data);
+  const options = course.options ?? DEFAULT_OPTIONS;
+  const used = me.courses.views?.[lesson.id];
+  const limit = options.restrict.on ? options.restrict : null;
+  useEffect(() => { box.current?.scrollIntoView({ block: "start" }); }, []);
+  const appOnly = !options.webVideos && !canSave() && !isPreview();
+  return (
+    <div ref={box} className="section">
+      {!lesson.videoId ? null : appOnly ? <p className="alert">The video of this course plays only in the academy&apos;s app.</p>
+        : <Film course={course} lesson={lesson} data={data} me={me} />}
+      <div className="lesson-head">
+        <div className="row-main">
+          <h2>{lesson.title}</h2>
+          <small>{course.title}</small>
+          {lesson.videoId && limit ? <small>{[limit.maxViews ? `${Math.max(0, limit.maxViews - (used?.views ?? 0))} of ${limit.maxViews} views left` : null,
+            limit.maxMinutes ? `${Math.max(0, limit.maxMinutes - Math.round((used?.seconds ?? 0) / 60))} min of watching left` : null].filter(Boolean).join(", ")}</small> : null}
+        </div>
+        {done && onNext ? <button type="button" className="chip" onClick={onNext}><Play size={16} aria-hidden="true" />Next</button> : null}
+        <button type="button" className="icon-button" aria-label="Close lesson" onClick={onClose}><X size={22} aria-hidden="true" /></button>
+      </div>
+      {lesson.notes ? <p className="prose">{lesson.notes}</p> : null}
+      <LessonItems course={course} lesson={lesson} me={me} owned={owned} syncedAt={data.syncedAt} zone={me.branch.timeZone} now={now} />
+      {!lesson.videoId && owned && !done ? <button type="button" className="button quiet" onClick={() => void finishLesson(lesson.id)}><Check size={18} aria-hidden="true" />Mark as done</button> : null}
+    </div>
+  );
+}
+
+function Film({ course, lesson, data, me }: { course: AppCourse; lesson: AppLesson; data: AppData; me: AppPersonal }) {
   const video = useRef<HTMLVideoElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [ended, setEnded] = useState(false);
   const [big, setBig] = useState(false);
   const [wide, setWide] = useState(true);
   const [attempt, setAttempt] = useState(0);
   // A change from the academy while the lesson plays must not restart it.
   const [first] = useState({ me, syncedAt: data.syncedAt });
+  const timed = Boolean(course.options?.restrict.on && course.options.restrict.maxMinutes);
+  // Seconds actually played, for courses that limit watching time.
+  const played = useRef({ at: 0, seconds: 0 });
 
-  useEffect(() => { box.current?.scrollIntoView({ block: "start" }); }, []);
   useEffect(() => {
     guardScreen(true);
     return () => guardScreen(false);
@@ -172,6 +239,7 @@ function LessonView({ course, lesson, data, me, onClose, onNext }: { course: App
     let left = false;
     let stop: (() => void) | null = null;
     const screen = video.current;
+    const watched = played.current;
     void (async () => {
       if (isPreview()) throw new Error("This is a preview. Lessons play in the real app.");
       const kept = await savedFilm(lesson, first.me.student.id);
@@ -179,8 +247,7 @@ function LessonView({ course, lesson, data, me, onClose, onNext }: { course: App
         const no = offlineProblem(first.me, course.id, first.syncedAt);
         if (no) throw new Error(no);
       }
-      const path = `/app/lessons/${encodeURIComponent(lesson.id)}/video`;
-      const film = kept ?? await onlineFilm(await api<VideoTicket>("GET", path), (from) => api<PieceLinks>("GET", `${path}?from=${from}`), downloadPiece);
+      const film = kept ?? await onlineVideo(lesson.id);
       if (left || !screen) return;
       const start = positionOf(lesson.id);
       if (start && start < film.info.seconds - 10) screen.addEventListener("loadedmetadata", () => { screen.currentTime = start; }, { once: true });
@@ -192,69 +259,135 @@ function LessonView({ course, lesson, data, me, onClose, onNext }: { course: App
       const text = problemText(error);
       setProblem(text.startsWith("You're offline") && canSave() ? "You're offline, and this lesson is not saved on this phone." : text);
     });
-    return () => { left = true; if (screen && screen.currentTime) keepPosition(lesson.id, screen.ended ? 0 : screen.currentTime); stop?.(); };
-  }, [attempt, course.id, first, lesson]);
+    return () => {
+      left = true;
+      if (screen && screen.currentTime) keepPosition(lesson.id, screen.ended ? 0 : screen.currentTime);
+      stop?.();
+      const seconds = Math.round(watched.seconds);
+      watched.seconds = 0;
+      if (timed && seconds > 5) void api("POST", `/app/lessons/${encodeURIComponent(lesson.id)}/watched`, { seconds }).catch(() => undefined);
+    };
+  }, [attempt, course.id, first, lesson, timed]);
 
   const noted = useRef(0);
   const onTime = () => {
     const screen = video.current!;
-    setEnded(false);
+    const step = screen.currentTime - played.current.at;
+    played.current.at = screen.currentTime;
+    // Anything bigger is a jump along the bar, not watching.
+    if (step > 0 && step < 2) played.current.seconds += step;
     if (Math.abs(screen.currentTime - noted.current) < 5) return;
     noted.current = screen.currentTime;
     keepPosition(lesson.id, screen.currentTime);
     if (screen.currentTime > lesson.seconds * 0.95) void finishLesson(lesson.id);
   };
   return (
-    <div ref={box} className="section">
-      <div className={`film${big ? " big" : ""}${wide ? " wide" : ""}`}>
-        {problem ? (
-          <div className="film-note" role="alert"><p>{problem}</p>{isPreview() ? null : <button type="button" className="chip" onClick={() => { setProblem(null); setReady(false); setAttempt(attempt + 1); }}>Try again</button>}</div>
-        ) : <>
-          <video ref={video} controls playsInline disablePictureInPicture controlsList="nodownload nofullscreen noremoteplayback" aria-label={lesson.title} onContextMenu={(e) => e.preventDefault()}
-            onLoadedData={() => { setReady(true); setWide(video.current!.videoWidth > video.current!.videoHeight); }} onTimeUpdate={onTime} onEnded={() => { setEnded(true); keepPosition(lesson.id, 0); void finishLesson(lesson.id); }} />
-          {ready ? null : <div className="film-note" role="status"><LoaderCircle size={30} className="spin" aria-hidden="true" /><span className="sr">Opening the lesson</span></div>}
-          <button type="button" className="film-size" aria-label={big ? "Smaller" : "Full screen"} onClick={() => setBig(!big)}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>
-        </>}
-      </div>
-      <div className="lesson-head">
-        <div className="row-main"><h2>{lesson.title}</h2><small>{course.title}</small></div>
-        {ended && onNext ? <button type="button" className="chip" onClick={onNext}><Play size={16} aria-hidden="true" />Next lesson</button>
-          : <button type="button" className="icon-button" aria-label="Close lesson" onClick={onClose}><X size={22} aria-hidden="true" /></button>}
-      </div>
-      {lesson.notes ? <p className="prose">{lesson.notes}</p> : null}
+    <div className={`film${big ? " big" : ""}${wide ? " wide" : ""}`}>
+      {problem ? (
+        <div className="film-note" role="alert"><p>{problem}</p>{isPreview() ? null : <button type="button" className="chip" onClick={() => { setProblem(null); setReady(false); setAttempt(attempt + 1); }}>Try again</button>}</div>
+      ) : <>
+        <video ref={video} controls playsInline disablePictureInPicture controlsList="nodownload nofullscreen noremoteplayback" aria-label={lesson.title} onContextMenu={(e) => e.preventDefault()}
+          onLoadedData={() => { setReady(true); setWide(video.current!.videoWidth > video.current!.videoHeight); }} onTimeUpdate={onTime} onEnded={() => { keepPosition(lesson.id, 0); void finishLesson(lesson.id); }} />
+        {ready ? null : <div className="film-note" role="status"><LoaderCircle size={30} className="spin" aria-hidden="true" /><span className="sr">Opening the lesson</span></div>}
+        <button type="button" className="film-size" aria-label={big ? "Smaller" : "Full screen"} onClick={() => setBig(!big)}>{big ? <Minimize2 size={20} aria-hidden="true" /> : <Maximize2 size={20} aria-hidden="true" />}</button>
+      </>}
     </div>
   );
 }
 
 // ---------- Buying (website and iPhone app only) ----------
 
-function BuyPanel({ course, me }: { course: AppCourse; me: AppPersonal }) {
+const NO_ADDRESS: Address = { name: "", phone: "", line1: "", line2: "", city: "", state: "", pincode: "" };
+const ADDRESS_FIELDS: { key: keyof Address; label: string; auto: string; optional?: boolean; max: number }[] = [
+  { key: "name", label: "Name", auto: "name", max: 120 },
+  { key: "phone", label: "Phone number", auto: "tel", max: 20 },
+  { key: "line1", label: "Address", auto: "address-line1", max: 200 },
+  { key: "line2", label: "Area or landmark (optional)", auto: "address-line2", optional: true, max: 200 },
+  { key: "city", label: "City", auto: "address-level2", max: 80 },
+  { key: "state", label: "State", auto: "address-level1", max: 80 },
+  { key: "pincode", label: "PIN code", auto: "postal-code", max: 12 },
+];
+
+function BuyPanel({ course, me, now }: { course: AppCourse; me: AppPersonal; now: number }) {
+  const options = course.options ?? DEFAULT_OPTIONS;
+  const { plans } = plansOf({ priceMode: course.priceMode ?? null, plans: course.plans ?? null, priceMinor: course.priceMinor, accessDays: course.accessDays });
+  const [planId, setPlanId] = useState(plans[0]!.id);
+  const plan = plans.find((p) => p.id === planId) ?? plans[0]!;
   const [code, setCode] = useState("");
   const [typing, setTyping] = useState(false);
-  const [price, setPrice] = useState<CoursePrice | null>(null);
+  const [quote, setQuote] = useState<CoursePrice | null>(null);
+  const [address, setAddress] = useState<Address>(() => ({ ...NO_ADDRESS, name: `${me.student.firstName} ${me.student.lastName}`.trim(), phone: me.student.phone ?? "" }));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const waiting = me.courses.waiting.includes(course.id);
-  const total = price?.totalMinor ?? course.priceMinor;
+  const price = quote && quote.planId === plan.id ? quote : null;
+  const sum = price ?? charges(planPrice(plan), null, options);
+  const total = sum.totalMinor;
   const canPay = total === 0 || Boolean(me.online?.pay);
+  const offers = (course.offers ?? []).filter((offer) => offer.minPriceMinor <= planPrice(plan) && (!offer.endsAt || Date.parse(offer.endsAt) > now));
+  const show = (minor: number) => money(minor, course.currency);
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
     try { await action(); } catch (error) { setProblem(problemText(error)); } finally { setBusy(false); }
   };
+  const ask = (couponCode: string, forPlan: string) => run(async () => {
+    setQuote(null);
+    setQuote(await coursePrice(course.id, { couponCode, planId: forPlan }));
+    setCode(couponCode);
+    setTyping(false);
+  });
+  const choose = (next: string) => {
+    setPlanId(next);
+    setProblem(null);
+    if (quote?.couponCode) void ask(quote.couponCode, next);
+  };
   const apply = (e: FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return;
-    void run(async () => { setPrice(null); setPrice(await coursePrice(course.id, code)); setTyping(false); });
+    if (code.trim()) void ask(code.trim(), plan.id);
+  };
+  const buy = (e: FormEvent) => {
+    e.preventDefault();
+    void run(() => buyCourse(course.id, { couponCode: price?.couponCode ?? null, planId: plan.id, ...(options.shipping.on ? { address } : {}) }));
   };
   return (
     <div className="card stack buy">
+      {plans.length > 1 ? (
+        <fieldset className="plans">
+          <legend className="sr">Choose how long</legend>
+          {plans.map((p) => (
+            <label key={p.id} className={`plan-choice${p.id === plan.id ? " on" : ""}`}>
+              <input type="radio" name="plan" checked={p.id === plan.id} onChange={() => choose(p.id)} />
+              <span>{validityText(planValidity(p, course.expiresOn ?? null))}</span>
+              <b>{planPrice(p) ? show(planPrice(p)) : "Free"}</b>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       <div className="buy-price">
-        <span className="amount">{total ? money(total, course.currency) : "Free"}</span>
-        {price && total < course.priceMinor ? <s>{money(course.priceMinor, course.currency)}</s> : null}
-        <small>{course.accessDays ? `Watch for ${course.accessDays} days` : "Yours to keep"}</small>
+        <span className="amount">{total ? show(total) : "Free"}</span>
+        {plan.discountMinor || sum.discountMinor ? <s>{show(plan.priceMinor)}</s> : null}
+        <small>{course.expiresOn ? validityText({ until: course.expiresOn }) : plan.count ? `Watch for ${validityText(planValidity(plan, null))}` : "Yours to keep"}</small>
       </div>
-      {price?.couponCode ? <p className="tag good buy-coupon">Coupon {price.couponCode} used<button type="button" aria-label="Remove coupon" onClick={() => { setPrice(null); setCode(""); }}><X size={15} aria-hidden="true" /></button></p> : null}
+      {total && (sum.discountMinor || sum.taxMinor || sum.feeMinor) ? (
+        <dl className="sum">
+          <div><dt>Course</dt><dd>{show(sum.listMinor)}</dd></div>
+          {sum.discountMinor ? <div><dt>Coupon</dt><dd>- {show(sum.discountMinor)}</dd></div> : null}
+          {sum.taxMinor ? <div><dt>{sum.taxInclusive ? `Includes tax ${sum.taxPercent}%` : `Tax ${sum.taxPercent}%`}</dt><dd>{show(sum.taxMinor)}</dd></div> : null}
+          {sum.feeMinor ? <div><dt>Internet handling charge</dt><dd>{show(sum.feeMinor)}</dd></div> : null}
+        </dl>
+      ) : null}
+      {price?.couponCode ? <p className="tag good buy-coupon">Coupon {price.couponCode} used<button type="button" aria-label="Remove coupon" onClick={() => { setQuote(null); setCode(""); }}><X size={15} aria-hidden="true" /></button></p> : null}
+      {!price?.couponCode && offers.length && planPrice(plan) ? (
+        <ul className="offers">
+          {offers.map((offer) => (
+            <li key={offer.code}>
+              <span><b>{offer.code}</b><small>{offer.name ? `${offer.name}: ` : ""}{offer.percentOff ? `${offer.percentOff}% off` : `${show(offer.amountOffMinor ?? 0)} off`}{offer.endsAt ? `, until ${plainDate(dayKey(offer.endsAt, me.branch.timeZone))}` : ""}</small></span>
+              <button type="button" className="chip quiet" disabled={busy} onClick={() => void ask(offer.code, plan.id)}>Apply</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {typing ? (
         <form className="buy-code" onSubmit={apply}>
           <label className="field"><span className="sr">Coupon code</span><input autoFocus autoCapitalize="characters" autoComplete="off" placeholder="Coupon code" maxLength={40} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} /></label>
@@ -263,14 +396,28 @@ function BuyPanel({ course, me }: { course: AppCourse; me: AppPersonal }) {
       ) : null}
       {problem ? <p className="alert bad" role="alert">{problem}</p> : null}
       {canPay ? (
-        <button type="button" className="button" disabled={busy} onClick={() => void run(() => buyCourse(course.id, price?.couponCode ?? null))}>
-          {busy ? "One moment..." : total ? waiting ? "Continue payment" : `Buy for ${money(total, course.currency)}` : "Get this course"}
-        </button>
+        <form className="stack" onSubmit={buy}>
+          {options.shipping.on ? (
+            <fieldset className="address stack">
+              <legend>Where should we send the course material? It is sent within {options.shipping.days} days.</legend>
+              {ADDRESS_FIELDS.map((field) => (
+                <label key={field.key} className="field"><span>{field.label}</span>
+                  <input autoComplete={field.auto} required={!field.optional} maxLength={field.max} value={address[field.key]}
+                    inputMode={field.key === "phone" ? "tel" : field.key === "pincode" ? "numeric" : undefined}
+                    onChange={(e) => setAddress({ ...address, [field.key]: e.target.value })} />
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
+          <button className="button" disabled={busy}>
+            {busy ? "One moment..." : total ? waiting ? "Continue payment" : `Buy for ${show(total)}` : "Get this course"}
+          </button>
+        </form>
       ) : <p className="alert">Ask the front desk to buy this course.</p>}
       {waiting ? <button type="button" className="button quiet" disabled={busy} onClick={() => void run(async () => {
         if (!await checkCourse(course.id)) setProblem("The payment has not arrived yet. It can take a minute.");
       })}>I have paid</button> : null}
-      {!typing && !price && course.priceMinor ? <button type="button" className="text-button" onClick={() => setTyping(true)}>I have a coupon</button> : null}
+      {!typing && !price?.couponCode && planPrice(plan) ? <button type="button" className="text-button" onClick={() => setTyping(true)}>I have a coupon</button> : null}
     </div>
   );
 }

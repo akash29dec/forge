@@ -5,6 +5,7 @@ import { diffDaysIso } from "@/lib/format";
 import { Animation, Beats, DateTile, Empty, Picture, SPEED } from "./components";
 import { clock, dayKey, dayName, dayNumber, fullDate, money, monthName, monthShort, plainDate, shortDate, time } from "./lib/dates";
 import { ICONS } from "./icons";
+import { shownItems } from "./menu";
 import { hrefFor, targetHref } from "./lib/route";
 import { useStill } from "./lib/theme";
 
@@ -344,7 +345,7 @@ export function Batches({ me, today }: { me: AppPersonal; today: string }) {
 export function Shortcuts({ menu }: { menu: AppMenuItem[] }) {
   return (
     <nav className="shortcuts" aria-label="Shortcuts">
-      {menu.filter((item) => item.visible && item.target !== "screen:home").slice(0, 8).map((item) => {
+      {shownItems(menu).filter((item) => item.target !== "screen:home").slice(0, 8).map((item) => {
         const Icon = ICONS[item.icon];
         const link = targetHref(item.target);
         return <a key={item.target + item.label} href={link.href} {...(link.outside ? { target: "_blank", rel: "noopener noreferrer" } : {})}><span><Icon size={25} strokeWidth={1.9} aria-hidden="true" /></span>{item.label}</a>;

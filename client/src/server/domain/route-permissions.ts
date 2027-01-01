@@ -93,6 +93,7 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
     "DELETE /courses/videos/{id}", "POST /courses/videos/{id}/links", "POST /courses/videos/{id}/finish", "GET /courses/coupons", "POST /courses/coupons",
     "PATCH /courses/coupons/{id}", "DELETE /courses/coupons/{id}", "GET /courses/{id}/students", "POST /courses/{id}/students",
     "POST /courses/{id}/students/{memberId}/remove",
+    "GET /courses/options", "PUT /courses/{id}/chapters", "GET /courses/coupons/{id}", "POST /courses/{id}/students/{memberId}/shipped", "GET /courses/{id}/certificates",
   ],
   "app.replies": ["GET /app/events/{id}/replies"],
   "messages.manage": ["PUT /members/{id}/messaging-consent", "GET /integrations/reminders", "POST /integrations/reminders"],
@@ -135,6 +136,7 @@ export const RESERVED_ROUTES: readonly string[] = [
   "PUT /app/events/{id}/reply", "POST /app/leave", "POST /app/leave/{id}/cancel", "POST /app/slots/{id}/bookings", "GET /app/slots/{id}/taken",
   "GET /app/sync", "POST /app/chat/{id}/ticket", "POST /app/chat/{id}/files", "GET /app/live/{id}", "POST /app/live/{id}/ticket", "POST /app/pay", "POST /app/autopay", "POST /app/autopay/cancel",
   "GET /app/lessons/{id}/video", "PUT /app/lessons/done", "POST /app/courses/{id}/price", "POST /app/courses/{id}/buy", "POST /app/courses/{id}/check",
+  "GET /app/lessons/{id}/files/{itemId}", "GET /app/lessons/{id}/quiz/{itemId}", "POST /app/lessons/{id}/quiz/{itemId}", "POST /app/lessons/{id}/watched", "POST /app/courses/{id}/certificate",
   "GET /portal/member/export", "POST /portal/member/deletion-request",
 ];
 

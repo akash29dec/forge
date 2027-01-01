@@ -5,6 +5,8 @@ import { cleanCode, fromBase64, lengthText, OFFLINE_DAYS, priceWith, SEAL_BYTES,
 import { planVideo } from "@/lib/media/plan";
 import type { AppPersonal } from "@/lib/student-app/config";
 import { offlineProblem } from "../../../student-app/src/lib/downloads";
+import { picturePdf } from "@/lib/courses/pdf-compress";
+import { canSaveVideos, charges, plansOf, readOptions, validityText } from "@/lib/courses/terms";
 
 describe("Course videos are locked", () => {
   const raw = crypto.getRandomValues(new Uint8Array(32));
@@ -68,5 +70,35 @@ describe("Watching a saved lesson without internet", () => {
   });
   it("notices a clock that was turned back", () => {
     expect(offlineProblem(me(), "c1", now + 5 * 86_400_000, now)).toMatch(/date is wrong/);
+  });
+});
+
+describe("Course builder rules", () => {
+  const options = (patch: Record<string, unknown> = {}) => readOptions(patch);
+
+  it("adds tax and the handling charge on top, unless the price already has them", () => {
+    const added = charges(100_000, { percentOff: 10, amountOffMinor: null }, options({ tax: { on: true, percent: 18 }, handling: { percent: 2 } }));
+    expect(added).toMatchObject({ discountMinor: 10_000, baseMinor: 90_000, taxMinor: 16_200, feeMinor: 2_124, totalMinor: 108_324 });
+    const inside = charges(118_000, null, options({ tax: { on: true, percent: 18, inclusive: true }, handling: { percent: 2, academyPays: true } }));
+    expect(inside).toMatchObject({ taxMinor: 18_000, feeMinor: 0, totalMinor: 118_000 });
+  });
+
+  it("reads courses saved before pricing plans, and settings that are out of range", () => {
+    expect(plansOf({ priceMode: null, plans: null, priceMinor: 500_00, accessDays: 90 })).toEqual({ priceMode: "single", plans: [{ id: "pln_standard", count: 90, unit: "day", priceMinor: 500_00, discountMinor: 0 }] });
+    expect(options({ tax: { on: true, percent: 900 }, pdfApp: "anything", restrict: { on: true, maxViews: -2 } })).toMatchObject({ tax: { percent: 18 }, pdfApp: "view", restrict: { on: true, maxViews: null } });
+    expect(canSaveVideos(options({ restrict: { on: true, maxViews: 3 } }))).toBe(false);
+    expect(validityText({ count: 1, unit: "month" })).toBe("1 month");
+    expect(validityText({})).toBe("Lifetime");
+  });
+
+  it("writes a picture PDF whose index points at every object", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    const pdf = await picturePdf([{ jpeg, width: 10, height: 20, points: [100, 200] }, { jpeg, width: 10, height: 20, points: [100, 200] }]).arrayBuffer();
+    const text = Buffer.from(pdf).toString("latin1");
+    const start = Number(text.match(/startxref\n(\d+)/)![1]);
+    expect(text.slice(start, start + 4)).toBe("xref");
+    const offsets = [...text.matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]));
+    expect(offsets).toHaveLength(8);
+    offsets.forEach((at, i) => expect(text.slice(at).startsWith(`${i + 1} 0 obj`)).toBe(true));
   });
 });

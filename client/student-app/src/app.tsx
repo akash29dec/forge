@@ -13,6 +13,7 @@ import { useAppUpdate } from "./lib/update";
 import { SideMenu } from "./menu";
 import { Chats, ChatThread } from "./chat";
 import { CourseDetail, Courses } from "./courses";
+import { Downloads } from "./downloads-screen";
 import { isAttending, LiveClass, LiveClasses, LiveStrip } from "./live";
 import { Plans, Videos } from "./plans";
 import { Attendance, Batch, Classes, EventDetail, Events, Fees, Home, Notices, Profile, type ScreenProps } from "./screens";
@@ -156,6 +157,7 @@ export function App() {
                 : screen === "shoutouts" ? <ShoutOuts {...props} />
                   : screen === "videos" ? <Videos {...props} />
                     : screen === "courses" ? (id ? <CourseDetail key={id} {...props} id={id} /> : <Courses {...props} />)
+                    : screen === "downloads" ? <Downloads {...props} />
                     : screen === "fees" ? <Fees {...props} />
                       : screen === "attendance" ? <Attendance {...props} />
                         : screen === "leave" ? <Leave {...props} />

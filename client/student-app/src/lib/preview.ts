@@ -1,4 +1,4 @@
-import type { AppBrand, AppCourse, AppContent, AppPersonal, ThemeChoice } from "@/lib/student-app/config";
+import type { AppBrand, AppCourse, AppContent, AppLessonItem, AppPersonal, ThemeChoice } from "@/lib/student-app/config";
 import { readContent } from "@/lib/student-app/config";
 import { keepFiles } from "./files";
 import { markPreview } from "./mode";
@@ -19,12 +19,17 @@ export function startPreview() {
   window.parent.postMessage({ type: "forge-preview-ready", builtAt: __BUILT_AT__ }, location.origin);
 }
 
-const lesson = (id: string, section: string, title: string, minutes: number, preview = false) =>
-  ({ id, section, title, notes: null, preview, videoId: id, seconds: minutes * 60, bytes: minutes * 38_000_000 });
+const lesson = (id: string, section: string, title: string, minutes: number, preview = false, items: AppLessonItem[] = []) =>
+  ({ id, section, title, notes: null, preview, videoId: id, seconds: minutes * 60, bytes: minutes * 38_000_000, items });
 const SAMPLE_COURSES: AppCourse[] = [
   { id: "crs1", title: "Kathak foundations", summary: "Footwork, hand gestures and your first tukda, taught slowly.", imageRef: null, background: "night", priceMinor: 149900, currency: "INR", accessDays: null, onSale: true, createdAt: "2026-01-01T00:00:00Z",
-    lessons: [lesson("l1", "Week 1: Footwork", "Standing and counting", 9, true), lesson("l2", "Week 1: Footwork", "Tatkar in four speeds", 14), lesson("l3", "Week 2: Hands and eyes", "Hastaks you will use every day", 12)] },
-  { id: "crs2", title: "Hip-hop grooves at home", summary: "Ten-minute grooves you can practise in a small room.", imageRef: null, background: "ocean", priceMinor: 79900, currency: "INR", accessDays: 180, onSale: true, createdAt: "2026-01-01T00:00:00Z",
+    featured: true, categories: [{ category: "Classical", subcategory: "Kathak" }], faculty: ["Meera Nair"],
+    lessons: [lesson("l1", "Week 1: Footwork", "Standing and counting", 9, true), lesson("l2", "Week 1: Footwork", "Tatkar in four speeds", 14, false, [
+      { id: "i1", type: "pdf", title: "Tatkar chart", fileId: "f1", bytes: 240_000 }, { id: "i2", type: "quiz", title: "Count the beats", questionCount: 5 },
+    ]), lesson("l3", "Week 2: Hands and eyes", "Hastaks you will use every day", 12)] },
+  { id: "crs2", title: "Hip-hop grooves at home", summary: "Ten-minute grooves you can practise in a small room.", imageRef: null, background: "ocean", priceMinor: 79900, currency: "INR", accessDays: null, onSale: true, createdAt: "2026-01-01T00:00:00Z",
+    isNew: true, priceMode: "multiple", plans: [{ id: "p3", count: 3, unit: "month", priceMinor: 79900, discountMinor: 0 }, { id: "p6", count: 6, unit: "month", priceMinor: 149900, discountMinor: 10000 }],
+    offers: [{ code: "WELCOME20", name: "Welcome offer", percentOff: 20, amountOffMinor: null, minPriceMinor: 0, endsAt: null }],
     lessons: [lesson("l4", "Grooves", "Bounce and rock", 10, true), lesson("l5", "Grooves", "Two-step variations", 11)] },
 ];
 

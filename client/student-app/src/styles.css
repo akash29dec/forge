@@ -434,3 +434,41 @@ button { cursor: pointer; }
 .buy-code { display: flex; align-items: end; gap: 10px; }
 .buy-code .field { flex: 1; }
 .buy .text-button { justify-self: center; }
+
+/* Courses: tags, plans, coupons, what a lesson holds, and the reader. */
+.badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.about-tags { margin-bottom: 12px; }
+.buy fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.plans { display: grid; gap: 8px; }
+.plan-choice { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 14px; border: 1.5px solid var(--border-strong); border-radius: var(--round-s); cursor: pointer; }
+.plan-choice.on { border-color: var(--accent); }
+.plan-choice span { flex: 1; font-weight: 600; }
+.plan-choice b { font-variant-numeric: tabular-nums; }
+.plan-choice input, .choice-line input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.sum { display: grid; gap: 4px; margin: 0; font-size: 0.9375rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.sum div { display: flex; justify-content: space-between; gap: 12px; }
+.sum dd { margin: 0; color: var(--ink); }
+.offers { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.offers li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1.5px dashed var(--border-strong); border-radius: var(--round-s); }
+.offers span { flex: 1; min-width: 0; display: grid; }
+.offers small { color: var(--ink-2); }
+.address legend { margin-bottom: 10px; font-weight: 600; }
+.lesson-head small { display: block; }
+.lesson-items { margin: 14px 0; }
+.item { display: grid; gap: 10px; }
+.item-head { display: flex; align-items: center; gap: 12px; }
+.item .prose { margin: 0; }
+.item .alert { margin: 0; }
+.item .chat-note { margin: 0; text-align: start; }
+.item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.certificate { margin-top: var(--gap); }
+.certificate-sheet, .picture-sheet { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: 12px; }
+.player.reader { overflow-y: auto; }
+.reader header { position: sticky; top: -12px; z-index: 1; background: var(--bg-surface); padding-block: 4px; }
+.reader > .stack, .reader > form { margin-top: 10px; }
+.reader-wait { display: grid; place-items: center; min-height: 160px; }
+.pages { display: grid; gap: 10px; margin-top: 8px; user-select: none; }
+.page-sheet { display: block; width: 100%; background: #fff; border-radius: 8px; border: 1px solid var(--border); }
+.question { display: grid; gap: 6px; border: 1px solid var(--border); min-width: 0; }
+.choice-line { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.quiz-score, .quiz-clock { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }

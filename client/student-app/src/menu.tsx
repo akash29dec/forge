@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, Moon, RefreshCw, Smartphone, Sun, X } from 
 import type { AppMenuItem, ThemeChoice } from "@/lib/student-app/config";
 import { ICONS } from "./icons";
 import { ago } from "./lib/dates";
+import { canSave } from "./lib/downloads";
 import { isPreview } from "./lib/mode";
 import { hrefFor, targetHref, type Screen } from "./lib/route";
 import { chooseTheme, sync, type AppData } from "./lib/store";
@@ -24,6 +25,9 @@ export function ThemePicker({ value }: { value: ThemeChoice }) {
   );
 }
 
+/** Saving lessons needs the installed app, so a browser tab has no downloads to show. */
+export const shownItems = (items: AppMenuItem[]) => items.filter((item) => item.visible && (item.target !== "screen:downloads" || canSave() || isPreview()));
+
 /** The slide-out menu. A modal dialog, so focus stays inside and Escape closes it. */
 export function SideMenu({ open, onClose, data, items, screen, theme }: {
   open: boolean; onClose: () => void; data: AppData; items: AppMenuItem[]; screen: Screen; theme: ThemeChoice;
@@ -41,7 +45,7 @@ export function SideMenu({ open, onClose, data, items, screen, theme }: {
         <button type="button" className="icon-button" aria-label="Close menu" onClick={onClose}><X size={24} aria-hidden="true" /></button>
         <div className="drawer-brand"><Logo brand={data.brand} /><span className="display">{data.brand?.name}</span></div>
         <nav aria-label="Main">
-          {items.filter((item) => item.visible).map((item) => {
+          {shownItems(items).map((item) => {
             const Icon = ICONS[item.icon];
             const link = targetHref(item.target);
             return (

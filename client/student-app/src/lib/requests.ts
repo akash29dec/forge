@@ -1,3 +1,4 @@
+import type { Address, Charges } from "@/lib/courses/terms";
 import { api, isOffline } from "./api";
 import { isPreview } from "./mode";
 import { expectPayment, setState, sync } from "./store";
@@ -31,18 +32,20 @@ async function openPayment(path: string, body?: unknown): Promise<void> {
 export const payInvoice = (invoiceId: string) => openPayment("/app/pay", { invoiceId });
 export const startAutopay = () => openPayment("/app/autopay");
 /** Buys a course on the academy's site. The Android app never calls this: see docs/STUDENT_APP.md#selling-and-google-play. */
-export async function buyCourse(courseId: string, couponCode: string | null): Promise<void> {
+export async function buyCourse(courseId: string, choice: CourseChoice): Promise<void> {
   if (isPreview()) {
     setState({ notice: "This is a preview, so nothing was bought." });
     return;
   }
-  const { url } = await api<{ url?: string }>("POST", `/app/courses/${encodeURIComponent(courseId)}/buy`, { couponCode });
+  const { url } = await api<{ url?: string }>("POST", `/app/courses/${encodeURIComponent(courseId)}/buy`, choice);
   if (!url) return sync();
   expectPayment();
   location.assign(url);
 }
-export interface CoursePrice { listMinor: number; totalMinor: number; currency: string; couponCode: string | null }
-export const coursePrice = (courseId: string, couponCode: string) => api<CoursePrice>("POST", `/app/courses/${encodeURIComponent(courseId)}/price`, { couponCode });
+export interface CourseChoice { couponCode: string | null; planId: string; address?: Address | null }
+export type CoursePrice = Charges & { currency: string; couponCode: string | null; planId: string };
+export const coursePrice = (courseId: string, choice: CourseChoice) =>
+  api<CoursePrice>("POST", `/app/courses/${encodeURIComponent(courseId)}/price`, { couponCode: choice.couponCode, planId: choice.planId });
 /** True once the course is the student's. */
 export async function checkCourse(courseId: string): Promise<boolean> {
   const { owned } = await api<{ owned: boolean }>("POST", `/app/courses/${encodeURIComponent(courseId)}/check`, {});
