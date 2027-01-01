@@ -29,14 +29,15 @@ export function groupsFor(settings: AppSettings, me: AppPersonal, academy: strin
     ...(settings.extras.chat.academyGroup ? [{ id: "academy", name: academy, note: "Everyone at the academy" }] : []),
     ...me.chats.map((chat) => {
       const batch = me.batches.find((b) => b.id === chat.id);
-      return { id: chat.id, name: chat.name, note: !batch ? "Group" : batch.instructor ? `Batch with ${batch.instructor}` : "Batch group" };
+      const course = me.courses.owned.some((c) => c.courseId === chat.id);
+      return { id: chat.id, name: chat.name, note: course ? "Course group" : !batch ? "Group" : batch.instructor ? `Batch with ${batch.instructor}` : "Batch group" };
     }),
   ];
 }
 
 export function Chats({ data, me, content }: ScreenProps) {
   const groups = groupsFor(content.settings, me, data.brand?.name ?? "Academy");
-  if (!groups.length) return <EmptyScreen icon={MessagesSquare} title="No groups yet">You join a group when the front desk adds you to a batch.</EmptyScreen>;
+  if (!groups.length) return <EmptyScreen icon={MessagesSquare} title="No groups yet">You join a group when the front desk adds you to a batch, or when you get a course that has one.</EmptyScreen>;
   return (
     <div className="card" style={{ paddingBlock: 4 }}>
       {groups.map((g) => (

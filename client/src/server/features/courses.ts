@@ -11,6 +11,8 @@ import { branch } from "./branches";
 import { deleteCoupon, listCoupons, readCoupon, writeCoupon } from "./course-coupons";
 import { courseCertificates, issueCertificate, openFile, openQuiz, submitQuiz, watchedTime } from "./course-content";
 import { parseItems } from "./course-items";
+import { linkCourseClasses } from "./meetings";
+import { refreshRooms } from "../platform/chat-rooms";
 import { courseVideoHandlers, purgeVideos } from "./course-videos";
 import { buyCourse, checkCourse, courseStudents, giveCourse, markShipped, quoteCourse, saveProgress, takeCourse, watchLesson } from "./course-sales";
 import { createUpload } from "./student-app-media";
@@ -142,7 +144,8 @@ async function writeCourse(context: Context, isUpdate: boolean) {
   const a = identify(context);
   const body = await json(context, 65_536);
   const b = await branch(context);
-  return context.db.transaction(async () => {
+  let chatClosed: string | null = null;
+  const saved = await context.db.transaction(async () => {
     const existing = isUpdate ? await ownCourse(context, context.params.id) : undefined;
     if (existing) matchVersion(context, existing.version);
     else {
@@ -209,9 +212,13 @@ async function writeCourse(context: Context, isUpdate: boolean) {
     await audit(context, `course.${existing ? "updated" : "created"}`, "course", courseId, { title: next.title, status: next.status, priceMinor, visibility: next.visibility });
     const version = (existing?.version ?? 0) + 1;
     etag(context, version);
+    if (existing && existing.options?.chat !== false && !next.options.chat) chatClosed = courseId;
     const result = { id: courseId, ...next, priceMinor, accessDays, currency: existing?.currency ?? b.currency, version };
     return existing ? result : created(context, `/courses/${courseId}`, result);
   });
+  // Whoever has the group open is put out of it at once.
+  if (chatClosed) await refreshRooms(a.branchId, [chatClosed]);
+  return saved;
 }
 
 const fileIds = (items: LessonItem[]) => items.map((item) => item.fileId).filter((value): value is string => Boolean(value));
@@ -289,6 +296,7 @@ async function writeLesson(context: Context, isUpdate: boolean) {
     const gone = fileIds(existing?.items ?? []).filter((fileId) => !kept.has(fileId));
     if (existing?.videoId && existing.videoId !== next.videoId) gone.push(existing.videoId);
     const removed = gone.length ? await release(context, gone) : [];
+    if (body.items !== undefined) await linkCourseClasses(context, courseId);
     await audit(context, `course_lesson.${existing ? "updated" : "created"}`, "course_lesson", lessonId, { courseId, title: next.title });
     const version = (existing?.version ?? 0) + 1;
     etag(context, version);
@@ -305,6 +313,7 @@ async function deleteLesson(context: Context) {
       'DELETE FROM forge.course_lessons WHERE id=$1 AND branch_id=$2 RETURNING title,video_id AS "videoId",course_id AS "courseId",items', [context.params.id, a.branchId]);
     if (!row) missing("Lesson not found.");
     await audit(context, "course_lesson.deleted", "course_lesson", context.params.id!, { title: row.title, courseId: row.courseId });
+    if (row.items.some((item) => item.meetingId)) await linkCourseClasses(context, row.courseId);
     return release(context, [row.videoId, ...fileIds(row.items)]);
   });
   await purgeVideos(context, videos.map((video) => ({ id: video, branchId: a.branchId })));

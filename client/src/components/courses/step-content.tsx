@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { CircleHelp, FileArchive, FileText, Image as ImageIcon, Link2, Pencil, Play, Plus, Radio, StickyNote, Trash2, Video } from "lucide-react";
+import { ArrowLeft, Eye, Pencil, Plus, Trash2, Video } from "lucide-react";
 import { Field, hintClass, inputClass, labelClass } from "@/components/student-app/fields";
 import { moved, MoveButtons } from "@/components/student-app/home-designer";
 import { Button } from "@/components/ui/button";
@@ -10,14 +10,14 @@ import { PickOrType } from "@/components/ui/pick-or-type";
 import { StatusBadge } from "@/components/ui/status-badge";
 import type { AdminLesson, CourseChoices, CoursesApi, FullCourse, LessonInput } from "@/lib/courses/admin-api";
 import { lengthText } from "@/lib/courses/shared";
-import { ITEM_TYPES, MAX_ITEMS, type ItemType, type LessonItem } from "@/lib/courses/terms";
+import { ITEM_TYPES, MAX_ITEMS, type LessonItem } from "@/lib/courses/terms";
 import type { UploadedVideo } from "@/lib/courses/upload";
 import { fileSize } from "@/lib/media/plan";
-import { ItemFields } from "./item-editor";
+import { useMeetingsApi } from "@/lib/meetings/admin-api";
+import { ItemFields, type ClassPlan } from "./item-editor";
 import { LessonPlayer, LessonVideoField } from "./lesson-video";
+import { ITEM_ICONS, LessonPreview } from "./preview";
 import { plural, type Run } from "./shared";
-
-export const ITEM_ICONS: Record<ItemType, typeof FileText> = { text: StickyNote, pdf: FileText, link: Link2, image: ImageIcon, zip: FileArchive, quiz: CircleHelp, test: CircleHelp, live: Radio };
 
 export interface Chapter { name: string | null; lessons: AdminLesson[] }
 export function chaptersOf(lessons: AdminLesson[]): Chapter[] {
@@ -31,10 +31,12 @@ export function chaptersOf(lessons: AdminLesson[]): Chapter[] {
 
 const newId = () => `itm_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
-function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploadsReady, zone, busy, onSave, onCancel, onError }: {
+function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploadsReady, zone, busy, canSchedule, onSave, onCancel, onError }: {
   api: CoursesApi; lesson: AdminLesson | null; chapter: string; chapters: string[]; course: FullCourse; choices: CourseChoices; uploadsReady: boolean; zone: string; busy: boolean;
-  onSave: (input: LessonInput) => void; onCancel: () => void; onError: (message: string) => void;
+  canSchedule: boolean; onSave: (build: () => Promise<LessonInput>) => void; onCancel: () => void; onError: (message: string) => void;
 }) {
+  const meetings = useMeetingsApi();
+  const [plans, setPlans] = useState<Record<string, ClassPlan | undefined>>({});
   const [title, setTitle] = useState(lesson?.title ?? "");
   const [section, setSection] = useState(lesson ? lesson.section ?? "" : chapter);
   const [notes, setNotes] = useState(lesson?.notes ?? "");
@@ -57,7 +59,24 @@ function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploa
       if (items.some((item) => (item.type === "quiz" || item.type === "test") && !item.questions?.length) || questions.some((q) => !q.q.trim() || q.options.some((o) => !o.trim()))) {
         return onError("Fill in every question and answer.");
       }
-      onSave({ title: title.trim(), section: section.trim() || null, notes: notes.trim() || null, preview, videoId, items });
+      const toSchedule = items.filter((item) => item.type === "live" && plans[item.id] && !item.meetingId);
+      if (toSchedule.some((item) => !plans[item.id]!.startsAt)) return onError(canSchedule ? "Choose when the live class starts." : "Choose a planned live class, or paste a link.");
+      if (toSchedule.some((item) => Date.parse(plans[item.id]!.startsAt) < Date.now() - 5 * 60_000)) return onError("Choose a start time that has not passed.");
+      onSave(async () => {
+        let done = items;
+        for (const item of toSchedule) {
+          const plan = plans[item.id]!;
+          const { id: meetingId } = await meetings.create({
+            title: item.title.trim(), details: null, format: "class", access: "invited", targets: plan.invite.map((s) => `student:${s.id}`), hostId: null, staffIds: [],
+            quality: "standard", startsAt: plan.startsAt, endsAt: new Date(Date.parse(plan.startsAt) + plan.minutes * 60_000).toISOString(), remindMinutes: 15, repeatWeeks: 1, notify: true,
+          });
+          done = done.map((x) => (x.id === item.id ? { ...x, meetingId, startsAt: plan.startsAt } : x));
+          // Kept straight away: if saving the subchapter fails, trying again must not plan the class twice.
+          setItems(done);
+          setPlans((all) => ({ ...all, [item.id]: undefined }));
+        }
+        return { title: title.trim(), section: section.trim() || null, notes: notes.trim() || null, preview, videoId, items: done };
+      });
     }}>
       <Field id="lesson-title" label="Subchapter name"><input id="lesson-title" required autoFocus maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} className={inputClass} /></Field>
       <Field id="lesson-section" label="Chapter">
@@ -65,6 +84,7 @@ function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploa
           newFieldLabel="New chapter name" maxLength={80} placeholder="Week 1: Footwork" className={inputClass} />
       </Field>
       <LessonVideoField api={api} ready={uploadsReady} current={video ?? lesson} onBusy={setVideoBusy} onDone={setVideo} onName={(name) => setTitle((now) => now || name.slice(0, 120))} />
+      {videoId && !videoBusy ? <div className="sm:col-span-2"><LessonPlayer key={videoId} api={api} videoId={videoId} title={title || "Video"} /></div> : null}
       <Field id="lesson-notes" label="Description (optional)" wide>
         <textarea id="lesson-notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className={`${inputClass} py-2`} />
       </Field>
@@ -77,7 +97,8 @@ function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploa
           return (
             <fieldset key={item.id} className="space-y-3 rounded-lg border border-[var(--color-border)] p-3">
               <legend className="flex items-center gap-2 px-1 text-sm font-semibold"><Icon className="size-4" aria-hidden="true" />{type.label}</legend>
-              <ItemFields item={item} api={api} ready={uploadsReady} liveClasses={choices.liveClasses} zone={zone} onBusy={busyFor(item.id)} onChange={(patch) => change(item.id, patch)} />
+              <ItemFields item={item} api={api} ready={uploadsReady} plan={plans[item.id]} liveClasses={choices.liveClasses} zone={zone} canSchedule={canSchedule}
+                onBusy={busyFor(item.id)} onChange={(patch) => change(item.id, patch)} onPlan={(plan) => setPlans((all) => ({ ...all, [item.id]: plan }))} />
               <div className="flex items-center gap-1">
                 <Button type="button" size="sm" variant="ghost" disabled={busyItems.includes(item.id)} onClick={() => setItems(items.filter((x) => x.id !== item.id))}><Trash2 className="size-4" aria-hidden="true" />Remove</Button>
                 <MoveButtons name={item.title || type.label} index={index} count={items.length} onMove={(to) => setItems(moved(items, index, to))} />
@@ -94,7 +115,7 @@ function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploa
             ))}
           </div>
         ) : null}
-        {course.options.live ? null : <p className={hintClass}>To add a live class, switch on Live classes under Edit price, Advanced settings.</p>}
+        {course.options.live ? null : <p className={hintClass}>To add a live class, switch on Live classes under Edit price, Show advanced settings.</p>}
       </div>
 
       <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2">
@@ -111,9 +132,9 @@ function SubchapterForm({ api, lesson, chapter, chapters, course, choices, uploa
 }
 
 /** Step 3: chapters, their subchapters and what each holds. */
-export function ContentStep({ api, course, choices, uploadsReady, zone, busy, run, onError, reload, onNext, onEditing }: {
-  api: CoursesApi; course: FullCourse; choices: CourseChoices; uploadsReady: boolean; zone: string; busy: boolean; run: Run; onError: (message: string) => void;
-  reload: () => Promise<unknown>; onNext: () => void; onEditing: (editing: boolean) => void;
+export function ContentStep({ api, course, choices, uploadsReady, zone, busy, canSchedule, run, onError, reload, onBack, onNext, onEditing }: {
+  api: CoursesApi; course: FullCourse; choices: CourseChoices; uploadsReady: boolean; zone: string; busy: boolean; canSchedule: boolean; run: Run; onError: (message: string) => void;
+  reload: () => Promise<unknown>; onBack: () => void; onNext: () => void; onEditing: (editing: boolean) => void;
 }) {
   const [draft, setDraftState] = useState<{ existing: AdminLesson | null; chapter: string } | null>(null);
   const [naming, setNaming] = useState<{ from: string | null | undefined; name: string } | null>(null);
@@ -125,9 +146,9 @@ export function ContentStep({ api, course, choices, uploadsReady, zone, busy, ru
   const order = (lessons: AdminLesson[]) => void run(async () => { await api.orderLessons(course.id, lessons.map((l) => l.id)); await reload(); return "Order saved."; });
   const form = draft ? (
     <SubchapterForm key={draft.existing?.id ?? `new-${draft.chapter}`} api={api} lesson={draft.existing} chapter={draft.chapter} chapters={[...new Set([...names, ...(draft.chapter ? [draft.chapter] : [])])]}
-      course={course} choices={choices} uploadsReady={uploadsReady} zone={zone} busy={busy} onError={onError} onCancel={() => setDraft(null)}
-      onSave={(input) => void run(async () => {
-        await api.saveLesson(course.id, input, draft.existing ?? undefined);
+      course={course} choices={choices} uploadsReady={uploadsReady} zone={zone} busy={busy} canSchedule={canSchedule} onError={onError} onCancel={() => setDraft(null)}
+      onSave={(build) => void run(async () => {
+        await api.saveLesson(course.id, await build(), draft.existing ?? undefined);
         setDraft(null);
         await reload();
         return "Subchapter saved.";
@@ -168,7 +189,7 @@ export function ContentStep({ api, course, choices, uploadsReady, zone, busy, ru
                       {lesson.videoId || lesson.items.length ? null : <StatusBadge tone="warning" label="Empty" />}
                       {lesson.preview ? <StatusBadge tone="scheduled" label="Free preview" /> : null}
                       <span className="flex items-center">
-                        {lesson.videoId ? <Button type="button" size="sm" variant="ghost" aria-expanded={watching === lesson.id} aria-label={`Watch ${lesson.title}`} onClick={() => setWatching(watching === lesson.id ? null : lesson.id)}><Play className="size-4" aria-hidden="true" /></Button> : null}
+                        {lesson.videoId || lesson.items.length ? <Button type="button" size="sm" variant="ghost" aria-expanded={watching === lesson.id} aria-label={`Preview ${lesson.title}`} title="Preview" onClick={() => setWatching(watching === lesson.id ? null : lesson.id)}><Eye className="size-4" aria-hidden="true" /></Button> : null}
                         <Button type="button" size="sm" variant="ghost" aria-label={`Edit ${lesson.title}`} disabled={busy || Boolean(draft)} onClick={() => setDraft({ existing: lesson, chapter: lesson.section ?? "" })}><Pencil className="size-4" aria-hidden="true" /></Button>
                         <Button type="button" size="sm" variant="ghost" aria-label={`Delete ${lesson.title}`} disabled={busy || Boolean(draft)} onClick={() => setRemoval(lesson)}><Trash2 className="size-4" aria-hidden="true" /></Button>
                         <MoveButtons name={lesson.title} index={index} count={chapter.lessons.length} onMove={(to) => {
@@ -176,7 +197,7 @@ export function ContentStep({ api, course, choices, uploadsReady, zone, busy, ru
                         }} />
                       </span>
                     </div>
-                    {watching === lesson.id && lesson.videoId ? <LessonPlayer api={api} videoId={lesson.videoId} title={lesson.title} /> : null}
+                    {watching === lesson.id ? <LessonPreview api={api} lesson={lesson} zone={zone} /> : null}
                   </>
                 )}
               </li>
@@ -200,6 +221,7 @@ export function ContentStep({ api, course, choices, uploadsReady, zone, busy, ru
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="ghost" disabled={busy || Boolean(draft)} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</Button>
           <Button type="button" variant="secondary" disabled={busy || Boolean(draft)} onClick={() => setNaming({ from: undefined, name: "" })}><Plus className="size-4" aria-hidden="true" />Add chapter</Button>
           <Button type="button" disabled={busy || Boolean(draft)} onClick={onNext}>Continue to review</Button>
           <span className={hintClass}>{plural(course.lessons.length, "subchapter")}</span>

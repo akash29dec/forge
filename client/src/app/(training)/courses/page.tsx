@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GraduationCap, Plus } from "lucide-react";
 import { CourseBuilder } from "@/components/courses/builder";
 import { Coupons } from "@/components/courses/coupons";
@@ -18,6 +18,7 @@ import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
 import { useCoursesApi, type AdminCourse, type CourseChoices, type CourseList, type FullCourse } from "@/lib/courses/admin-api";
 import { categoryText, VISIBILITY } from "@/lib/courses/terms";
+import { staffPictureUrl } from "@/lib/student-app/config";
 
 const NO_CHOICES: CourseChoices = { batches: [], instructors: [], liveClasses: [] };
 
@@ -55,6 +56,9 @@ export default function CoursesPage() {
   const show = useCallback(async (id: string) => setOpen(await api.get(id)), [api]);
   const refresh = useCallback(async (id: string) => { await Promise.all([reload(), show(id)]); }, [reload, show]);
   const onError = useCallback((message: string | null) => setError(message), []);
+  // A long form's problem is said at the top of the page, so bring it into view.
+  const problemLine = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (error) problemLine.current?.scrollIntoView({ block: "nearest" }); }, [error]);
 
   useEffect(() => {
     if (!allowed || (!api.demo && !authenticated)) return;
@@ -91,7 +95,7 @@ export default function CoursesPage() {
 
   const messages = (
     <>
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+      {error ? <p ref={problemLine} role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
       {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
     </>
   );
@@ -116,7 +120,7 @@ export default function CoursesPage() {
         <PageHeader title={open?.title ?? "New course"} onBack={back} backHref="/courses" backLabel={open ? "Course" : "My Courses"} />
         {messages}
         <CourseBuilder key={building} api={api} course={open} categories={list?.categories ?? []} choices={choices} context={context} zone={zone} busy={busy} run={run}
-          reload={refresh} onCreated={refresh} onDone={() => setBuilding(null)} />
+          canSchedule={api.demo ? can({ role: demoState.activeRole }, "live.manage") : can(user, "live.manage")} reload={refresh} onCreated={refresh} onDone={() => setBuilding(null)} />
       </div>
     );
   }
@@ -157,9 +161,9 @@ export default function CoursesPage() {
               {courses.map((course, index) => (
                 <li key={course.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                   <span className="inline-flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-                    {course.imageRef?.startsWith("https://")
+                    {staffPictureUrl(course.imageRef)
                       // eslint-disable-next-line @next/next/no-img-element -- a link pasted by staff, from any site
-                      ? <img src={course.imageRef} alt="" className="size-full object-cover" /> : <GraduationCap className="size-5" aria-hidden="true" />}
+                      ? <img src={staffPictureUrl(course.imageRef)!} alt="" className="size-full object-cover" /> : <GraduationCap className="size-5" aria-hidden="true" />}
                   </span>
                   <button type="button" className="min-h-11 min-w-48 flex-1 text-left" onClick={() => void run(async () => { await show(course.id); return null; })}>
                     <span className="block text-sm font-semibold hover:underline">{course.title}</span>

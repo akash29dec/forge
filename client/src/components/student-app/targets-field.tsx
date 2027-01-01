@@ -9,6 +9,7 @@ import { inputClass, labelClass, type FieldContext } from "./fields";
 export function targetLabel(target: string, context: FieldContext, students: StudentNames): string {
   if (target === "all") return "all students";
   const [kind, id = ""] = target.split(":");
+  if (kind === "course") return students[target] ?? "Students of a course";
   if (kind === "batch") return context.batches.find((b) => b.id === id)?.name ?? "A batch that has ended";
   if (kind === "style") return `${context.styles.find((s) => s.id === id)?.name ?? "A dance style"} (style)`;
   return students[id] ?? "Student";

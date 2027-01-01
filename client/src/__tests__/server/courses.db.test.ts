@@ -507,4 +507,88 @@ describe.skipIf(!url)("Courses on a real database", () => {
     await call("PUT", "/courses/{id}/chapters", { id: c.id, body: { from: "Week 1", to: "Footwork" } });
     expect((await read()).map((l) => l.section)).toEqual(["Footwork", "Footwork", "Week 2"]);
   });
+
+  const meeting = (targets: string[] = []) => call<{ id: string }>("POST", "/meetings", {
+    body: { title: "Weekend practice", access: "invited", targets, startsAt: new Date(Date.now() + 3_600_000).toISOString(), endsAt: new Date(Date.now() + 7_200_000).toISOString() },
+  });
+  const liveLesson = (courseId: string, meetingId: string, saveRecording = true) => call<{ id: string; version: number }>("POST", "/courses/{id}/lessons", {
+    id: courseId, body: { title: "Live practice", section: "Week 1", items: [{ id: "itm_live1", type: "live", title: "Weekend practice", meetingId, saveRecording }] },
+  });
+  const targetsOf = async (meetingId: string) => (await sql<{ targets: string[] }>("SELECT targets FROM forge.meetings WHERE id=$1", [meetingId]))[0]!.targets;
+  const giveFree = (courseId: string, memberId: string) => call("POST", "/courses/{id}/students", { id: courseId, body: { memberId, how: "free" } });
+
+  it("puts everyone who has the course in its group, and nobody else, while group chat is on", async () => {
+    const early = await student();
+    const outsider = await student();
+    const { id } = await course();
+    await giveFree(id, early);
+    expect((await sync(early)).me.chats).toContainEqual({ id, name: "Bharatanatyam basics" });
+    expect((await sync(outsider)).me.chats.map((c) => c.id)).not.toContain(id);
+
+    const groups = await call<{ groups: { id: string; students: number; course?: boolean }[] }>("GET", "/chat/groups");
+    expect(groups.groups.find((g) => g.id === id)).toMatchObject({ students: 1, course: true });
+    await expect(call("POST", "/chat/groups/{id}/students", { id, body: { memberId: outsider } })).rejects.toMatchObject({ code: "course-group" });
+
+    await call("POST", "/courses/{id}/students/{memberId}/remove", { params: { id, memberId: early } });
+    expect((await sync(early)).me.chats.map((c) => c.id)).not.toContain(id);
+
+    await giveFree(id, early);
+    await sql("UPDATE forge.courses SET options=options||'{\"chat\":false}' WHERE id=$1", [id]);
+    expect((await sync(early)).me.chats.map((c) => c.id)).not.toContain(id);
+  });
+
+  it("lets those who have the course into its live class, also when they buy later", async () => {
+    const early = await student();
+    const late = await student();
+    const guest = await student();
+    const { id } = await course();
+    await giveFree(id, early);
+    const live = await meeting([`student:${guest}`]);
+    const lesson = await liveLesson(id, live.id);
+    expect(await targetsOf(live.id)).toEqual(expect.arrayContaining([`course:${id}`, `student:${guest}`]));
+
+    const seen = async (memberId: string) => (await sync(memberId)).me.meetings.map((m) => m.id).includes(live.id);
+    expect(await seen(early)).toBe(true);
+    expect(await seen(guest)).toBe(true);
+    expect(await seen(late)).toBe(false);
+    await giveFree(id, late);
+    expect(await seen(late)).toBe(true);
+
+    await call("DELETE", "/courses/lessons/{id}", { id: lesson.id });
+    expect(await targetsOf(live.id)).toEqual([`student:${guest}`]);
+    expect(await seen(early)).toBe(false);
+  });
+
+  it("adds a course class's recording to the course, unless saving is off", async () => {
+    const pupil = await student();
+    const { id } = await course();
+    await giveFree(id, pupil);
+    const live = await meeting();
+    const lesson = await liveLesson(id, live.id);
+    const start = () => call<{ videoId: string; key: string }>("POST", "/meetings/{id}/recordings", { id: live.id, body: { hd: false, size: 5000 } });
+
+    const { videoId, key } = await start();
+    const params = { id: live.id, videoId };
+    const { urls } = await call<{ urls: string[] }>("POST", "/meetings/{id}/recordings/{videoId}/links", { params: { ...params }, body: { from: 0 } });
+    const sealed = await sealPiece(await importKey(fromBase64(key), "encrypt"), videoId, 0, new TextEncoder().encode("the whole class"));
+    await fakeFetch(urls[0]!, { method: "PUT", body: sealed });
+    const done = await call<{ lessonId: string }>("POST", "/meetings/{id}/recordings/{videoId}/finish", {
+      params: { ...params }, body: { mime: 'video/mp4; codecs="avc1.640028, mp4a.40.2"', init: "AAAA", seconds: 60, pieces: JSON.stringify([[0, sealed.byteLength]]) },
+    });
+    const full = await call<{ lessons: { id: string; title: string; videoId: string | null }[] }>("GET", "/courses/{id}", { id });
+    expect(full.lessons.at(-1)).toMatchObject({ id: done.lessonId, videoId });
+    expect(full.lessons.at(-1)!.title).toMatch(/^Recording: Weekend practice \(/);
+    expect((await watch(done.lessonId, pupil)).videoId).toBe(videoId);
+    await expect(watch(done.lessonId, await student())).rejects.toMatchObject({ status: 403 });
+
+    await call("PATCH", "/courses/lessons/{id}", { id: lesson.id, version: 1, body: { items: [{ id: "itm_live1", type: "live", title: "Weekend practice", meetingId: live.id, saveRecording: false }] } });
+    await expect(start()).rejects.toMatchObject({ code: "recording-off" });
+  });
+
+  it("gives every coupon its own name as well as its own code", async () => {
+    const body = { code: `NAME${run}`.toUpperCase(), name: `Diwali offer ${run}`, percentOff: 10 };
+    await coupon(body);
+    await expect(coupon({ ...body, code: `OTHER${run}`.toUpperCase(), name: ` diwali OFFER ${run} ` })).rejects.toMatchObject({ code: "coupon-name-exists" });
+    await expect(coupon({ ...body, name: "Another name" })).rejects.toMatchObject({ code: "coupon-exists" });
+  });
 });

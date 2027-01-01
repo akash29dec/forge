@@ -66,7 +66,7 @@ function Chat() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Group Chat" subtitle="One group for every batch, one for the whole academy, and any you make" />
+      <PageHeader title="Group Chat" subtitle="One group for every batch, one for the whole academy, one for each course with group chat, and any you make" />
       {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
       {!available ? <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">Messages only work on the live academy site. You can still choose who is in each group here.</p> : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
@@ -94,7 +94,7 @@ function Chat() {
                       className={`min-h-11 w-full rounded-lg px-3 py-2 text-left hover:bg-[var(--color-bg-hover)] ${item.id === chosen ? "bg-[var(--color-accent-soft)]" : ""}`}>
                       <span className="block text-sm font-semibold">{item.name}</span>
                       <span className="block text-xs text-[var(--color-text-secondary)]">
-                        {item.students === null ? "Every student" : `${item.students} student${item.students === 1 ? "" : "s"}`}
+                        {item.course ? "Course · " : ""}{item.students === null ? "Every student" : `${item.students} student${item.students === 1 ? "" : "s"}`}
                       </span>
                     </button>
                   </li>
@@ -124,7 +124,8 @@ function Chat() {
               )}
               </div>
             </div>
-            {showStudents ? <ChatStudents key={group.id} api={api} groupId={group.id} canManage={canManage} onChange={() => void load()} />
+            {showStudents && group.course ? <p className="text-sm text-[var(--color-text-secondary)]">Everyone who has this course is in the group. Give or remove the course on the Courses page.</p> : null}
+            {showStudents ? <ChatStudents key={group.id} api={api} groupId={group.id} canManage={canManage && !group.course} onChange={() => void load()} />
               : api.demo ? <DemoThread key={group.id} />
                 : available ? <LiveThread key={group.id} api={api} groupId={group.id} />
                   : <p className="text-sm text-[var(--color-text-secondary)]">No messages to show here.</p>}

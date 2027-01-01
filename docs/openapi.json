@@ -7178,6 +7178,126 @@
         }
       }
     },
+    "/api/v1/meetings/{id}/recordings": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Start sending a course class's recording",
+        "operationId": "StartMeetingRecordingUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/recordings/{videoId}/links": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upload links for a recording",
+        "operationId": "MeetingRecordingLinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/recordings/{videoId}/finish": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add the recording to the course",
+        "operationId": "FinishMeetingRecording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/recordings/{videoId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Stop a recording upload",
+        "operationId": "RemoveMeetingRecording",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "videoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/meetings/{id}/end": {
       "post": {
         "tags": [

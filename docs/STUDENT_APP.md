@@ -71,7 +71,7 @@ How much smaller a video gets depends on the original. A 1 GB phone recording of
 
 Until this is set up, staff paste `https://` links and the upload buttons are hidden. Files go from the browser straight to Cloudflare R2; only the file name is stored in the database. R2 is free up to 10 GB; Cloudflare asks you to add an R2 subscription at checkout before the first bucket, and charges only past the free amount.
 
-- Uploads stop at **9 GB** used. That is about 12 hours of video without HD.
+- Uploads stop at **9 GB** used. That is about 12 hours of video without HD. `FORGE_STORAGE_LIMIT_GB` raises the limit; past 10 GB Cloudflare charges for what is stored.
 - A file that nothing shows any more (a deleted video, a replaced picture) is removed the next time someone uploads, once it is two days old. So the bucket must belong to **this database only**: a second copy of Forge pointed at it would delete these files.
 - The same bucket holds the photo and ID documents added on the staff **Add student** form, under `students/`. Staff open them through Forge, which hands out a link that lasts five minutes.
 - Videos under Videos and in chat need the internet to play. Only [course lessons](#courses) can be saved on the phone.
@@ -113,10 +113,11 @@ They are in `client/student-app/app.config.json`. **Decide `appId` before the fi
 
 ## Group chat
 
+- **Course groups.** A course with **Group chat** on (the default, on the Edit price step) has a group whose id is the course id. Whoever has the course is in it, from the moment they buy it or are given it until their access ends or is removed. Nobody is added by hand.
 - **Groups.** Every batch has its own group (its id is the batch id), and there is one for the whole academy unless it is switched off under Settings → Group chat. Students added to a batch join its group unless staff untick the box; removing them from the batch removes them from the group. Staff can also add any student on the **Group Chat** page, or while adding a new student. An archived batch's group is closed.
 - **Who may write.** Staff may send everything. Students may send what Settings → Group chat allows (photos and videos can differ per group). The chat server checks this for every message, and the API checks it again before it gives a student an upload link.
 - **Who reads what.** Students see the groups they are in and each other's first name and initial. Instructors see the batches they teach and the academy group. Branch admins and front desk see every group, add and remove students and delete messages.
-- **Where messages live.** One Cloudflare Durable Object per group, with its own SQLite (`worker/chat-room.mjs`), bound as `CHAT` in `wrangler.jsonc`. Supabase only holds which students are in which batch group (`forge.chat_members`). Opening a group costs one API request for a 60-second ticket; sending and reading then use the WebSocket at `/chat-socket`. Nothing polls. A group keeps its newest 5,000 messages and a phone keeps the newest 200.
+- **Where messages live.** One Cloudflare Durable Object per group, with its own SQLite (`worker/chat-room.mjs`), bound as `CHAT` in `wrangler.jsonc`. Supabase only holds which students are in which batch group (`forge.chat_members`); a course group's students are read from who has the course. Opening a group costs one API request for a 60-second ticket; sending and reading then use the WebSocket at `/chat-socket`. Nothing polls. A group keeps its newest 5,000 messages and a phone keeps the newest 200.
 - **Free plan.** Durable Objects allow 100,000 requests a day (20 incoming WebSocket messages count as one), 100,000 rows written and 5 GB stored. Sleeping sockets cost nothing.
 - **Files.** Photos and videos are shrunk on the sender's device, then go straight to R2 under `chat/`. They count towards the 9 GB limit and are removed when their message is deleted. Uploads need the [R2 setup](#uploads-optional); text and links work without it.
 - **Testing.** Durable Objects only exist in the Workers runtime: use `npm run cf:preview`, not `npm run dev`. `src/__tests__/server/chat-room.test.ts` runs the room in Miniflare.
@@ -134,13 +135,13 @@ A mobile number is easy to guess for anyone who knows the student. Sign-in attem
 
 Staff make courses on the **Courses** page (Studio in the sidebar; permission `courses.manage`), which has two parts: **My Courses** and **Manage Coupons**.
 
-**Turning it on:** apply `supabase/migrations/20261230000300_courses.sql` and `20270101000100_course_builder.sql` before deploying, set up [uploads](#uploads-optional), and install a new APK (it holds the part that locks lessons on the phone and saves files). Selling online also needs [Razorpay](PAYMENTS.md) with "students can pay" on.
+**Turning it on:** apply `supabase/migrations/20261230000300_courses.sql`, `20270101000100_course_builder.sql` and `20270102000100_course_classes_chat.sql` before deploying, set up [uploads](#uploads-optional), and install a new APK (it holds the part that locks lessons on the phone and saves files). Selling online also needs [Razorpay](PAYMENTS.md) with "students can pay" on.
 
 ### The four steps
 
 1. **Basic information**: name, description, picture (link or upload), categories and subcategories (type a new one once, pick it afterwards), and who sees the course: **Public**, **only some students or batches**, or **Private** (nobody, until you give it to a student).
-2. **Edit price**: single validity, several plans, lifetime, or a fixed expiry date, each with price and discount. Advanced settings hold the handling charge, tax, printed material to post (the student gives an address), offline videos, what students may do with PDFs in the app and on the web, live classes, featured and new tags, videos on the web, and view or watch-time limits.
-3. **Add content**: chapters and subchapters. A subchapter has up to one video and up to 20 other things: notes, PDFs, links, pictures, zip files, quizzes, tests and live classes.
+2. **Edit price**: single validity, several plans, lifetime, or a fixed expiry date, each with price and discount. **Group chat** is on unless you switch it off. **Show advanced settings** holds the handling charge, tax, printed material to post (the student gives an address), offline videos, what students may do with PDFs in the app and on the web, live classes, featured and new tags, videos on the web, and view or watch-time limits.
+3. **Add content**: chapters and subchapters. A subchapter has up to one video and up to 20 other things: notes, PDFs, links, pictures, zip files, quizzes, tests and [live classes](LIVE_CLASSES.md#course-classes). The eye button opens each video, PDF and picture as students get it.
 4. **Review**: how students will see it, then **Publish**.
 
 Opening a published course gives Edit, Unpublish, Share, Featured, Manage coupons and Delete, with Students (give at the desk, mark material as sent), Attendance, Certificate and Faculty below. A course somebody has bought cannot be deleted, only unpublished.
@@ -189,7 +190,7 @@ Google Play requires its own billing for digital courses sold inside the app. In
 - **Website and iPhone app** (`https://<your address>/app/`): price, coupon and Buy. The student pays on Razorpay's page and the course appears by itself; it is then also in the Android app after its next update.
 - **At the desk**: open the course, then Students, and give it for free or with an invoice.
 
-**Coupons** take a percentage or an amount off, with a start and an end (or no end), for all courses (optionally only above a minimum order value) or for chosen ones. They have an offer name and code, a total number of uses (or unlimited), uses per student, and can be limited to batches. A **public** coupon is listed on the course page; a **private** one works only when typed. The coupon's page shows who used it and when. A coupon that makes the course free skips the payment.
+**Coupons** take a percentage or an amount off, with a start and an end (or no end), for all courses (optionally only above a minimum order value) or for chosen ones. They have an offer name and code, each used by one coupon only, a total number of uses (or unlimited), uses per student, and can be limited to batches. A **public** coupon is listed on the course page; a **private** one works only when typed. The coupon's page shows who used it and when. A coupon that makes the course free skips the payment.
 
 ### What it costs
 

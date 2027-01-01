@@ -8,7 +8,7 @@ import { putFile, type ChatUpload } from "./files";
 import type { ChatTicket } from "./types";
 
 /** The staff portal's side of group chat. Demo mode keeps its groups in the browser. */
-export interface ChatGroup { id: string; name: string; students: number | null; custom?: boolean }
+export interface ChatGroup { id: string; name: string; students: number | null; custom?: boolean; course?: boolean }
 export interface ChatStudent { id: string; memberCode: string; firstName: string; lastName: string; hasLogin: boolean }
 
 export function useChatApi() {

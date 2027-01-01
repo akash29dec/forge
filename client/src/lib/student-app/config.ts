@@ -132,6 +132,9 @@ export const APP_SCREENS = [
 ] as const;
 
 export const MEDIA_KEY = /^media\/[A-Za-z0-9_-]{2,64}\/[a-f0-9]{32}\.(webp|jpg|png|lottie|json|mp4|webm)$/;
+/** Where a signed-in staff page can load a picture from: a pasted link, or an uploaded file. */
+export const staffPictureUrl = (ref: string | null): string | null =>
+  !ref ? null : ref.startsWith("https://") ? ref : MEDIA_KEY.test(ref) ? `/api/v1/app/media/${ref.slice(6)}` : null;
 const LINK_URL = /^(https:\/\/[^\s"'<>\\]+|tel:\+?[0-9 ()-]{5,20}|mailto:[^\s"'<>\\]+@[^\s"'<>\\]+)$/i;
 
 function isHttps(value: string): boolean {

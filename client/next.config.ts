@@ -8,8 +8,8 @@ const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
   "frame-ancestors 'none'",
   "object-src 'none'",
-  // Student photos are served by a redirect to R2.
-  "img-src 'self' data: blob: https://*.r2.cloudflarestorage.com",
+  // Uploaded pictures are served by a redirect to R2; course and banner pictures can be pasted https links.
+  "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "style-src 'self' 'unsafe-inline'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,

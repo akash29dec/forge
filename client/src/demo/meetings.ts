@@ -1,3 +1,4 @@
+import type { UploadApi } from "@/lib/courses/upload";
 import type { AdminMeeting, MeetingInput, MeetingList, MeetingReport, StaffChoice } from "@/lib/meetings/admin-api";
 import { videoOptions, type MeetingTicket, type VideoOptions } from "@/lib/meetings/types";
 
@@ -100,5 +101,6 @@ export const demoMeetings = {
     return change((list) => { const meeting = find(list, id); meeting.targets.push(...memberIds.map((m) => `student:${m}`)); return { added: memberIds.length }; });
   },
   ticket: async (): Promise<MeetingTicket> => { throw Object.assign(new Error("Demo mode has no live video. Everything else on this page works."), { status: 409 }); },
+  recordingUpload: (): UploadApi => { const none = async (): Promise<never> => { throw new Error("Demo mode has no file storage."); }; return { start: none, links: none, finish: none, drop: async () => undefined }; },
   end: async (): Promise<{ people: number }> => ({ people: 0 }),
 };

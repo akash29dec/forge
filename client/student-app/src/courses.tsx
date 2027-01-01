@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Download, GraduationCap, LoaderCircle, Lock, Maximize2, Minimize2, Play, Trash2, X } from "lucide-react";
+import { Check, Download, GraduationCap, LoaderCircle, Lock, Maximize2, MessagesSquare, Minimize2, Play, Trash2, X } from "lucide-react";
 import { play } from "@/lib/courses/player";
 import { lengthText, MAX_LESSONS } from "@/lib/courses/shared";
 import { canSaveVideos, charges, DEFAULT_OPTIONS, planPrice, plansOf, planValidity, validityText, categoryText, type Address } from "@/lib/courses/terms";
@@ -109,6 +109,7 @@ export function CourseDetail({ content, me, data, now, id }: ScreenProps & { id:
       {lesson ? null : <About course={course} />}
       {mine ? <p className="venue owned"><Check size={18} aria-hidden="true" />{mine.endsAt ? `Yours until ${plainDate(dayKey(mine.endsAt, me.branch.timeZone))}` : "Yours to keep"}</p>
         : isNative ? <p className="alert">This course is not in your account yet.</p> : course.onSale ? <BuyPanel course={course} me={me} now={now} /> : null}
+      {mine && me.chats.some((chat) => chat.id === course.id) ? <a className="button quiet course-chat" href={hrefFor("chat", course.id)}><MessagesSquare size={18} aria-hidden="true" />Open the group chat</a> : null}
       {groups.map((group, index) => (
         <section key={index} className="section">
           {group.name ? <div className="section-head"><h2>{group.name}</h2></div> : null}

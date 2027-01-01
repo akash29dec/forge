@@ -3,6 +3,7 @@ import { addDays, gymDay } from "../domain/dates";
 import { boolean as bool, choice, json, object, optional, queryKeys, string, type Data } from "../api/input";
 import { conflict, forbidden, invalid, missing } from "../api/problem";
 import { identify, type Context } from "../api/context";
+import { removeFromRoom } from "../platform/chat-rooms";
 import { id } from "../platform/crypto";
 import { razorpay, RazorpayError, type RazorpayKeys, type RazorpayLink, type RazorpayPayment } from "../platform/razorpay";
 import { audit } from "../services/audit";
@@ -406,12 +407,14 @@ export async function markShipped(context: Context) {
 /** Closes the course for one student. Money is not touched: refund the payment separately. */
 export async function takeCourse(context: Context) {
   const a = identify(context);
-  return context.db.transaction(async () => {
+  const removed = await context.db.transaction(async () => {
     const row = await context.db.one("DELETE FROM forge.course_access WHERE course_id=$1 AND member_id=$2 AND branch_id=$3 RETURNING member_id", [context.params.id, context.params.memberId, a.branchId]);
     if (!row) missing("This student does not have the course.");
     await audit(context, "course.removed", "course", context.params.id!, { memberId: context.params.memberId });
     return { removed: true };
   });
+  await removeFromRoom(a.branchId, context.params.id!, context.params.memberId!);
+  return removed;
 }
 
 // ---------- Watching ----------

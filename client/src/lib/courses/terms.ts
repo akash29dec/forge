@@ -67,6 +67,8 @@ export interface CourseOptions {
   /** In a browser. */
   pdfWeb: "off" | "view" | "download";
   live: boolean;
+  /** A group chat that everyone with the course is in. */
+  chat: boolean;
   webVideos: boolean;
   restrict: { on: boolean; maxViews: number | null; maxMinutes: number | null };
   certificate: { on: boolean; percent: number; title: string; signer: string };
@@ -80,6 +82,7 @@ export const DEFAULT_OPTIONS: CourseOptions = {
   pdfApp: "view",
   pdfWeb: "off",
   live: false,
+  chat: true,
   webVideos: true,
   restrict: { on: false, maxViews: null, maxMinutes: null },
   certificate: { on: false, percent: 90, title: "Certificate of completion", signer: "" },
@@ -109,6 +112,7 @@ export function readOptions(raw: unknown): CourseOptions {
     pdfApp: one(o.pdfApp, ["view", "device", "app"], d.pdfApp),
     pdfWeb: one(o.pdfWeb, ["off", "view", "download"], d.pdfWeb),
     live: flag(o.live, d.live),
+    chat: flag(o.chat, d.chat),
     webVideos: flag(o.webVideos, d.webVideos),
     restrict: { on: flag(restrict.on, d.restrict.on), maxViews: within(restrict.maxViews, 1, 1000, null), maxMinutes: within(restrict.maxMinutes, 1, 60_000, null) },
     certificate: {
@@ -176,6 +180,8 @@ export interface LessonItem {
   questions?: Question[]; passPercent?: number; minutes?: number | null; attempts?: number | null;
   /** live */
   meetingId?: string | null; startsAt?: string | null;
+  /** A class held in this app: its recording becomes a lesson of the course. */
+  saveRecording?: boolean;
 }
 export const MAX_ITEMS = 20;
 export const MAX_QUESTIONS = 40;

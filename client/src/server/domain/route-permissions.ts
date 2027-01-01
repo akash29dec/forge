@@ -49,8 +49,11 @@ const BY_PERMISSION: Record<Permission, readonly string[]> = {
   "live.manage": [
     "POST /meetings", "PUT /meetings/video", "GET /meetings/people", "PATCH /meetings/{id}", "POST /meetings/{id}/cancel", "POST /meetings/{id}/remind", "POST /meetings/{id}/invites",
   ],
-  // Recording happens on the host's own computer; the ticket says whether the room allows it.
-  "live.record": [],
+  // Recording happens on the host's own computer. These send a course class's recording to its course.
+  "live.record": [
+    "POST /meetings/{id}/recordings", "POST /meetings/{id}/recordings/{videoId}/links", "POST /meetings/{id}/recordings/{videoId}/finish",
+    "POST /meetings/{id}/recordings/{videoId}/remove",
+  ],
   "billing.view": [
     "GET /invoices", "GET /invoices/{id}", "GET /payments", "GET /payments/{id}", "GET /payment-links", "GET /autopay",
   ],

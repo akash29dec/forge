@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, X } from "lucide-react";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { BackgroundField, Field, type FieldContext, hintClass, inputClass, labelClass, PictureField } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
@@ -11,8 +11,8 @@ import { MAX_CATEGORIES, VISIBILITY, type Visibility } from "@/lib/courses/terms
 import { CheckList, Choice } from "./shared";
 
 /** Step 1: what the course is and who can see it. */
-export function BasicStep({ course, categories, choices, context, busy, onSave }: {
-  course: FullCourse | null; categories: CourseList["categories"]; choices: CourseChoices; context: FieldContext; busy: boolean; onSave: (input: Partial<CourseInput>) => void;
+export function BasicStep({ course, categories, choices, context, busy, onBack, onSave }: {
+  course: FullCourse | null; categories: CourseList["categories"]; choices: CourseChoices; context: FieldContext; busy: boolean; onBack: () => void; onSave: (input: Partial<CourseInput>) => void;
 }) {
   const [title, setTitle] = useState(course?.title ?? "");
   const [summary, setSummary] = useState(course?.summary ?? "");
@@ -87,7 +87,10 @@ export function BasicStep({ course, categories, choices, context, busy, onSave }
           </div>
         ) : null}
       </fieldset>
-      <div className="sm:col-span-2"><Button type="submit" loading={busy}>Save and continue</Button></div>
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <Button type="button" variant="ghost" disabled={busy} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</Button>
+        <Button type="submit" loading={busy}>Save and continue</Button>
+      </div>
     </form>
   );
 }

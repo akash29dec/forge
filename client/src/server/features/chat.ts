@@ -16,7 +16,8 @@ import { MAX_PICTURE_BYTES } from "../../lib/media/plan";
 
 /*
  * Group chat. Every batch has a group (its id is the batch id), the academy has one
- * for everyone, and staff can make groups of their own (forge.chat_groups). This file decides who is in a group and what they may send; the
+ * for everyone, staff can make groups of their own (forge.chat_groups), and a course can have one
+ * for whoever has it (its id is the course id). This file decides who is in a group and what they may send; the
  * messages live in Durable Objects (worker/chat-room.mjs), never in Postgres.
  */
 
@@ -39,11 +40,15 @@ export async function chatSettings(context: Context): Promise<AppExtras["chat"]>
   return normalizeExtras({ chat: row?.chat }).chat;
 }
 
-interface Group { id: string; name: string }
+interface Group { id: string; name: string; course?: boolean }
+
+/** Who has course `c` now. */
+const holds = (member: string) => `EXISTS (SELECT 1 FROM forge.course_access x WHERE x.course_id=c.id AND x.member_id=${member} AND (x.ends_at IS NULL OR x.ends_at>now()))`;
+const chatOn = "coalesce((c.options->>'chat')::boolean,true)";
 
 /**
- * The group, if the caller is in it: students their own batches' groups and the
- * academy group, instructors the batches they teach, other staff every group.
+ * The group, if the caller is in it: students their own batches' and courses' groups and
+ * the academy group, instructors what they teach, other staff every group.
  */
 async function findGroup(context: Context, groupId: string, settings?: AppExtras["chat"]): Promise<Group> {
   const a = identify(context);
@@ -53,16 +58,21 @@ async function findGroup(context: Context, groupId: string, settings?: AppExtras
     if (!(settings ?? await chatSettings(context)).academyGroup) missing(gone);
     return { id: ACADEMY_GROUP, name: ACADEMY_NAME };
   }
-  const row = await context.db.one<{ name: string; joined: boolean; teaches: boolean }>(`
+  let row = await context.db.one<{ name: string; joined: boolean; teaches: boolean; course?: boolean }>(`
     SELECT b.name,EXISTS (SELECT 1 FROM forge.chat_members c WHERE c.batch_id=b.id AND c.member_id=$3) AS joined,
       EXISTS(SELECT 1 FROM forge.batch_instructors bi WHERE bi.batch_id=b.id AND bi.trainer_id=$4) AS teaches
     FROM forge.batches b WHERE b.id=$1 AND b.branch_id=$2 AND b.status<>'archived'
-  `, [groupId, a.branchId, isStudent ? a.memberId : null, a.trainerId]) ?? await context.db.one<{ name: string; joined: boolean; teaches: boolean }>(`
+  `, [groupId, a.branchId, isStudent ? a.memberId : null, a.trainerId]) ?? await context.db.one<{ name: string; joined: boolean; teaches: boolean; course?: boolean }>(`
     SELECT g.name,EXISTS (SELECT 1 FROM forge.chat_members c WHERE c.batch_id=g.id AND c.member_id=$3) AS joined,false AS teaches
     FROM forge.chat_groups g WHERE g.id=$1 AND g.branch_id=$2 AND g.archived_at IS NULL
   `, [groupId, a.branchId, isStudent ? a.memberId : null]);
+  // A course group has no list of its own: having the course is being in it.
+  row ??= await context.db.one<{ name: string; joined: boolean; teaches: boolean; course: boolean }>(`
+    SELECT c.title AS name,${holds("$3")} AS joined,coalesce(c.faculty ? $4::text,false) AS teaches,true AS course
+    FROM forge.courses c WHERE c.id=$1 AND c.branch_id=$2 AND ${chatOn}
+  `, [groupId, a.branchId, isStudent ? a.memberId : null, a.trainerId]);
   if (!row || (isStudent && !row.joined) || (a.role === "trainer" && !row.teaches)) missing(gone);
-  return { id: groupId, name: row.name };
+  return { id: groupId, name: row.name, ...(row.course ? { course: true } : {}) };
 }
 
 /** A pass to open one group's socket. Everything the chat server enforces is inside it. */
@@ -149,12 +159,17 @@ async function listGroups(context: Context) {
     SELECT g.id,g.name,(SELECT count(*)::int FROM forge.chat_members c WHERE c.batch_id=g.id) AS students
     FROM forge.chat_groups g WHERE g.branch_id=$1 AND g.archived_at IS NULL ORDER BY g.name,g.id LIMIT 100
   `, [a.branchId]);
+  const courses = await context.db.rows<Group & { students: number }>(`
+    SELECT c.id,c.title AS name,(SELECT count(*)::int FROM forge.course_access x WHERE x.course_id=c.id AND (x.ends_at IS NULL OR x.ends_at>now())) AS students
+    FROM forge.courses c WHERE c.branch_id=$1 AND ${chatOn} AND (NOT $2::bool OR c.faculty ? $3::text) ORDER BY c.title,c.id LIMIT 100
+  `, [a.branchId, a.role === "trainer", a.trainerId]);
   return {
     available: chatAvailable(),
     groups: [
       ...(settings.academyGroup ? [{ id: ACADEMY_GROUP, name: ACADEMY_NAME, students: null, custom: false }] : []),
       ...own.map((group) => ({ ...group, custom: true })),
       ...batches.map((group) => ({ ...group, custom: false })),
+      ...courses.map((group) => ({ ...group, custom: false, course: true })),
     ],
   };
 }
@@ -193,14 +208,20 @@ async function batchGroup(context: Context): Promise<Group> {
   return findGroup(context, context.params.id ?? "");
 }
 
+/** Buying or being given the course is the only way into its group. */
+function notCourse(group: Group): void {
+  if (group.course) conflict("Students are in a course group when they have the course. Give or remove the course on the Courses page.", "course-group");
+}
+
 async function groupStudents(context: Context) {
   queryKeys(context, []);
   const group = await batchGroup(context);
+  const from = group.course ? "forge.course_access c JOIN forge.members m ON m.id=c.member_id WHERE c.course_id=$1 AND (c.ends_at IS NULL OR c.ends_at>now())"
+    : "forge.chat_members c JOIN forge.members m ON m.id=c.member_id WHERE c.batch_id=$1";
   const items = await context.db.rows(`
     SELECT m.id,m.member_code AS "memberCode",m.first_name AS "firstName",m.last_name AS "lastName",
       EXISTS (SELECT 1 FROM forge.users u WHERE u.member_id=m.id AND u.status='active') AS "hasLogin"
-    FROM forge.chat_members c JOIN forge.members m ON m.id=c.member_id
-    WHERE c.batch_id=$1 AND c.branch_id=$2 AND m.status<>'anonymized'
+    FROM ${from} AND c.branch_id=$2 AND m.status<>'anonymized'
     ORDER BY m.first_name,m.last_name,m.id LIMIT 500
   `, [group.id, identify(context).branchId]);
   return { items };
@@ -240,6 +261,7 @@ async function addToGroup(context: Context) {
   const memberId = string(body.memberId, "memberId", 64);
   return context.db.transaction(async () => {
     const group = await batchGroup(context);
+    notCourse(group);
     const found = await member(context, memberId, { active: true });
     await joinChats(context, found.id, [group.id]);
     await audit(context, "chat.student_added", "chat_group", group.id, { memberId: found.id });
@@ -252,6 +274,7 @@ async function removeFromGroup(context: Context) {
   const memberId = context.params.memberId ?? "";
   const group = await context.db.transaction(async () => {
     const found = await batchGroup(context);
+    notCourse(found);
     if (!await leaveChat(context, memberId, found.id)) missing("Student is not in this group.");
     await audit(context, "chat.student_removed", "chat_group", found.id, { memberId });
     return found;
@@ -286,7 +309,8 @@ export async function purgeStudentChats(context: Context, memberId: string): Pro
   // A Worker may make 50 outside requests at once, so the newest 44 groups.
   const rows = await context.db.rows<{ id: string }>(`
     SELECT id FROM (SELECT id,status<>'archived' AS live,created_at FROM forge.batches WHERE branch_id=$1
-      UNION ALL SELECT id,archived_at IS NULL,created_at FROM forge.chat_groups WHERE branch_id=$1) g
+      UNION ALL SELECT id,archived_at IS NULL,created_at FROM forge.chat_groups WHERE branch_id=$1
+      UNION ALL SELECT id,true,created_at FROM forge.courses WHERE branch_id=$1) g
     ORDER BY live DESC,created_at DESC LIMIT 44`, [a.branchId]);
   await deleteFiles(await purgeFromRooms(a.branchId, [ACADEMY_GROUP, ...rows.map((row) => row.id)], memberId));
 }

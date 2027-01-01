@@ -97,6 +97,9 @@ export async function writeCoupon(context: Context, isUpdate: boolean) {
     if (next.endsAt && new Date(next.endsAt) <= new Date(next.startsAt)) invalid("The coupon must end after it starts.");
     if (next.scope === "specific" && !next.courseIds.length) invalid("Choose at least one course for this coupon.");
     if (await context.db.one("SELECT 1 FROM forge.course_coupons WHERE branch_id=$1 AND code=$2 AND id<>$3", [a.branchId, next.code, existing?.id ?? ""])) conflict("You already have a coupon with this code.", "coupon-exists");
+    if (next.name && await context.db.one("SELECT 1 FROM forge.course_coupons WHERE branch_id=$1 AND lower(name)=lower($2) AND id<>$3", [a.branchId, next.name, existing?.id ?? ""])) {
+      conflict("You already have a coupon with this name.", "coupon-name-exists");
+    }
     const couponId = existing?.id ?? id("cpn");
     const values = [couponId, a.branchId, next.code, next.name, next.scope, JSON.stringify(next.courseIds), JSON.stringify(next.batchIds), next.visible,
       next.percentOff, next.amountOffMinor, next.startsAt, next.endsAt, next.maxUses, next.perStudent, next.minPriceMinor, next.active];
