@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useCallback, useEffect, useState } from "react";
+import React, { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { InviteDuring } from "@/components/meetings/invite-during";
 import { MeetingRoom } from "@/components/meetings/room";
@@ -37,7 +37,8 @@ export default function LiveRoomPage({ params }: { params: Promise<{ id: string 
     return () => { active = false; };
   }, [api, authenticated, id]);
 
-  const { control, stop, after } = useRecording(meeting?.title ?? "Live class");
+  const upload = useMemo(() => api.recordingUpload(id), [api, id]);
+  const { control, stop, after } = useRecording(meeting?.title ?? "Live class", upload, id);
   const inside = useCallback((on: boolean) => { if (!on) void stop(true); }, [stop]);
   const back = () => router.push("/live");
   if (!meeting) {

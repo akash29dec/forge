@@ -110,6 +110,8 @@ export interface MeetingTicket {
   record: boolean;
   /** Hosts only: the secret part of the link to share. */
   joinCode?: string;
+  /** Hosts of a course class only: its recording goes to this course. `auto`: start it for this person. */
+  saveFor?: { courseId: string; title: string; auto: boolean } | null;
 }
 
 /** The link a host shares. It opens the student app's page for guests, or the class itself for a signed-in student. */

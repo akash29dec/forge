@@ -25,8 +25,14 @@ const MEDIA_TYPES = {
   "application/json": { ext: "json", max: 500_000 },
 } as const;
 
-/** R2 is free up to 10 GB. Uploads stop a little before that. */
-export const STORAGE_LIMIT_BYTES = 9_000_000_000;
+/**
+ * R2 is free up to 10 GB, so uploads stop a little before that. `FORGE_STORAGE_LIMIT_GB`
+ * raises it for an academy that has agreed to pay Cloudflare for more.
+ */
+export function storageLimitBytes(): number {
+  const own = Number(process.env.FORGE_STORAGE_LIMIT_GB);
+  return (Number.isFinite(own) && own > 0 ? own : 9) * 1_000_000_000;
+}
 /** A file uploaded into a form that has not been saved yet must survive. */
 const UNUSED_AFTER_MS = 48 * 3_600_000;
 /** A Worker on the free plan may make 50 outside requests at once. */
@@ -75,8 +81,8 @@ export async function roomFor(context: Context, store: MediaStore, size: number)
       console.error("Checking file storage failed", { message: error instanceof Error ? error.message : "unknown" });
       conflict("File storage could not be checked. Try again in a minute.", "storage-unavailable");
     });
-  if (usedBytes + size > STORAGE_LIMIT_BYTES) {
-    conflict(`File storage is full: ${fileSize(usedBytes)} of ${fileSize(STORAGE_LIMIT_BYTES)} is used. Delete old videos, or share links instead. Deleted files free their room after two days.`, "storage-full");
+  if (usedBytes + size > storageLimitBytes()) {
+    conflict(`File storage is full: ${fileSize(usedBytes)} of ${fileSize(storageLimitBytes())} is used. Delete old videos, or share links instead. Deleted files free their room after two days.`, "storage-full");
   }
   return usedBytes + size;
 }
@@ -97,7 +103,7 @@ export async function createUpload(context: Context) {
     ref: key,
     uploadUrl: presign(store, "PUT", key, { expiresSeconds: 900, headers: { "content-type": contentType, "content-length": String(size) } }),
     contentType,
-    storage: { usedBytes, limitBytes: STORAGE_LIMIT_BYTES },
+    storage: { usedBytes, limitBytes: storageLimitBytes() },
   });
 }
 

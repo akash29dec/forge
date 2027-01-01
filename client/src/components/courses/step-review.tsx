@@ -1,22 +1,24 @@
 "use client";
 
-import React from "react";
-import { Lock, PlayCircle } from "lucide-react";
+import React, { useState } from "react";
+import { ArrowLeft, Lock, PlayCircle } from "lucide-react";
 import { hintClass } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
-import type { CourseChoices, FullCourse } from "@/lib/courses/admin-api";
+import type { CourseChoices, CoursesApi, FullCourse } from "@/lib/courses/admin-api";
 import { lengthText } from "@/lib/courses/shared";
 import { categoryText, charges, planPrice, planValidity, validityText, VISIBILITY } from "@/lib/courses/terms";
-import { chaptersOf, ITEM_ICONS } from "./step-content";
+import { staffPictureUrl } from "@/lib/student-app/config";
+import { ITEM_ICONS, LessonPreview } from "./preview";
+import { chaptersOf } from "./step-content";
 import { money, plural } from "./shared";
 
 /** What a student will see on the course page, drawn from what is saved. */
-export function CoursePreview({ course, choices }: { course: FullCourse; choices: CourseChoices }) {
+export function CoursePreview({ api, course, choices, zone }: { api: CoursesApi; course: FullCourse; choices: CourseChoices; zone: string }) {
+  const [open, setOpen] = useState<string | null>(null);
   const chapters = chaptersOf(course.lessons);
   const seconds = course.lessons.reduce((sum, l) => sum + (l.seconds ?? 0), 0);
   const teachers = choices.instructors.filter((i) => course.faculty.includes(i.id)).map((i) => i.name);
-  // Only an https picture or an uploaded one can be shown; an uploaded one needs the staff sign-in, which an image tag cannot give.
-  const picture = course.imageRef?.startsWith("https://") ? course.imageRef : null;
+  const picture = staffPictureUrl(course.imageRef);
   return (
     <div className="mx-auto w-full max-w-md overflow-hidden rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
       <div className="flex min-h-36 items-end bg-[var(--color-accent-soft)] bg-cover bg-center p-4" style={picture ? { backgroundImage: `url("${encodeURI(picture)}")` } : undefined}>
@@ -60,6 +62,12 @@ export function CoursePreview({ course, choices }: { course: FullCourse; choices
                     {lesson.items.map((item) => { const Icon = ITEM_ICONS[item.type]; return <li key={item.id} className="flex items-center gap-2"><Icon className="size-3.5" aria-hidden="true" />{item.title}{item.questions ? `, ${plural(item.questions.length, "question")}` : ""}</li>; })}
                     {!lesson.videoId && !lesson.items.length ? <li>Nothing yet, so students do not see it.</li> : null}
                   </ul>
+                  {lesson.videoId || lesson.items.length ? (
+                    <div className="mt-2 space-y-2">
+                      <Button type="button" size="sm" variant="ghost" aria-expanded={open === lesson.id} aria-label={`${open === lesson.id ? "Close" : "Open"} ${lesson.title}`} onClick={() => setOpen(open === lesson.id ? null : lesson.id)}>{open === lesson.id ? "Close" : "Open"}</Button>
+                      {open === lesson.id ? <LessonPreview api={api} lesson={lesson} zone={zone} /> : null}
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -71,16 +79,19 @@ export function CoursePreview({ course, choices }: { course: FullCourse; choices
 }
 
 /** Step 4: look it over, then publish. */
-export function ReviewStep({ course, choices, busy, onPublish, onDone }: { course: FullCourse; choices: CourseChoices; busy: boolean; onPublish: () => void; onDone: () => void }) {
+export function ReviewStep({ api, course, choices, zone, busy, onBack, onPublish, onDone }: {
+  api: CoursesApi; course: FullCourse; choices: CourseChoices; zone: string; busy: boolean; onBack: () => void; onPublish: () => void; onDone: () => void;
+}) {
   const published = course.status === "published";
   const ready = course.lessons.some((l) => l.videoId || l.items.length);
   const who = VISIBILITY.find((v) => v.key === course.visibility)!;
   return (
     <div className="space-y-4">
       <p className="text-center text-sm"><b>{who.label}.</b> {who.hint}</p>
-      <CoursePreview course={course} choices={choices} />
+      <CoursePreview api={api} course={course} choices={choices} zone={zone} />
       {ready ? null : <p role="status" className="text-center text-sm text-[var(--color-warning-text)]">Add a video or other content in step 3 before you publish.</p>}
       <div className="flex flex-wrap justify-center gap-3">
+        <Button type="button" variant="ghost" disabled={busy} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</Button>
         {published ? <Button type="button" onClick={onDone}>Done</Button> : (
           <>
             <Button type="button" loading={busy} disabled={!ready} onClick={onPublish}>Publish course</Button>

@@ -17,12 +17,16 @@ export interface RecorderOptions {
   /** Where to write; null keeps it in memory and returns it at the end. */
   file: FileSystemFileHandle | null;
   height: 720 | 1080;
+  /** For a class that is uploaded to a course: small enough to send as it is, without converting again. */
+  compact?: boolean;
   onFailure: (message: string) => void;
 }
 export const RECORDING = {
   720: { width: 1280, video: 2_500_000, gbPerHour: 1.2 },
   1080: { width: 1920, video: 4_500_000, gbPerHour: 2.1 },
 } as const;
+/** About 650 MB an hour, and under what a course lesson is converted to. */
+const COMPACT = { video: 1_300_000, audio: 96_000 };
 const FPS = 30;
 const AUDIO = 160_000;
 /** The first safety save comes early, then every ten minutes. */
@@ -89,14 +93,15 @@ export function withLength(moov: Uint8Array, seconds: number): { offset: number;
   return edits;
 }
 
-export async function startRecording({ sources, file, height, onFailure }: RecorderOptions) {
-  const { width, video: bitrate } = RECORDING[height];
+export async function startRecording({ sources, file, height, compact, onFailure }: RecorderOptions) {
+  const { width, video: full } = RECORDING[height];
+  const bitrate = compact ? COMPACT.video : full;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const paint = canvas.getContext("2d", { alpha: false, desynchronized: true })!;
   const videoQuality = new Quality({ bitrate });
-  const audioQuality = new Quality({ bitrate: AUDIO });
+  const audioQuality = new Quality({ bitrate: compact ? COMPACT.audio : AUDIO });
   const [videoCodec, audioCodec] = await Promise.all([
     getFirstEncodableVideoCodec(["avc", "vp9", "av1", "vp8"], { width, height, quality: videoQuality }),
     getFirstEncodableAudioCodec(["aac", "opus"], { numberOfChannels: 2, sampleRate: 48_000, quality: audioQuality }),

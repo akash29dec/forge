@@ -1,6 +1,6 @@
 # Live classes and meetings
 
-Phase 8, built in December 2026. Staff open **Live Classes** in the portal; students join from **Live classes** in the student app. Video and sound go through Cloudflare Realtime, recordings go only to the computer that makes them.
+Phase 8, built in December 2026. Staff open **Live Classes** in the portal; students join from **Live classes** in the student app. Video and sound go through Cloudflare Realtime, recordings stay on the computer that makes them, except for a [course class](#course-classes) that keeps its recording.
 
 ## Go live, in this order
 
@@ -93,8 +93,23 @@ The person who records first chooses a folder on their own computer (Chrome or E
 - The file is saved again from time to time, so a crash loses about the last ten minutes at most.
 - Other browsers (Firefox, Safari, phones) cannot write to a chosen folder. There the file is downloaded at the end, so keep those recordings short.
 - **Live Classes > Recordings** plays, lists and deletes the files of that folder.
-- To let students watch one again, upload it as a course lesson.
+- To let students watch one again, upload it as a course lesson. A course class can do this by itself.
 - Ask guardians before you record children. Student pictures are off by default for this reason.
+
+## Course classes
+
+A subchapter of a course can hold a live class: either a pasted link (Zoom, Meet, YouTube), or a class scheduled in Forge. A Forge class named in a course invites whoever has the course, including students who buy it later, plus any students the admin picks. Others cannot get in.
+
+**Save the recording for students** is on for every new Forge class in a course and can be switched off per class, while adding the course or later.
+
+- The recording starts by itself when the class's **host** joins on a computer. A co-host or another admin can start it with **Record**. Only roles with **Save live class recordings** (Super admin and Branch admin by default) record, so give that permission to instructors who host.
+- It is made on the host's computer (in the chosen folder if there is one, otherwise in the browser's own storage) at 720p, about 650 MB an hour.
+- After the host leaves, it is encrypted on that computer, uploaded to R2 and added to the course as a subchapter "Recording: …" after the live class. Students with the course watch it like any lesson.
+- Keep the page open until the upload finishes. If it stops, or the computer switches off, the recording is listed on **Live Classes** under **Recordings to add to courses**; press **Upload** on the same computer and browser.
+- One recording can be at most 2 GB (about 3 hours). Record a longer class in two parts.
+- Phones do not record. A class held on Zoom or Meet cannot be recorded by Forge.
+
+**Storage and cost.** These recordings count towards the 9 GB that Forge allows on R2 (the free amount is 10 GB), shared with course videos and other uploads: about 13 hours of recordings if nothing else is stored. To go beyond it, set `FORGE_STORAGE_LIMIT_GB`. Cloudflare then charges for what is stored above 10 GB: $0.0185 per GB a month ($0.015 until 15 March 2027 on subscriptions made before 2027), so 100 hours is about 65 GB and about $1 a month. Downloads are free. Check [R2 pricing](https://developers.cloudflare.com/r2/pricing/) before raising it.
 
 ## How it works
 

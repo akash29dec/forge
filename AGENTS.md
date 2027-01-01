@@ -46,7 +46,7 @@ Spell enrol, enrolment, enrolled the British/Indian way. Leave codes, URLs, role
 | `client/android` | Capacitor Android project |
 | `client/src/lib/media` | On-device photo and video compression (HD switch). Use it for every photo or video upload |
 | `client/src/lib/courses` | Course lessons: convert and encrypt before upload, decrypt and play. `terms.ts` holds the price, plan and content rules the server, admin and app share. Never store or log a readable piece or a key. See `docs/STUDENT_APP.md#courses` |
-| `client/src/lib/meetings`, `client/worker/meeting-room.mjs` | Live classes on Cloudflare Realtime: room, engine and local recording. Never upload a recording, and never send the Realtime secret or a session id to an app. See `docs/LIVE_CLASSES.md` |
+| `client/src/lib/meetings`, `client/worker/meeting-room.mjs` | Live classes on Cloudflare Realtime: room, engine and local recording. Upload a recording only for a course class that keeps it, and never send the Realtime secret or a session id to an app. See `docs/LIVE_CLASSES.md` |
 | `docs/PAYMENTS.md` | Razorpay, notifications, staff roles and analytics: how they work and how to go live. All money goes through `recordPayment` in `billing.ts` |
 | `supabase/migrations` | SQL migrations, named `YYYYMMDDHHMMSS_description.sql` |
 | `docs/` | Architecture, deployment, runbook, roadmap. `STATUS.md` and `ACCEPTANCE.md` partly describe an older .NET backend; trust the code and `ARCHITECTURE.md` first |
@@ -72,7 +72,7 @@ The project runs on Supabase Free and Cloudflare Free. Design every feature to s
 3. **Keep the admin portal's no-cache policy.** The service worker must never cache `/api/*` or authenticated pages on shared desk PCs. Offline data is a member-app feature only.
 4. **Files never go into Postgres or Supabase Storage.** Upload browser → R2 with presigned URLs. Store only keys/links in the database. Compress images in the browser before upload.
 5. **No heavy work in a Worker.** Workers Free has 10 ms CPU per request. No FFmpeg, no image re-encoding, no large loops. Images and videos are compressed on the sender's device before upload (Android MediaCodec/Media3, WebCodecs in browsers, ffmpeg.wasm only as a fallback). There is no server-side transcoding.
-6. **Live-class recordings stay on the recording device.** Never upload a recording to R2, Supabase or any online storage unless an admin explicitly chooses to publish it as a course module.
+6. **Live-class recordings stay on the recording device.** Never upload a recording to R2, Supabase or any online storage unless an admin explicitly chooses to publish it as a course module. A live class inside a course with **Save the recording for students** on is that choice: its recording is encrypted on the host's computer and added to the course.
 7. **Chat and live-class signalling live in Durable Objects**, not Supabase Realtime (200-connection cap).
 8. **Paid APIs** (LLM, TTS, WhatsApp, SMS, transcription) must have a per-branch on/off switch, per-user or per-day caps, and usage logging. Cache and reuse generated output (e.g. pre-rendered voice reminders).
 9. If a feature cannot fit the free tiers, stop and say so with the cost, instead of quietly adding a paid dependency.

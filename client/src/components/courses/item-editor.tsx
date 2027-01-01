@@ -1,12 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Plus, Trash2, Upload } from "lucide-react";
+import { Plus, Trash2, Upload, X } from "lucide-react";
+import { MemberCombobox } from "@/components/members/member-combobox";
 import { Field, hintClass, inputClass, labelClass } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
 import type { CourseChoices, CoursesApi } from "@/lib/courses/admin-api";
 import { FILE_LIMITS, MAX_QUESTIONS, type LessonItem, type Question } from "@/lib/courses/terms";
 import { fileSize, savedText } from "@/lib/media/plan";
+import { toField, fromField } from "@/lib/student-app/time";
+import { FilePreview } from "./preview";
 import { dayTimeText } from "./shared";
 
 /** Picks a PDF, picture or zip file, makes it smaller where that is possible, then encrypts and uploads it. */
@@ -84,6 +87,101 @@ function FileField({ item, api, ready, onBusy, onChange }: { item: LessonItem; a
       ) : null}
       {note ? <p role="status" className={hintClass}>{note}</p> : null}
       {error ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+      {item.fileId && !state ? <FilePreview key={item.fileId} api={api} item={item} /> : null}
+    </div>
+  );
+}
+
+/** A live class to be scheduled when the subchapter is saved. */
+export interface ClassPlan { startsAt: string; minutes: number; invite: { id: string; name: string }[] }
+export const newClassPlan = (): ClassPlan => ({ startsAt: "", minutes: 60, invite: [] });
+const LENGTHS = [30, 45, 60, 75, 90, 120, 180];
+
+function LiveFields({ item, plan, liveClasses, zone, canSchedule, onPlan, onChange }: {
+  item: LessonItem; plan: ClassPlan | undefined; liveClasses: CourseChoices["liveClasses"]; zone: string; canSchedule: boolean;
+  onPlan: (plan: ClassPlan | undefined) => void; onChange: (patch: Partial<LessonItem>) => void;
+}) {
+  const scheduled = Boolean(plan || item.meetingId);
+  const chosen = item.meetingId ? liveClasses.find((m) => m.id === item.meetingId) : undefined;
+  const planned = chosen?.startsAt ?? item.startsAt;
+  const length = (minutes: number) => (minutes < 60 ? `${minutes} minutes` : minutes % 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes / 60} hour${minutes === 60 ? "" : "s"}`);
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor={`${item.id}-how`} className={labelClass}>Type of live class</label>
+        <select id={`${item.id}-how`} className={`${inputClass} max-w-md`} value={scheduled ? "class" : "link"} onChange={(e) => {
+          if (e.target.value === "class") { onChange({ url: undefined }); onPlan(newClassPlan()); }
+          else { onChange({ meetingId: null, startsAt: null }); onPlan(undefined); }
+        }}>
+          <option value="link">Paste a link (Zoom, Google Meet, YouTube)</option>
+          <option value="class">Schedule a live class in this app</option>
+        </select>
+      </div>
+
+      {!scheduled ? (
+        <Field id={`${item.id}-live-url`} label="Link to the live class" wide hint="Forge can't record a class held on another service.">
+          <input id={`${item.id}-live-url`} type="url" pattern="https://.*" required placeholder="https://" value={item.url ?? ""} onChange={(e) => onChange({ url: e.target.value.trim() })} className={inputClass} />
+        </Field>
+      ) : (
+        <>
+          {item.meetingId ? (
+            <div className="space-y-1">
+              <p className="text-sm"><b>{chosen?.title ?? item.title}</b>{planned ? ` · ${dayTimeText(planned, zone)}` : ""}</p>
+              <p className={hintClass}>Change the time or invite more students on the Live Classes page.</p>
+              <Button type="button" size="sm" variant="secondary" onClick={() => { onChange({ meetingId: null, startsAt: null }); onPlan(newClassPlan()); }}>Use another class</Button>
+            </div>
+          ) : plan ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {liveClasses.length ? (
+                <div className="sm:col-span-2">
+                  <label htmlFor={`${item.id}-meeting`} className={labelClass}>Class</label>
+                  <select id={`${item.id}-meeting`} className={`${inputClass} max-w-md`} value="" onChange={(e) => {
+                    const meeting = liveClasses.find((m) => m.id === e.target.value);
+                    if (!meeting) return;
+                    onPlan(undefined);
+                    onChange({ meetingId: meeting.id, startsAt: meeting.startsAt, title: item.title || meeting.title });
+                  }}>
+                    <option value="">Schedule a new class</option>
+                    {liveClasses.map((m) => <option key={m.id} value={m.id}>{m.title} · {dayTimeText(m.startsAt, zone)}</option>)}
+                  </select>
+                </div>
+              ) : null}
+              {canSchedule ? (
+                <>
+                  <Field id={`${item.id}-starts`} label="Starts">
+                    <input id={`${item.id}-starts`} type="datetime-local" required value={toField(plan.startsAt || null, zone)}
+                      onChange={(e) => onPlan({ ...plan, startsAt: e.target.value ? fromField(e.target.value, zone) : "" })} className={inputClass} />
+                  </Field>
+                  <Field id={`${item.id}-minutes`} label="Length">
+                    <select id={`${item.id}-minutes`} value={plan.minutes} onChange={(e) => onPlan({ ...plan, minutes: Number(e.target.value) })} className={inputClass}>
+                      {LENGTHS.map((m) => <option key={m} value={m}>{length(m)}</option>)}
+                    </select>
+                  </Field>
+                  <div className="space-y-2 sm:col-span-2">
+                    <MemberCombobox id={`${item.id}-invite`} label="Also invite students (optional)" placeholder="Name, code or phone" value=""
+                      onChange={(id, option) => { if (id && !plan.invite.some((s) => s.id === id)) onPlan({ ...plan, invite: [...plan.invite, { id, name: option?.displayName ?? "Student" }] }); }} />
+                    {plan.invite.length ? (
+                      <ul className="flex flex-wrap gap-2">
+                        {plan.invite.map((s) => (
+                          <li key={s.id} className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] py-1 pl-3 text-sm">
+                            {s.name}
+                            <button type="button" className="inline-flex size-8 items-center justify-center" aria-label={`Do not invite ${s.name}`} onClick={() => onPlan({ ...plan, invite: plan.invite.filter((x) => x.id !== s.id) })}><X className="size-4" aria-hidden="true" /></button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <p className={hintClass}>Students who have this course can join, also those who buy it later. You host it; change the host on the Live Classes page.</p>
+                  </div>
+                </>
+              ) : <p className={`${hintClass} sm:col-span-2`}>Your role can&apos;t schedule live classes. Choose a planned one, or ask an admin.</p>}
+            </div>
+          ) : null}
+          <label className="flex min-h-11 items-center gap-3 text-sm">
+            <input type="checkbox" className="size-5 shrink-0" checked={item.saveRecording !== false} onChange={(e) => onChange({ saveRecording: e.target.checked })} />
+            <span><span className="block font-semibold">Save the recording for students</span><span className={hintClass}>Recorded on the host&apos;s computer, then uploaded to this course for students who have it. Uses about 650 MB of file storage an hour.</span></span>
+          </label>
+        </>
+      )}
     </div>
   );
 }
@@ -130,8 +228,9 @@ function QuizFields({ item, onChange }: { item: LessonItem; onChange: (patch: Pa
 }
 
 /** One thing in a subchapter besides its video. */
-export function ItemFields({ item, api, ready, liveClasses, zone, onBusy, onChange }: {
-  item: LessonItem; api: CoursesApi; ready: boolean; liveClasses: CourseChoices["liveClasses"]; zone: string; onBusy: (busy: boolean) => void; onChange: (patch: Partial<LessonItem>) => void;
+export function ItemFields({ item, api, ready, plan, liveClasses, zone, canSchedule, onBusy, onChange, onPlan }: {
+  item: LessonItem; api: CoursesApi; ready: boolean; plan: ClassPlan | undefined; liveClasses: CourseChoices["liveClasses"]; zone: string; canSchedule: boolean;
+  onBusy: (busy: boolean) => void; onChange: (patch: Partial<LessonItem>) => void; onPlan: (plan: ClassPlan | undefined) => void;
 }) {
   return (
     <div className="space-y-3">
@@ -144,25 +243,7 @@ export function ItemFields({ item, api, ready, liveClasses, zone, onBusy, onChan
       ) : null}
       {item.type === "pdf" || item.type === "zip" || item.type === "image" ? <FileField item={item} api={api} ready={ready} onBusy={onBusy} onChange={onChange} /> : null}
       {item.type === "quiz" || item.type === "test" ? <QuizFields item={item} onChange={onChange} /> : null}
-      {item.type === "live" ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor={`${item.id}-meeting`} className={labelClass}>Live class in this academy</label>
-            <select id={`${item.id}-meeting`} className={inputClass} value={item.meetingId ?? ""} onChange={(e) => {
-              const meeting = liveClasses.find((m) => m.id === e.target.value);
-              onChange({ meetingId: meeting?.id ?? null, startsAt: meeting?.startsAt ?? null, ...(meeting ? { url: undefined, title: item.title || meeting.title } : {}) });
-            }}>
-              <option value="">Use a link instead</option>
-              {liveClasses.map((m) => <option key={m.id} value={m.id}>{m.title} · {dayTimeText(m.startsAt, zone)}</option>)}
-              {item.meetingId && !liveClasses.some((m) => m.id === item.meetingId) ? <option value={item.meetingId}>The class chosen before</option> : null}
-            </select>
-            <p className={hintClass}>Create the class on the Live Classes page first. Students with this course can join it.</p>
-          </div>
-          {item.meetingId ? null : (
-            <Field id={`${item.id}-live-url`} label="Link to the live class"><input id={`${item.id}-live-url`} type="url" pattern="https://.*" placeholder="https://" value={item.url ?? ""} onChange={(e) => onChange({ url: e.target.value.trim() })} className={inputClass} /></Field>
-          )}
-        </div>
-      ) : null}
+      {item.type === "live" ? <LiveFields item={item} plan={plan} liveClasses={liveClasses} zone={zone} canSchedule={canSchedule} onPlan={onPlan} onChange={onChange} /> : null}
     </div>
   );
 }

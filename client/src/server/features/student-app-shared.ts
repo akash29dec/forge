@@ -55,7 +55,8 @@ export const aimSql = `mine AS MATERIALIZED (
     SELECT b.id AS batch_id,b.style_id FROM forge.batch_members bm JOIN forge.batches b ON b.id=bm.batch_id
     WHERE bm.member_id=$2 AND bm.branch_id=$1 AND bm.left_on IS NULL AND b.status<>'archived'
   ), aim AS MATERIALIZED (
-    SELECT array_agg(t) AS t FROM (SELECT 'all' UNION SELECT 'student:'||$2 UNION SELECT 'batch:'||batch_id FROM mine UNION SELECT 'style:'||style_id FROM mine) x(t)
+    SELECT array_agg(t) AS t FROM (SELECT 'all' UNION SELECT 'student:'||$2 UNION SELECT 'batch:'||batch_id FROM mine UNION SELECT 'style:'||style_id FROM mine
+      UNION SELECT 'course:'||course_id FROM forge.course_access WHERE member_id=$2 AND branch_id=$1 AND (ends_at IS NULL OR ends_at>now())) x(t)
   )`;
 
 /** Names of the students that `targets` lists or shout outs mention, for the staff page. */

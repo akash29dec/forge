@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { BellRing, Link2, Pencil, Plus, UserPlus, Video, X } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { PendingRecordings } from "@/components/meetings/pending-recordings";
 import { Guests, MeetingForm, newMeeting, type MeetingDraft } from "@/components/meetings/meeting-form";
 import { Recordings } from "@/components/meetings/recordings";
 import { BranchVideoOptions } from "@/components/meetings/video-options";
@@ -179,6 +180,7 @@ export default function LivePage() {
         ) : undefined} />
       {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
       {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      {can(me, "live.record") ? <PendingRecordings api={api} zone={zone} /> : null}
       {list?.ready && list.ready !== "ready" ? (
         <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">
           {list.ready === "keys" ? "Video is not switched on yet. Add the Cloudflare Realtime keys to the server as described in docs/LIVE_CLASSES.md. You can already schedule and invite." : "Live rooms run on the Cloudflare server only. You can schedule and invite here, but not start a class."}

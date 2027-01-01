@@ -156,7 +156,8 @@ async function putSettings(context: Context) {
   // Open chats pick up the new sending rules.
   if (chatChanged) {
     const batches = await context.db.rows<{ id: string }>(`SELECT id FROM (SELECT id,created_at FROM forge.batches WHERE branch_id=$1 AND status<>'archived'
-      UNION ALL SELECT id,created_at FROM forge.chat_groups WHERE branch_id=$1 AND archived_at IS NULL) g ORDER BY created_at DESC LIMIT 44`, [a.branchId]);
+      UNION ALL SELECT id,created_at FROM forge.chat_groups WHERE branch_id=$1 AND archived_at IS NULL
+      UNION ALL SELECT id,created_at FROM forge.courses WHERE branch_id=$1) g ORDER BY created_at DESC LIMIT 44`, [a.branchId]);
     await refreshRooms(a.branchId, [ACADEMY_GROUP, ...batches.map((row) => row.id)]);
   }
   return result;
@@ -391,7 +392,9 @@ const syncSql = `
         SELECT b.id,b.name FROM forge.chat_members cm JOIN forge.batches b ON b.id=cm.batch_id
         WHERE cm.member_id=$2 AND cm.branch_id=$1 AND b.status<>'archived'
         UNION ALL SELECT g.id,g.name FROM forge.chat_members cm JOIN forge.chat_groups g ON g.id=cm.batch_id
-        WHERE cm.member_id=$2 AND cm.branch_id=$1 AND g.archived_at IS NULL) t),'[]'),
+        WHERE cm.member_id=$2 AND cm.branch_id=$1 AND g.archived_at IS NULL
+        UNION ALL SELECT c.id,c.title AS name FROM forge.course_access x JOIN forge.courses c ON c.id=x.course_id
+        WHERE x.member_id=$2 AND x.branch_id=$1 AND (x.ends_at IS NULL OR x.ends_at>now()) AND coalesce((c.options->>'chat')::boolean,true)) t),'[]'),
       'classes',coalesce((SELECT jsonb_agg(t ORDER BY t."startsAt",t.id) FROM (
         SELECT c.id,c.name,c.starts_at AS "startsAt",c.ends_at AS "endsAt",c.status,c.location AS room,c.delivery_mode AS mode,
           c.meeting_url AS "meetingUrl",tr.name AS instructor,bk.status AS booking,c.batch_id AS "batchId"

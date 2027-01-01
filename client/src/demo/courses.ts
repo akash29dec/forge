@@ -167,6 +167,8 @@ export const demoCourses = {
     return change((state) => {
       const code = input.code ? cleanCode(input.code) : undefined;
       if (code && state.coupons.some((c) => c.code === code && c.id !== existing?.id)) throw new Error("You already have a coupon with this code.");
+      const name = input.name?.trim().toLowerCase();
+      if (name && state.coupons.some((c) => c.name?.trim().toLowerCase() === name && c.id !== existing?.id)) throw new Error("You already have a coupon with this name.");
       return upsert(state.coupons, { ...input, ...(code ? { code } : {}) }, "cpn", { uses: 0, createdAt: new Date().toISOString(), createdBy: "Demo admin" }, existing);
     });
   },

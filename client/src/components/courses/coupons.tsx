@@ -38,7 +38,7 @@ export function Coupons({ api, courses, batches, currency, zone, busy, run, onEr
 
   if (draft) {
     return (
-      <CouponForm existing={draft.existing} courses={courses} batches={batches} currency={currency} zone={zone} busy={busy} onError={onError} onCancel={() => setDraft(null)}
+      <CouponForm existing={draft.existing} others={(coupons ?? []).filter((c) => c.id !== draft.existing?.id)} courses={courses} batches={batches} currency={currency} zone={zone} busy={busy} onError={onError} onCancel={() => setDraft(null)}
         course={filter.startsWith("course:") ? filter.slice(7) : null}
         onSave={(input) => void run(async () => {
           await api.saveCoupon(input, draft.existing ?? undefined);
@@ -134,8 +134,8 @@ function Detail({ coupon: c, courses, batches, currency, zone, now, onBack }: Na
 }
 
 /** Two steps: the discount and when it works, then the offer and who may use it. */
-function CouponForm({ existing, courses, batches, currency, zone, busy, course, onSave, onCancel, onError }: Names & {
-  existing: AdminCoupon | null; busy: boolean; course: string | null; onSave: (input: CouponInput) => void; onCancel: () => void; onError: (message: string) => void;
+function CouponForm({ existing, others, courses, batches, currency, zone, busy, course, onSave, onCancel, onError }: Names & {
+  existing: AdminCoupon | null; others: AdminCoupon[]; busy: boolean; course: string | null; onSave: (input: CouponInput) => void; onCancel: () => void; onError: (message: string) => void;
 }) {
   const [step, setStep] = useState(1);
   const [type, setType] = useState<"percent" | "amount">(existing?.amountOffMinor ? "amount" : "percent");
@@ -170,6 +170,8 @@ function CouponForm({ existing, courses, batches, currency, zone, busy, course, 
     if (problem) return onError(problem);
     if (step === 1) { setStep(2); return; }
     if (!COUPON_CODE.test(cleanCode(code))) return onError("Use 3 to 24 letters, numbers, dashes or underscores for the code.");
+    if (others.some((c) => c.name?.trim().toLowerCase() === name.trim().toLowerCase())) return onError("You already have a coupon with this offer name. Give this one a different name.");
+    if (others.some((c) => c.code === cleanCode(code))) return onError("You already have a coupon with this code. Choose a different code.");
     if (!unlimited && !(Number(maxUses) >= 1)) return onError("Enter how many times the code can be used, or tick unlimited.");
     if (forBatches && !batchIds.length) return onError("Choose the batches, or give the coupon to all students.");
     onSave({

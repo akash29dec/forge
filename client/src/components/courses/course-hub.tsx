@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import type { Certificate, CourseChoices, CourseInput, CoursesApi, CourseStudent, FullCourse } from "@/lib/courses/admin-api";
 import { readOptions } from "@/lib/courses/terms";
+import { staffPictureUrl } from "@/lib/student-app/config";
 import { CourseStudents } from "./course-students";
 import { dayText, plural, type Run, Toggle, CheckList } from "./shared";
 
@@ -110,7 +111,11 @@ export function CourseHub({ api, course, choices, zone, busy, run, onError, relo
   ];
   return (
     <div className="space-y-4">
-      <Card>
+      <Card className="space-y-3">
+        {staffPictureUrl(course.imageRef) ? (
+          // eslint-disable-next-line @next/next/no-img-element -- a link pasted by staff, or an uploaded picture
+          <img src={staffPictureUrl(course.imageRef)!} alt="" className="max-h-44 max-w-full rounded-lg object-contain" />
+        ) : null}
         <div className="flex flex-wrap gap-2" role="group" aria-label="Course actions">
           <Button type="button" onClick={onEdit}><Pencil className="size-4" aria-hidden="true" />Edit</Button>
           <Button type="button" variant="secondary" loading={busy} onClick={() => save({ status: published ? "draft" : "published" }, published ? "Unpublished. Nobody new can buy it. Students who have it can still watch." : "Published. Students see it the next time their app updates.")}>

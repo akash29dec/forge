@@ -1,5 +1,5 @@
 import "server-only";
-import { desk, staff } from "../domain/access";
+import { desk, management, staff } from "../domain/access";
 import { boolean as bool, choice, instant, integer, json, optional, queryKeys, string, type Data } from "../api/input";
 import { conflict, forbidden, invalid, missing, Problem } from "../api/problem";
 import { etag, identify, matchVersion, type Context, type Route } from "../api/context";
@@ -9,6 +9,8 @@ import { admitToRoom, endRoom, forgetRoom, meetingsReady, roomStatus, signMeetin
 import { audit } from "../services/audit";
 import { idempotent } from "../services/idempotency";
 import { collectorSql } from "./billing";
+import { branch } from "./branches";
+import { courseVideoHandlers } from "./course-videos";
 import { sendAlerts } from "./notifications";
 import { student, studentNames, targetsInput } from "./student-app-shared";
 import { can } from "../../lib/access/permissions";
@@ -16,6 +18,7 @@ import {
   EARLY_MINUTES, FREE_BYTES, GRID_CHOICES, MEETING_ACCESS, MEETING_FORMATS, MEETING_QUALITY, REMIND_CHOICES, SCREEN_CHOICES, videoOptions,
   type MeetingAccess, type MeetingFormat, type MeetingQuality, type MeetingTicket, type VideoOptions,
 } from "../../lib/meetings/types";
+import { MAX_LESSONS } from "../../lib/courses/shared";
 
 /*
  * Live classes and meetings (phase 8). This file keeps the timetable and the guest list and
@@ -104,16 +107,28 @@ async function staffInput(context: Context, value: unknown): Promise<string[]> {
   return ids;
 }
 
+async function ownCourses(context: Context, targets: string[]): Promise<string[]> {
+  const ids = [...new Set(targets.map((t) => t.slice(7)))];
+  const found = ids.length > 20 ? [] : await context.db.rows("SELECT id FROM forge.courses WHERE branch_id=$1 AND id=ANY($2::text[])", [identify(context).branchId, ids]);
+  if (found.length !== ids.length) invalid("A chosen course no longer exists. Remove it and try again.");
+  return ids.map((courseId) => `course:${courseId}`);
+}
+
 /** Fills in what `body` leaves out from the meeting as it is. */
 async function meetingInput(context: Context, body: Data, existing?: Meeting) {
   const pick = <K extends keyof Meeting>(key: K, parse: (value: unknown) => Meeting[K], fallback: Meeting[K]): Meeting[K] =>
     body[key] === undefined ? existing?.[key] ?? fallback : parse(body[key]);
   const keys = <T extends { key: string }>(list: readonly T[]) => list.map((item) => item.key) as T["key"][];
   const access = pick("access", (v) => choice(v, "access", keys(MEETING_ACCESS)), "invited");
+  // `course:<id>` invites whoever has that course; the other kinds are checked together.
+  const given = Array.isArray(body.targets) ? body.targets as unknown[] : null;
+  const courses = given?.filter((t): t is string => typeof t === "string" && t.startsWith("course:")) ?? [];
+  const others = given ? given.filter((t) => !courses.includes(t as string)) : body.targets;
   // An empty list is fine: "Meet now" starts first and invites from inside the room.
-  const nobody = Array.isArray(body.targets) && !body.targets.length;
-  let targets = access === "everyone" ? ["all"] : nobody ? [] : body.targets === undefined && existing ? existing.targets : await targetsInput(context, body.targets);
+  const nobody = Array.isArray(others) && !others.length;
+  let targets = access === "everyone" ? ["all"] : nobody ? [] : others === undefined && existing ? existing.targets : await targetsInput(context, others);
   if (access === "invited" && targets.includes("all")) invalid("Choose who to invite: batches, dance styles or students.");
+  if (access === "invited" && courses.length) targets = [...new Set([...targets, ...await ownCourses(context, courses)])];
   targets = [...targets].sort();
   const [hostId] = body.hostId === undefined && existing ? [existing.hostId] : await staffInput(context, [body.hostId ?? identify(context).userId]);
   const next = {
@@ -150,6 +165,106 @@ async function sendNow(context: Context): Promise<void> {
   await sendAlerts(context).catch((error: unknown) => console.error("Live class alerts wait for the next run", { code: (error as { code?: unknown } | null)?.code ?? "unknown" }));
 }
 
+// ---------- Classes inside a course ----------
+
+/** The live classes a course's subchapters name. $1 course. */
+const namedSql = `SELECT DISTINCT i.item->>'meetingId' FROM forge.course_lessons l CROSS JOIN LATERAL jsonb_array_elements(l.items) i(item)
+  WHERE l.course_id=$1 AND i.item->>'type'='live' AND i.item->>'meetingId' IS NOT NULL`;
+
+/**
+ * Run after a course's subchapters change. A class it names invites whoever has the course,
+ * now or later; a class it no longer names stops doing so. Run inside the caller's transaction.
+ */
+export async function linkCourseClasses(context: Context, courseId: string): Promise<void> {
+  const { branchId } = identify(context);
+  const target = `course:${courseId}`;
+  await context.db.rows(`UPDATE forge.meetings SET targets=array_remove(targets,$3),version=version+1
+    WHERE branch_id=$2 AND $3=ANY(targets) AND status IN ('scheduled','live') AND id NOT IN (${namedSql})`, [courseId, branchId, target]);
+  const added = await context.db.rows<{ id: string; title: string; before: string[] }>(`
+    UPDATE forge.meetings SET targets=array_append(targets,$3),version=version+1
+    WHERE branch_id=$2 AND access='invited' AND status IN ('scheduled','live') AND NOT $3=ANY(targets) AND id IN (${namedSql})
+    RETURNING id,title,array_remove(targets,$3) AS before
+  `, [courseId, branchId, target]);
+  for (const meeting of added) {
+    // Those who were invited before have had their alert already.
+    const fresh = await context.db.rows<{ id: string }>(`SELECT x.member_id AS id FROM forge.course_access x WHERE x.course_id=$1
+      AND (x.ends_at IS NULL OR x.ends_at>now()) AND NOT forge.targets_reach($2::text[],x.member_id) LIMIT 1000`, [courseId, meeting.before]);
+    if (fresh.length) await push(context, meeting.id, `You're invited: ${meeting.title}`, WHEN, fresh.map((row) => row.id));
+  }
+}
+
+/** The course a class's recording goes to, or null when it is not a course class or saving is off. */
+const recordingCourse = async (context: Context, branchId: string, meetingId: string) => await context.db.one<{ courseId: string; title: string; section: string | null }>(`
+  SELECT c.id AS "courseId",c.title,l.section FROM forge.course_lessons l JOIN forge.courses c ON c.id=l.course_id CROSS JOIN LATERAL jsonb_array_elements(l.items) i(item)
+  WHERE l.branch_id=$1 AND i.item->>'type'='live' AND i.item->>'meetingId'=$2 AND coalesce((i.item->>'saveRecording')::boolean,true)
+  ORDER BY l.created_at,l.id LIMIT 1
+`, [branchId, meetingId]) ?? null;
+
+/** Whoever hosts the class and may record it. */
+async function recorderOf(context: Context) {
+  const a = identify(context);
+  const meeting = await find(context);
+  if (!can(a, "live.record")) forbidden("You do not have permission to record classes.");
+  const course = await recordingCourse(context, a.branchId, meeting.id);
+  if (!course) conflict("Saving the recording is switched off for this class.", "recording-off");
+  return { a, meeting, course };
+}
+
+/** The upload of a recording: only the person who started it may go on with it. */
+async function ownUpload(context: Context) {
+  const held = await recorderOf(context);
+  const videoId = context.params.videoId ?? "";
+  const row = await context.db.one("SELECT 1 FROM forge.course_videos WHERE id=$1 AND branch_id=$2 AND created_by=$3 AND status='uploading'", [videoId, held.a.branchId, held.a.userId]);
+  if (!row) missing("This upload was stopped. Start it again.");
+  // The course video handlers read the video's id from here.
+  context.params.id = videoId;
+  return { ...held, videoId };
+}
+
+// The recording is cut and encrypted on the host's computer, like any course video.
+async function startRecordingUpload(context: Context) {
+  const { course } = await recorderOf(context);
+  // Said before a long upload, not after it.
+  await roomForLesson(context, course.courseId);
+  return courseVideoHandlers.startVideo(context);
+}
+async function roomForLesson(context: Context, courseId: string) {
+  const count = await context.db.one<{ n: number }>("SELECT count(*)::int AS n FROM forge.course_lessons WHERE course_id=$1", [courseId]);
+  if ((count?.n ?? 0) >= MAX_LESSONS) conflict(`A course holds at most ${MAX_LESSONS} lessons. Delete one, then upload the recording again.`);
+}
+async function recordingLinks(context: Context) {
+  await ownUpload(context);
+  return courseVideoHandlers.uploadLinks(context);
+}
+async function dropRecording(context: Context) {
+  await ownUpload(context);
+  return courseVideoHandlers.dropVideo(context);
+}
+
+/** Once every piece has arrived, the recording becomes a subchapter next to its live class. */
+async function finishRecording(context: Context) {
+  const { a, meeting, course, videoId } = await ownUpload(context);
+  const done = await courseVideoHandlers.finishVideo(context);
+  const branchRow = await branch(context);
+  const lessonId = await context.db.transaction(async () => {
+    await context.db.rows("SELECT 1 FROM forge.courses WHERE id=$1 FOR UPDATE", [course.courseId]);
+    await roomForLesson(context, course.courseId);
+    const day = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: branchRow.timeZone }).format(meeting.startsAt);
+    const name = `Recording: ${meeting.title}`.slice(0, 100);
+    const same = await context.db.one<{ n: number }>("SELECT count(*)::int AS n FROM forge.course_lessons WHERE course_id=$1 AND starts_with(title,$2)", [course.courseId, `${name} (${day}`]);
+    const title = `${name} (${day}${same?.n ? `, part ${same.n + 1}` : ""})`;
+    const after = await context.db.one<{ at: number | null }>("SELECT max(sort_order) AS at FROM forge.course_lessons WHERE course_id=$1 AND section IS NOT DISTINCT FROM $2", [course.courseId, course.section]);
+    const at = after?.at ?? -1;
+    await context.db.rows("UPDATE forge.course_lessons SET sort_order=sort_order+1 WHERE course_id=$1 AND sort_order>$2", [course.courseId, at]);
+    const key = id("les");
+    await context.db.rows(`INSERT INTO forge.course_lessons (id,course_id,branch_id,title,section,video_id,sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [key, course.courseId, a.branchId, title, course.section, videoId, at + 1]);
+    await audit(context, "course_lesson.recording_added", "course_lesson", key, { courseId: course.courseId, meetingId: meeting.id });
+    return key;
+  });
+  return { ...done as object, lessonId };
+}
+
 // ---------- Staff: the timetable ----------
 
 async function list(context: Context) {
@@ -166,10 +281,16 @@ async function list(context: Context) {
       SELECT ${fields} FROM forge.meetings m WHERE ${mine} AND m.status IN ('scheduled','live') ORDER BY m.starts_at,m.id LIMIT ${MAX_UPCOMING}`, scope(context));
   const page = past ? finalizeKeysetPage(rows, PAGE, context, filter, (row) => ({ startsAt: row.startsAt.toISOString(), id: row.id })) : { items: rows, nextCursor: null };
   const month = past ? null : await streaming(context);
+  const names = await studentNames(context, page.items.flatMap((row) => row.targets.filter((t) => t.startsWith("student:")).map((t) => t.slice(8))));
+  const courseIds = [...new Set(page.items.flatMap((row) => row.targets.filter((t) => t.startsWith("course:")).map((t) => t.slice(7))))];
+  if (courseIds.length) {
+    const courses = await context.db.rows<{ id: string; title: string }>("SELECT id,title FROM forge.courses WHERE branch_id=$1 AND id=ANY($2::text[])", [identify(context).branchId, courseIds]);
+    for (const course of courses) names[`course:${course.id}`] = `Students of “${course.title}”`;
+  }
   return {
     ...page,
     items: page.items.map((row) => ({ ...row, joinCode: joinCode(row.id) })),
-    students: await studentNames(context, page.items.flatMap((row) => row.targets.filter((t) => t.startsWith("student:")).map((t) => t.slice(8)))),
+    students: names,
     ...(month ? { ready: meetingsReady(), used: { bytes: month.bytes, limit: monthlyLimit() }, video: month.video } : {}),
   };
 }
@@ -343,6 +464,7 @@ async function hostTicket(context: Context) {
   stillOpen(meeting);
   roomsReady();
   const ticket = await ticketFor(context, meeting, { branch: a.branchId, user: a.userId }, { member: null, name: a.displayName, full: a.displayName, host: true, record: can(a, "live.record"), direct: true });
+  const saveFor = ticket.record ? await recordingCourse(context, a.branchId, meeting.id) : null;
   if (meeting.status === "scheduled") {
     const started = await context.db.transaction(async () => {
       const row = await context.db.one("UPDATE forge.meetings SET status='live',started_at=now() WHERE id=$1 AND branch_id=$2 AND status='scheduled' RETURNING id", [meeting.id, a.branchId]);
@@ -353,7 +475,7 @@ async function hostTicket(context: Context) {
     });
     if (started) await sendNow(context);
   }
-  return ticket;
+  return { ...ticket, saveFor: saveFor ? { courseId: saveFor.courseId, title: saveFor.title, auto: meeting.hostId === a.userId } : null };
 }
 
 /** Saves who was there and how much was streamed, then lets the room forget it. */
@@ -499,6 +621,10 @@ export const meetingRoutes: Route[] = [
   { method: "POST", path: "/meetings/{id}/remind", access: desk, handler: remind },
   { method: "POST", path: "/meetings/{id}/invites", access: desk, handler: invite },
   { method: "POST", path: "/meetings/{id}/ticket", access: staff, handler: hostTicket },
+  { method: "POST", path: "/meetings/{id}/recordings", access: management, handler: startRecordingUpload },
+  { method: "POST", path: "/meetings/{id}/recordings/{videoId}/links", access: management, handler: recordingLinks },
+  { method: "POST", path: "/meetings/{id}/recordings/{videoId}/finish", access: management, handler: finishRecording },
+  { method: "POST", path: "/meetings/{id}/recordings/{videoId}/remove", access: management, handler: dropRecording },
   { method: "POST", path: "/meetings/{id}/end", access: staff, handler: end },
   { method: "POST", path: "/guest/live/{id}", access: "public", handler: guestLook },
   { method: "POST", path: "/guest/live/{id}/ticket", access: "public", handler: guestTicket },

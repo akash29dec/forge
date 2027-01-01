@@ -23,7 +23,7 @@ export function NewStudentOptions({ value, onChange, skipGroupId }: {
     if (!mayList) return;
     let active = true;
     // The student can always be added to a chat later, so a failed list is not worth an error.
-    api.groups().then((result) => active && setGroups(result.groups.filter((g) => g.students !== null)), () => undefined);
+    api.groups().then((result) => active && setGroups(result.groups.filter((g) => g.students !== null && !g.course)), () => undefined);
     return () => { active = false; };
   }, [api, mayList]);
 

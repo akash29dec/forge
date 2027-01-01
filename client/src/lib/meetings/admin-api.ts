@@ -3,6 +3,8 @@
 import { useMemo } from "react";
 import { demoMeetings } from "@/demo/meetings";
 import { useSession } from "@/lib/auth/session-context";
+import type { PieceLinks } from "@/lib/courses/shared";
+import type { UploadApi, UploadedVideo } from "@/lib/courses/upload";
 import { isDemoMode } from "@/lib/data/mode";
 import type { StudentNames } from "@/lib/student-app/admin-api";
 import type { MeetingAccess, MeetingFormat, MeetingQuality, MeetingTicket, VideoOptions } from "./types";
@@ -49,6 +51,13 @@ export function useMeetingsApi() {
       invite: (id: string, memberIds: string[]) => write<{ added: number }>("POST", `/${id}/invites`, { memberIds }),
       ticket: (id: string) => write<MeetingTicket>("POST", `/${id}/ticket`),
       end: (id: string) => write<{ people: number }>("POST", `/${id}/end`),
+      /** Sends a course class's recording to its course. */
+      recordingUpload: (id: string): UploadApi => ({
+        start: (input) => write("POST", `/${id}/recordings`, input),
+        links: (videoId, from) => write<PieceLinks>("POST", `/${id}/recordings/${videoId}/links`, { from }),
+        finish: (videoId, input) => write<UploadedVideo>("POST", `/${id}/recordings/${videoId}/finish`, input),
+        drop: (videoId) => write("POST", `/${id}/recordings/${videoId}/remove`),
+      }),
     };
   }, [apiFetch, demo]);
 }

@@ -8,7 +8,7 @@ import { insert } from "../platform/postgres";
 import { decryptProviderSecret, encryptProviderSecret } from "../platform/provider-crypto";
 import { deleteObjects, listObjects, mediaStore, presign, type MediaStore } from "../platform/r2";
 import { audit } from "../services/audit";
-import { roomFor, STORAGE_LIMIT_BYTES } from "./student-app-media";
+import { roomFor, storageLimitBytes } from "./student-app-media";
 import { fileSize } from "../../lib/media/plan";
 import { FILE_LIMITS } from "../../lib/courses/terms";
 import { LINKS_PER_REQUEST, MAX_LESSON_BYTES, MAX_PIECE_BYTES, MAX_PIECES, pieceKey, SEAL_BYTES, type Piece } from "../../lib/courses/shared";
@@ -55,7 +55,7 @@ async function startVideo(context: Context) {
     id: videoId, branch_id: a.branchId, kind, hd, bytes, key_ciphertext: encryptProviderSecret(key, KEY_CONTEXT(videoId)), created_by: a.userId, created_at: new Date(),
   });
   await audit(context, "course_video.upload_started", "course_video", videoId, { hd, bytes });
-  return created(context, `/courses/videos/${videoId}`, { videoId, key, storage: { usedBytes, limitBytes: STORAGE_LIMIT_BYTES } });
+  return created(context, `/courses/videos/${videoId}`, { videoId, key, storage: { usedBytes, limitBytes: storageLimitBytes() } });
 }
 
 /** Links to send the next pieces. */

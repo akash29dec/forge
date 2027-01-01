@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ANIMATIONS, BACKGROUNDS, isBuiltInAnimation, isUploadedVideo, MEDIA_KEY } from "@/lib/student-app/config";
+import { ANIMATIONS, BACKGROUNDS, isBuiltInAnimation, isUploadedVideo, MEDIA_KEY, staffPictureUrl } from "@/lib/student-app/config";
 import { readAnimation, type Audience, type Uploaded, type UploadOptions } from "@/lib/student-app/admin-api";
 import { prepareMedia } from "@/lib/media/compress";
 import { fileSize, savedText, type MediaKind } from "@/lib/media/plan";
@@ -149,8 +149,19 @@ export function PictureField({ id, value, onChange, context }: { id: string; val
         )}
         <MediaUpload kind="picture" context={context} onDone={onChange} />
       </div>
+      <PicturePreview key={value ?? ""} source={value} />
     </Field>
   );
+}
+
+/** The chosen picture as it will be shown, or why it can't be. */
+function PicturePreview({ source }: { source: string | null }) {
+  const [broken, setBroken] = useState(false);
+  const url = staffPictureUrl(source);
+  if (!url) return null;
+  if (broken) return <p role="alert" className="mt-2 text-sm text-[var(--color-danger-text)]">This picture can&apos;t be shown. Paste a link that opens the picture itself, not a page that shows it.</p>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="Chosen picture" onError={() => setBroken(true)} className="mt-2 max-h-44 max-w-full rounded-lg border border-[var(--color-border)] object-contain" />;
 }
 
 /** A video link, or a video uploaded from this device. `onChange` also gets a still taken from an upload. */

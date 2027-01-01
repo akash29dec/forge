@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
 import { Field, hintClass, inputClass, labelClass } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
 import type { CourseInput, FullCourse } from "@/lib/courses/admin-api";
@@ -20,9 +20,10 @@ const amounts = (row: Row) => {
 };
 
 /** Step 2: how long the course lasts, what it costs and how it behaves. */
-export function PriceStep({ course, busy, onError, onSave }: {
-  course: FullCourse; busy: boolean; onError: (message: string) => void; onSave: (input: Partial<CourseInput>) => void;
+export function PriceStep({ course, busy, onBack, onError, onSave }: {
+  course: FullCourse; busy: boolean; onBack: () => void; onError: (message: string) => void; onSave: (input: Partial<CourseInput>) => void;
 }) {
+  const [advanced, setAdvanced] = useState(false);
   const [mode, setMode] = useState<PriceMode>(course.priceMode);
   const [rows, setRows] = useState<Row[]>(() => course.plans.map((p) => ({
     id: p.id, count: p.count ? String(p.count) : "", unit: p.unit ?? "month",
@@ -30,7 +31,11 @@ export function PriceStep({ course, busy, onError, onSave }: {
     price: p.priceMinor || course.status === "published" ? fromMinor(p.priceMinor) : "", discount: p.discountMinor ? fromMinor(p.discountMinor) : "",
   })));
   const [expiresOn, setExpiresOn] = useState(course.expiresOn ?? "");
-  const [options, setOptions] = useState<CourseOptions>(() => readOptions(course.options));
+  const [options, setOptions] = useState<CourseOptions>(() => {
+    const saved = readOptions(course.options);
+    // A charge of nothing reads as switched off.
+    return saved.handling.percent ? saved : { ...saved, handling: { academyPays: true, percent: 0 } };
+  });
   const [featured, setFeatured] = useState(course.featured);
   const [isNew, setIsNew] = useState(course.isNew);
   const [deliveryChosen, setDeliveryChosen] = useState(options.shipping.on);
@@ -113,16 +118,21 @@ export function PriceStep({ course, busy, onError, onSave }: {
       })}
       {mode === "multiple" && rows.length < MAX_PLANS ? <Button type="button" variant="secondary" onClick={() => setRows([...rows, emptyRow()])}><Plus className="size-4" aria-hidden="true" />Add another plan</Button> : null}
 
-      <section aria-labelledby="advanced" className="rounded-xl border border-[var(--color-border)] px-4 py-2">
+      <div className="rounded-xl border border-[var(--color-border)] px-4 py-2">
+        <Toggle id="chat" label="Group chat" hint="Everyone who buys this course joins its chat group by themselves, new students and old. Switch OFF for no group." checked={options.chat} onChange={(on) => set("chat", on)} />
+      </div>
+
+      <Button type="button" variant="secondary" aria-expanded={advanced} aria-controls="advanced-settings" onClick={() => setAdvanced((now) => !now)}>
+        {advanced ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}{advanced ? "Hide advanced settings" : "Show advanced settings"}
+      </Button>
+
+      {advanced ? <section id="advanced-settings" aria-labelledby="advanced" className="rounded-xl border border-[var(--color-border)] px-4 py-2">
         <h3 id="advanced" className="py-2 text-sm font-bold">Advanced settings</h3>
-        <Toggle id="handling" label="Internet handling charges" hint="Switch ON to pay internet charges yourself." checked={options.handling.academyPays}
-          onChange={(on) => set("handling", { ...options.handling, academyPays: on })} />
-        {!options.handling.academyPays ? (
-          <div className="border-b border-[var(--color-border)] pb-3">
-            {percentField("handling-percent", "Charge added to what the student pays (%)", options.handling.percent, 10, (percent) => set("handling", { ...options.handling, percent }))}
-            <p className={hintClass}>Enter what your payment gateway takes from you. 0 adds nothing.</p>
-          </div>
-        ) : null}
+        <Toggle id="handling" label="Internet handling charges" hint="Switch ON to add the payment gateway's charge to what the student pays. When off, you pay it." checked={!options.handling.academyPays}
+          onChange={(on) => set("handling", { ...options.handling, academyPays: !on })}>
+          {percentField("handling-percent", "Charge added to what the student pays (%)", options.handling.percent, 10, (percent) => set("handling", { ...options.handling, percent }))}
+          <p className={hintClass}>Enter what your payment gateway takes from you. 0 adds nothing.</p>
+        </Toggle>
         <Toggle id="tax" label="Tax details" hint="Switch ON to include taxes in this course." checked={options.tax.on} onChange={(on) => set("tax", { ...options.tax, on })}>
           {percentField("tax-percent", "Tax (%)", options.tax.percent, 50, (percent) => set("tax", { ...options.tax, percent }))}
           <Choice name="tax-kind" label="Add the tax on top of the price" hint="The student pays the price plus tax." checked={!options.tax.inclusive} onChange={() => set("tax", { ...options.tax, inclusive: false })} />
@@ -164,8 +174,11 @@ export function PriceStep({ course, busy, onError, onSave }: {
           <Field id="max-time" label="Maximum watch time, hours:minutes (each video)"><input id="max-time" pattern="\d{1,3}:[0-5]\d" placeholder="00:00" value={viewTime} onChange={(e) => setViewTime(e.target.value)} className={`${inputClass} max-w-40`} /></Field>
           <p className={hintClass}>A course with limits cannot be saved for offline watching, because a saved video cannot be counted.</p>
         </Toggle>
-      </section>
-      <Button type="submit" loading={busy}>Save and continue</Button>
+      </section> : null}
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" variant="ghost" disabled={busy} onClick={onBack}><ArrowLeft className="size-4" aria-hidden="true" />Back</Button>
+        <Button type="submit" loading={busy}>Save and continue</Button>
+      </div>
     </form>
   );
 }

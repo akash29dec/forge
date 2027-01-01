@@ -63,6 +63,7 @@ export async function parseItems(context: Context, value: unknown, before: Lesso
       item.meetingId = optional(row.meetingId, "Live class", 64);
       item.url = row.url ? link(row.url, "Link") : undefined;
       item.startsAt = row.startsAt ? instant(row.startsAt, "Time") : null;
+      item.saveRecording = row.saveRecording !== false;
       if (item.meetingId) {
         const meeting = await context.db.one<{ startsAt: Date }>('SELECT starts_at AS "startsAt" FROM forge.meetings WHERE id=$1 AND branch_id=$2', [item.meetingId, a.branchId]);
         if (!meeting) invalid("That live class does not exist any more.");
