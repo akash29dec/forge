@@ -1,8 +1,11 @@
 name: Uptime check
 
-# Calls /api/v1/health every hour. A failure emails the repository admins, and the
-# database query inside the health check keeps Supabase Free from pausing after
-# a week without traffic. Hourly keeps this to about 720 Actions minutes a month.
+# Calls /api/v1/health every hour. A failure emails the repository admins. The
+# health check runs SELECT 1 on Supabase, which adds to the Worker's 2-minute cron
+# and the nightly backup in keeping Supabase Free from pausing after a week
+# without traffic. Hourly keeps this to about 720 Actions minutes a month.
+# Set the FORGE_HEALTH_URL repository variable to check another address, such as
+# a custom domain; without it the check uses the Worker's workers.dev address.
 on:
   schedule:
     - cron: "7 * * * *"
@@ -16,21 +19,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
-      FORGE_HEALTH_URL: ${{ vars.FORGE_HEALTH_URL }}
+      FORGE_HEALTH_URL: ${{ vars.FORGE_HEALTH_URL || 'https://forge.belite-center.workers.dev/api/v1/health' }}
     steps:
       - name: Check /api/v1/health
         run: |
-          if [ -z "$FORGE_HEALTH_URL" ]; then
-            echo "::warning::Set the FORGE_HEALTH_URL repository variable, e.g. https://academy.example.com/api/v1/health"
-            exit 0
-          fi
           for attempt in 1 2 3; do
             status=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 20 "$FORGE_HEALTH_URL" || true)
-            if [ "$status" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+            if [ "$status" = "200" ] && grep -q '"status":"ok"' /tmp/health.json && grep -q '"database":"connected"' /tmp/health.json; then
               echo "Healthy on attempt $attempt"
               exit 0
             fi
             sleep 20
           done
-          echo "::error::Health check failed with HTTP $status"
+          echo "::error::Health check failed with HTTP $status at $FORGE_HEALTH_URL"
           exit 1
