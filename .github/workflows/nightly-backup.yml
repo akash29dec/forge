@@ -23,6 +23,7 @@ jobs:
       FORGE_MIGRATION_DATABASE_URL: ${{ secrets.FORGE_MIGRATION_DATABASE_URL }}
       FORGE_BACKUP_KEYS: ${{ secrets.FORGE_BACKUP_KEYS }}
       FORGE_BACKUP_KEY_ID: ${{ secrets.FORGE_BACKUP_KEY_ID }}
+      FORGE_DATABASE_CA_CERT: ${{ secrets.FORGE_DATABASE_CA_CERT }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
       AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -71,6 +72,17 @@ jobs:
           echo "FORGE_PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
           npm ci --prefix client --omit=dev --ignore-scripts
 
+      # pg_dump uses sslmode=verify-full, so it needs Supabase's CA certificate on the runner.
+      - name: Write database CA certificate
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          if ! printf '%s' "$FORGE_DATABASE_CA_CERT" | grep -q "BEGIN CERTIFICATE"; then
+            echo "::error::Add the FORGE_DATABASE_CA_CERT secret with the contents of Supabase's CA certificate (see docs/RUNBOOK.md)."
+            exit 1
+          fi
+          printf '%s\n' "$FORGE_DATABASE_CA_CERT" > "$RUNNER_TEMP/database-ca.crt"
+          echo "FORGE_PG_SSLROOTCERT=$RUNNER_TEMP/database-ca.crt" >> "$GITHUB_ENV"
+
       - name: Create and verify encrypted backup
         if: steps.config.outputs.ready == 'true'
         run: |
@@ -95,4 +107,4 @@ jobs:
 
       - name: Remove local copies
         if: always()
-        run: rm -rf "$RUNNER_TEMP/backup"
+        run: rm -rf "$RUNNER_TEMP/backup" "$RUNNER_TEMP/database-ca.crt"

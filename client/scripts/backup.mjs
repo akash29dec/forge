@@ -35,7 +35,19 @@ function databaseEnvironment(connectionString) {
     PGSSLMODE: url.searchParams.get("sslmode") ?? "verify-full",
     PGCONNECT_TIMEOUT: "10",
   });
+  // FORGE_PG_SSLROOTCERT wins so CI can point at its own copy of the CA even when
+  // the URL still carries a laptop path.
+  const rootCert = process.env.FORGE_PG_SSLROOTCERT || url.searchParams.get("sslrootcert");
+  if (rootCert) env.PGSSLROOTCERT = rootCert;
   return env;
+}
+
+function redact(text, env) {
+  let safe = text;
+  for (const secret of [process.env.FORGE_MIGRATION_DATABASE_URL, process.env.FORGE_RESTORE_DATABASE_URL, env.PGPASSWORD]) {
+    if (secret) safe = safe.split(secret).join("[redacted]");
+  }
+  return safe.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted-url]");
 }
 
 async function run(command, args, env) {
@@ -43,9 +55,17 @@ async function run(command, args, env) {
     ? join(process.env.FORGE_PG_BIN, command + (process.platform === "win32" ? ".exe" : ""))
     : command;
   await new Promise((resolve, reject) => {
-    const child = spawn(executable, args, { env, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+    const child = spawn(executable, args, { env, stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4000); });
     child.once("error", () => reject(new Error(`${command}_unavailable`)));
-    child.once("exit", code => code === 0 ? resolve() : reject(new Error(`${command}_failed`)));
+    child.once("close", code => {
+      if (code === 0) return resolve();
+      const detail = redact(stderr.trim(), env);
+      if (detail) console.error(`${command} output:\n${detail}`);
+      reject(new Error(`${command}_failed`));
+    });
   });
 }
 
